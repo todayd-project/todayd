@@ -13,7 +13,7 @@ import { findPassage, landingLine, passageMark, plainOf, splitPassage, withPassa
 afterEach(() => setKept({}));
 
 const ESSAY =
-  "When a club picks whether to buy a boat, there are two outputs: a decision, and practice in deciding itself. If a coin can settle such matters, we might get [better outcomes](https://example.com/outcomes), but will we get **better people**?\n\nA second paragraph, with nothing to do with it.\n";
+  "When a club picks whether to buy a boat, two things come of it: a choice, and a habit of choosing. If a coin can settle the question, we may reach [quick decisions](https://example.com/outcomes), but will we be **closer rowers**?\n\nA second paragraph, with nothing to do with it.\n";
 
 describe("a text as its words are drawn", () => {
   it("leaves out a link's address, emphasis, a line's marks and comments", () => {
@@ -31,7 +31,7 @@ describe("a text as its words are drawn", () => {
 
 describe("the passage a link names", () => {
   it("is its first and last words, or the whole of a short one", () => {
-    expect(passageMark(ESSAY.split("\n")[0])).toBe(":~:text=When%20a%20club%20picks%20whether,will%20we%20get%20better%20people%3F");
+    expect(passageMark(ESSAY.split("\n")[0])).toBe(":~:text=When%20a%20club%20picks%20whether,will%20we%20be%20closer%20rowers%3F");
     expect(passageMark("Ramen near the station.")).toBe(":~:text=Ramen%20near%20the%20station.");
     expect(passageMark("  \n")).toBe("");
   });
@@ -57,8 +57,8 @@ describe("the passage a link names", () => {
 
   it("opens the note or the article all the same, with the passage to go to", () => {
     setKept({ "example.com/democracy": "On Running a Meeting" });
-    const article = "https://example.com/democracy#:~:text=When%20a%20club,better%20people%3F";
-    expect(journalFileOf(article)).toEqual({ kind: "article", name: "On Running a Meeting", passage: { start: "When a club", end: "better people?" } });
+    const article = "https://example.com/democracy#:~:text=When%20a%20club,closer%20rowers%3F";
+    expect(journalFileOf(article)).toEqual({ kind: "article", name: "On Running a Meeting", passage: { start: "When a club", end: "closer rowers?" } });
     expect(linkKind(article)).toBe("article");
     expect(journalFileOf("https://example.com/democracy#part-two:~:text=When")).toEqual({ kind: "article", name: "On Running a Meeting", anchor: "part-two", passage: { start: "When", end: null } });
     expect(journalFileOf("notes/Kyoto%20trip.md#where-to-eat:~:text=Ramen%20near,the%20station.")).toEqual({ kind: "note", name: "Kyoto trip", anchor: "where-to-eat", passage: { start: "Ramen near", end: "the station." } });
@@ -73,8 +73,8 @@ describe("finding the passage", () => {
   it("finds it by the link made for it, through a link and an emphasis in the file", () => {
     const quote = ESSAY.slice(ESSAY.indexOf("If a coin"), ESSAY.indexOf("\n"));
     const found = findPassage(ESSAY, named(quote))!;
-    expect(ESSAY.slice(found.from, found.to)).toBe("If a coin can settle such matters, we might get [better outcomes](https://example.com/outcomes), but will we get **better people**?");
-    expect(findPassage(ESSAY, { start: "BETTER   outcomes", end: null })).toEqual({ from: ESSAY.indexOf("better outcomes"), to: ESSAY.indexOf("better outcomes") + 15 });
+    expect(ESSAY.slice(found.from, found.to)).toBe("If a coin can settle the question, we may reach [quick decisions](https://example.com/outcomes), but will we be **closer rowers**?");
+    expect(findPassage(ESSAY, { start: "QUICK   decisions", end: null })).toEqual({ from: ESSAY.indexOf("quick decisions"), to: ESSAY.indexOf("quick decisions") + 15 });
   });
 
   it("looks from the section down first, and anywhere else after", () => {
