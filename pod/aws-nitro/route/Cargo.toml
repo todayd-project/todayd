@@ -1,0 +1,20 @@
+[package]
+name = "todayd-nitro-route"
+description = "On a private pod's host: passes each TLS connection to the sandbox its name asks for, unopened"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "todayd-route"
+path = "src/main.rs"
+
+[dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "io-util", "fs"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "io-util", "fs", "macros", "time"] }
+tempfile.workspace = true

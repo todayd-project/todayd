@@ -1,0 +1,95 @@
+[package]
+name = "todayd-core"
+description = "todayd's core: the day log format, the journal's files, settings, templates, the runner and plugins"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+# A shared note's web page from its markdown (share.rs), as the app makes a
+# thread's posts (src-tauri/src/posts.rs).
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+# Encodes pasted pixels as a PNG file (attachments.rs).
+png = "0.18"
+# Plugin runs (runner.rs): the timers for limits and event batching, and the
+# channel from a plugin to its run. The runtime itself is the caller's.
+# `net`: looking up a pod's name before sending it plain HTTP (sync/client.rs).
+tokio = { workspace = true, features = ["net"] }
+# Lets the Plugin trait have an async method and still be used as `dyn Plugin`.
+async-trait = "0.1"
+# The plugins' shared HTTP client (plugins/mod.rs, `Context`); rustls, so no
+# system OpenSSL.
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "system-proxy"] }
+# Content hashes of synced files (sync/).
+sha2.workspace = true
+getrandom.workspace = true
+rrule = "0.14.0"
+chrono-tz = "0.10.4"
+iana-time-zone = "0.1.65"
+# Live sync (sync/live.rs): the journal folder's changes, and the pod's
+# WebSocket that says when it has new ones (rustls, as for reqwest).
+notify = "8"
+tokio-tungstenite = { version = "0.29", features = ["rustls-tls-native-roots"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "alloc"] }
+# The changes between two versions of a day, for an open day to take in
+# what the pod or another editor wrote (textdiff.rs).
+similar = "3"
+# Search by words (search/): the index of a journal's entries and sections,
+# a cache on each device (docs/epics/search.md).
+tantivy = "0.26"
+# Small typos (search/mod.rs): the words of the index within one or two
+# edits of a query word, through the automata tantivy itself uses.
+levenshtein_automata = "0.2"
+tantivy-fst = "0.5"
+# Dates said in the search (search/when.rs).
+regex = "1"
+# Words folded as the index has them (search/words.rs): café as cafe, and
+# Korean typed in either Unicode form alike.
+unicode-normalization = "0.1"
+# Other forms of an English word (search/query.rs): the Snowball stemmer,
+# which tantivy already brings.
+rust-stemmers = "1.2"
+# A private pod's attestation document (attest/): CBOR, and its certificate
+# chain and signature checked with the verifier rustls itself uses.
+ciborium = "0.2"
+webpki = { package = "rustls-webpki", version = "0.103", features = ["aws-lc-rs"] }
+pki-types = { package = "rustls-pki-types", version = "1" }
+# The connection to a private pod (attest/connect.rs): reqwest's own TLS,
+# with a certificate check of ours.
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
+# My password for a private pod (attest/password.rs): the key made from it
+# on the device, its strength, and the breach check's SHA-1.
+argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
+zxcvbn = { version = "3", default-features = false }
+sha1 = "0.10"
+# An account's signing key and its asks (attest/account.rs): Ed25519 and
+# HKDF from the library rustls already brings.
+aws-lc-rs = "1"
+
+# Android keeps its certificates in its own store, which rustls-native-certs
+# doesn't find: the pod's WebSocket uses Android's verifier there, as reqwest does.
+[target.'cfg(target_os = "android")'.dependencies]
+rustls-platform-verifier = "0.7"
+
+[features]
+# The `demo-stream` plugin in a release build (it is in every debug build):
+# for a pod that serves the test journal.
+demo = []
+# A connection to a private pod without the check of its attestation
+# (attest/connect.rs, `unchecked`): for the pod's tests only, which run on
+# a computer that is no sandbox. No app and no pod is built with it.
+unattested = []
+# A device takes an image it refused when the pod's host, on the tailnet,
+# lists it (attest/session.rs, `known_by_host`): the host vouching for its
+# own image, which the attestation exists to refuse. For development on a
+# pod of one's own, asked for by hand (`--features todayd-core/host-vouches`);
+# no app and no pod is built with it.
+host-vouches = []
+
+[dev-dependencies]
+tempfile.workspace = true
+# Paused clock in runner tests, so the 30 s and 5 min limits run instantly.
+tokio = { workspace = true, features = ["test-util"] }

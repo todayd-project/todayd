@@ -1,0 +1,100 @@
+import type { RefObject } from "react";
+import { undo } from "@codemirror/commands";
+import type { Command, EditorView } from "@codemirror/view";
+import { Bold, Camera, CircleHelp, Heading, ImagePlus, Italic, Link, List, ListChecks, Paperclip, Plus, Quote, Table, Undo2, type LucideIcon } from "lucide-react";
+import { isPhone } from "./device";
+import { keysHere } from "./keys";
+import * as format from "./format";
+import { insertTable } from "./tables";
+import { showHelp } from "./Help";
+
+const TOOLS: [title: string, Icon: LucideIcon, run: Command, keys?: string][] = [
+  ["Bold", Bold, format.toggleBold, "Ctrl+B"],
+  ["Italic", Italic, format.toggleItalic, "Ctrl+I"],
+  ["Checklist", ListChecks, format.toggleChecklist],
+  ["Bullet list", List, format.toggleBulletList],
+  ["Heading", Heading, format.toggleHeading2],
+  ["Quote", Quote, format.toggleQuote],
+  ["Table", Table, insertTable],
+  ["Link", Link, format.toggleLink, "Ctrl+K"],
+  ["Undo", Undo2, undo, "Ctrl+Z"],
+];
+
+/**
+ * The note's editing tools, shown while the note has the focus: on a phone a
+ * row above the keyboard, standing in for Ctrl+Enter and the right-click menu;
+ * on the desktop floating over the note's foot. A reply has no button here:
+ * "Reply…" is by the text it answers (entries.ts). Each button cancels its
+ * `mousedown`: that is the event that would move the focus out of the note
+ * (and on a phone close the keyboard).
+ */
+export function EditBar(props: {
+  viewRef: RefObject<EditorView | null>;
+  onNewEntry?: () => void;
+  /**
+   * Set on a day: adds a photo from the gallery or, on a phone, the camera,
+   * or a file for the agent from the phone's files. On the desktop one
+   * button opens the file picker for all of them.
+   */
+  onAddPhoto?: (from: "gallery" | "camera" | "files") => void;
+  /** With photos, files for the agent too (a day's); a note's document takes photos only. */
+  files?: boolean;
+}) {
+  const button = `flex shrink-0 items-center justify-center gap-1 rounded text-muted ${
+    isPhone ? "h-10 px-2.5 active:bg-hover active:text-fg" : "h-7 px-2 hover:bg-hover hover:text-fg"
+  }`;
+  const size = isPhone ? 18 : 15;
+  const run = (command: Command) => {
+    const view = props.viewRef.current;
+    if (view) command(view);
+  };
+  return (
+    <div
+      className={
+        isPhone
+          ? "flex shrink-0 items-center overflow-x-auto border-t border-line bg-panel px-1"
+          : "absolute bottom-8 left-1/2 z-10 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center overflow-x-auto rounded-lg border border-line bg-panel p-1 shadow-lg"
+      }
+      onMouseDown={(e) => e.preventDefault()}
+    >
+      {props.onNewEntry && (
+        <button title={isPhone ? "New entry" : `New entry (${keysHere("Ctrl+Enter")})`} aria-label="New entry" className={`${button} text-accent`} onClick={props.onNewEntry}>
+          {/* The plus of the floating New entry button: one icon for one action (the return arrow read as a key). */}
+          <Plus size={size} />
+        </button>
+      )}
+      {props.onAddPhoto && (
+        <>
+          <button title={isPhone ? "Add a photo" : props.files === false ? "Add images" : "Add images or a file for the agent"} aria-label="Add a photo" className={button} onClick={() => props.onAddPhoto?.("gallery")}>
+            <ImagePlus size={size} />
+          </button>
+          {isPhone && (
+            <button title="Take a photo" aria-label="Take a photo" className={button} onClick={() => props.onAddPhoto?.("camera")}>
+              <Camera size={size} />
+            </button>
+          )}
+          {isPhone && props.files !== false && (
+            <button title="Add a file for the agent" aria-label="Add a file" className={button} onClick={() => props.onAddPhoto?.("files")}>
+              <Paperclip size={size} />
+            </button>
+          )}
+        </>
+      )}
+      {TOOLS.map(([title, Icon, command, keys]) => (
+        <button
+          key={title}
+          title={keys && !isPhone ? `${title} (${keysHere(keys)})` : title}
+          aria-label={title}
+          className={button}
+          onClick={() => run(command)}
+        >
+          <Icon size={size} />
+        </button>
+      ))}
+      {/* The markdown and the keys, to hand while writing (the developer, 2026-12-07). */}
+      <button title="Markdown help" aria-label="Markdown help" className={button} onClick={showHelp}>
+        <CircleHelp size={size} />
+      </button>
+    </div>
+  );
+}

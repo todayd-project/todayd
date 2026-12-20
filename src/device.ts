@@ -1,0 +1,18 @@
+// What differs on a phone beyond the window's width, which CSS breakpoints
+// handle. An unfolded foldable phone is as wide as a small laptop window and still has
+// no pointer or physical keyboard, so this follows the device, not the width.
+export const isPhone = /Android/.test(navigator.userAgent);
+
+/** A window too narrow for two panes side by side (Tailwind's `max-sm`). */
+export const isNarrow = () => window.matchMedia?.("(width < 40rem)").matches ?? false;
+
+/** How far a finger has to move left to count as a swipe, in CSS pixels. */
+const SWIPE_DISTANCE = 40;
+
+export type Point = { clientX: number; clientY: number };
+
+/** A finger moved from `from` to `to` far enough to the left, and more sideways than up or down (which scrolls). */
+export function swipedLeft(from: Point, to: Point): boolean {
+  const dx = from.clientX - to.clientX;
+  return dx >= SWIPE_DISTANCE && dx > 2 * Math.abs(from.clientY - to.clientY);
+}

@@ -1,0 +1,57 @@
+[package]
+name = "todayd"
+version.workspace = true
+description = "AI-assisted note-taking on plain markdown files"
+edition.workspace = true
+license.workspace = true
+
+[lib]
+# The `_lib` suffix keeps the lib name distinct from the bin name, which Tauri's
+# template needs on Windows (https://github.com/rust-lang/cargo/issues/8519).
+name = "todayd_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[dependencies]
+todayd-core.workspace = true
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+base64 = "0.22"
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+# The wait between two signs of life to a private pod's host (private.rs).
+tokio.workspace = true
+# The private pod's code for another device, drawn as a QR code (private.rs).
+qrcode = { version = "0.15", default-features = false, features = ["svg"] }
+
+# Phones use their keyboard's spell check (docs/areas/editor.md) and their own paste.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+# Reads a pasted image in Rust: WebKitGTK does not pass clipboard images to the page.
+arboard = { version = "3.7.0", default-features = false, features = ["image-data", "wayland-data-control"] }
+# Decodes an image to the pixels the clipboard takes (Copy Image, `copy_image` in lib.rs).
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+spellbook = "0.4"
+# The private pod's key, in the OS's keychain (private.rs): the Secret
+# Service on Linux, over D-Bus.
+keyring = "4"
+
+[target.'cfg(target_os = "android")'.dependencies]
+# Android's certificate check for HTTPS and the pod's WebSocket, which needs the
+# app's context from the Java side (MainActivity.kt, `init_tls` in lib.rs).
+jni = "0.22"
+rustls-platform-verifier = "0.7"
+tauri-plugin-notification = "2"
+time = "0.3"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# The webview's CORS allowlist, which lets journal:// images load (lib.rs).
+# The same crate and version wry already builds against.
+webkit2gtk = { version = "2.0", features = ["v2_34"] }

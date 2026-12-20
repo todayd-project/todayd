@@ -1,0 +1,30 @@
+# One pod as an AWS Nitro Sandbox (docs/areas/private-pod.md), managed with
+# `nitro-pod`. Installed by pod/aws-nitro/host-setup.sh. The guest's console
+# (in debug mode only) goes to the journal: `journalctl -u todayd-nitro@<pod>`
+# (or `nitro-pod logs <pod>`).
+[Unit]
+Description=todayd pod %i (Nitro Sandbox)
+Requires=todayd-nitro-net.service
+After=todayd-nitro-net.service network-online.target
+Wants=network-online.target
+
+[Service]
+User=todayd-nitro
+Group=todayd-nitro
+RuntimeDirectory=todayd-nitro/%i
+# As root (+): the pod's network namespace, the config and the route, from
+# the pod's settings.
+ExecStartPre=+/usr/local/bin/nitro-pod _up %i
+# As root too, since joining the namespace needs it: `_run` goes into it and
+# starts Firecracker as todayd-nitro (docs/epics/beta-many-sandboxes.md, SLOT-1).
+ExecStart=+/usr/local/bin/nitro-pod _run %i
+# A sandbox takes no Ctrl+Alt+Del: stopping the unit ends Firecracker and the
+# sandbox with it. A graceful stop is the pod's own (todayd-session asks it).
+ExecStopPost=+/usr/local/bin/nitro-pod _down %i
+# A guest ends when its pod exits; it comes back unless stopped.
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

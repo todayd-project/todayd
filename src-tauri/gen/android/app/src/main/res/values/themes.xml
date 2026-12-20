@@ -1,0 +1,39 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Base application theme. -->
+    <style name="Theme.todayd" parent="Theme.Material3.DayNight.NoActionBar">
+        <!-- The date and time dialogs of the webview's pickers (a reminder's time), in the app's colours
+             (src/index.css), not the system's grey (the developer, 2026-11-21). -->
+        <item name="android:datePickerDialogTheme">@style/Todayd.Picker</item>
+        <item name="android:timePickerDialogTheme">@style/Todayd.Picker</item>
+    </style>
+
+    <style name="Todayd.Picker" parent="android:Theme.Material.Light.Dialog">
+        <item name="android:colorAccent">#d06225</item>
+        <item name="android:colorControlActivated">#d06225</item>
+        <item name="android:colorBackground">#f4efe7</item>
+        <item name="android:windowBackground">@drawable/todayd_picker_window</item>
+        <item name="android:textColorPrimary">#2e2a25</item>
+        <item name="android:textColorSecondary">#776d63</item>
+        <item name="android:textColorPrimaryInverse">#2e2a25</item>
+        <item name="android:datePickerStyle">@style/Todayd.DatePicker</item>
+        <item name="android:timePickerStyle">@style/Todayd.TimePicker</item>
+        <item name="android:buttonBarButtonStyle">@style/Todayd.PickerButton</item>
+    </style>
+
+    <style name="Todayd.DatePicker" parent="android:Widget.Material.DatePicker">
+        <item name="android:headerBackground">#ece5db</item>
+        <item name="android:calendarTextColor">#2e2a25</item>
+    </style>
+
+    <style name="Todayd.TimePicker" parent="android:Widget.Material.TimePicker">
+        <item name="android:headerBackground">#ece5db</item>
+        <item name="android:numbersBackgroundColor">#ece5db</item>
+        <item name="android:numbersSelectorColor">#d06225</item>
+        <item name="android:numbersTextColor">#2e2a25</item>
+    </style>
+
+    <style name="Todayd.PickerButton" parent="android:Widget.Material.Button.Borderless.Colored">
+        <item name="android:textColor">#d06225</item>
+        <item name="android:textAllCaps">false</item>
+    </style>
+</resources>

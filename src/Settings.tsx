@@ -1,0 +1,1768 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { buttonClass, codeHint, errorText, journalWhere, PairForm, shortTime } from "./Pairing";
+import { SharedNotes } from "./NoteShare";
+import { LoaderCircle, X } from "lucide-react";
+import { ask, Modal, useUnsaved } from "./dialog";
+import { isPhone } from "./device";
+import { StorageSettings } from "./Storage";
+import { DeviceCode, EnterForm, JoinedNote, JoinForm, PrivatePassword, ScanButton, type PutUp } from "./PrivatePassword";
+import { JournalMenu } from "./JournalMenu";
+import { actionLine, Row, rowAction } from "./SettingsRow";
+import { StartingPreview } from "./Starting";
+import { AgentSettings } from "./Agent";
+import { Fold, ToolsSettings } from "./Tools";
+import {
+  api,
+  isApiError,
+  onPodSynced,
+  onPodWork,
+  type DevicePod,
+  type Joined,
+  type JournalInfo,
+  type KnownJournal,
+  type PodJournal,
+  type PodStatus,
+  type Prefs,
+  type Settings as JournalSettings,
+  type AgentInfo,
+} from "./api";
+
+const HOURS = Array.from({ length: 24 }, (_, h) => h);
+
+/** Text sizes offered for the note, in pixels (prefs.rs accepts 12 to 28). */
+const TEXT_SIZES = [12, 13, 14, 15, 16, 17, 18, 20, 22, 24, 26, 28];
+const THEMES: [Prefs["theme"], string][] = [
+  ["system", isPhone ? "Same as the phone" : "Same as the desktop"],
+  ["dark", "Dark"],
+  ["light", "Light"],
+];
+/** The colour sets (colors.css; `PALETTES` in prefs.rs), each with a dark and a light look. */
+const PALETTES: [Prefs["palette"], string][] = [
+  ["sunrise", "Sunrise (warm, apricot)"],
+  ["dusk", "Dusk (purple, orchid)"],
+  ["slate", "Slate (cool, teal)"],
+  ["sky", "Sky (blue)"],
+  ["paper", "Paper (plain, blue ink)"],
+];
+
+const hourText = (h: number) => `${String(h).padStart(2, "0")}:00${h === 0 ? " (midnight)" : ""}`;
+
+/** Where settings opens: `join` at Pod with Join with an invitation… open (a device with no pod). */
+export type SettingsSection = "general" | "join";
+
+/**
+ * A computer's settings show one section at a time, picked from a list at the panel's left, grouped by whose each
+ * is: the open journal's, the pod's (shared by every journal on it), this computer's (2026-11-21, from the
+ * developer's screenshot of the desktop: one narrow column, seven sections, some five screens of scrolling in a
+ * wide window). A phone has the same sections as a row of tabs under the header
+ * (2026-11-21, the developer liked the computer's way), a line between whose each is.
+ */
+type Pane = "journal" | "day" | "pod" | "agent" | "tools" | "appearance";
+const PANES: [group: string, panes: [id: Pane, title: string][]][] = [
+  ["This journal", [["journal", "Journal"], ["day", "Day"]]],
+  ["The pod", [["pod", "Pod"], ["agent", "Agent"], ["tools", "Tools"]]],
+  ["This computer", [["appearance", "Appearance"]]],
+];
+/** The section last shown, for the next time settings opens in this window. */
+let lastPane: Pane = "journal";
+
+const WEEKDAYS: JournalSettings["week_start"][] = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+const capitalized = (s: string) => s[0].toUpperCase() + s.slice(1);
+
+/** The starter template's name; it is created when picked (template.rs). */
+const STARTER = "default";
+
+type Props = {
+  journal: JournalInfo;
+  /** `null` while loading, or when the journal's settings couldn't be read. */
+  settings: JournalSettings | null;
+  /** The day start shown: the saved one, or one picked but not yet applied. */
+  dayStart: number;
+  /** Scrolled into view on open. */
+  section: SettingsSection;
+  onDayStart: (hour: number) => void;
+  /** `null`: no template. */
+  onTemplate: (name: string | null) => void;
+  /** Opens a template in the editor, in place of the day. */
+  onEditTemplate: (name: string) => void;
+  /** Opens one of the agent's memory files in the editor, in place of the day (MEM-4). */
+  onOpenMemory: (name: string) => void;
+  onWeekStart: (day: JournalSettings["week_start"]) => void;
+  /** Renames the journal (`name` in `.todayd.json`, which syncs). */
+  onName: (name: string) => void;
+  /** Sets what starts a log that asks the agent (`triggers` in `.todayd.json`). */
+  onTriggers: (triggers: string[]) => void;
+  /** Sets whether the pod keeps this journal's prompts (`keep_prompts` in `.todayd.json`, CRED-8). */
+  onKeepPrompts: (on: boolean) => void;
+  /** This computer's text size and theme; changes apply at once. */
+  prefs: Prefs;
+  onPref: <K extends keyof Prefs>(key: K, value: Prefs[K]) => void;
+  /** Import a folder… (desktop): closes settings and imports the folder picked as a journal. */
+  onImportFolder: () => void;
+  /** Switches to the journal `open` opens; `stay`: settings opens again on it (the Journal heading's menu). */
+  onSwitchJournal: (open: () => Promise<JournalInfo>, stay?: boolean) => void;
+  /** Removes the journal at `path` from this device, after asking. */
+  onRemoveJournal: (path: string) => Promise<void>;
+  /** The open journal was closed in Rust (unticked under Pod): the app opens another, or its welcome screen with none. */
+  onJournalClosed: () => void;
+  /** Runs a pod command that syncs, after saving the open day, and takes in what it received. */
+  /** Runs a pod command after saving the open day (App.tsx, `syncPod`). */
+  onSync: <T,>(run: () => Promise<T>) => Promise<T>;
+  /** Called with the pod's agent as settings shows or changes it (its name for replies). */
+  onAgent?: (info: AgentInfo) => void;
+  onClose: () => void;
+};
+
+/**
+ * The settings panel, drawn over the note. The note stays mounted underneath,
+ * so closing the panel returns to it as it was. Esc is handled in App.tsx.
+ */
+export function Settings({
+  journal,
+  settings,
+  dayStart,
+  section,
+  onDayStart,
+  onTemplate,
+  onEditTemplate,
+  onOpenMemory,
+  onWeekStart,
+  onName,
+  onTriggers,
+  onKeepPrompts,
+  prefs,
+  onPref,
+  onImportFolder,
+  onSwitchJournal,
+  onRemoveJournal,
+  onJournalClosed,
+  onSync,
+  onAgent,
+  onClose,
+}: Props) {
+  const templates = settings?.templates ?? [];
+  // The starter is offered until it exists; a template named in the file but
+  // missing still shows, so the list matches the setting.
+  const templateChoices = [...new Set([...templates, STARTER, ...(settings?.template ? [settings.template] : [])])].sort();
+  // The agent's name, heard from the Agent section's answer: the template's line says to ask it. `null` with no pod.
+  const [agentName, setAgentName] = useState<string | null>(null);
+  const heardAgent = (info: AgentInfo) => {
+    setAgentName(info.name);
+    onAgent?.(info);
+  };
+  const panel = useRef<HTMLDivElement>(null);
+  // The section shown on a computer.
+  const [pane, setPane_] = useState<Pane>(section === "join" ? "pod" : lastPane);
+  const setPane = (to: Pane) => {
+    lastPane = to;
+    setPane_(to);
+  };
+  // A section stays in the page while another shows, hidden, so a half-typed field in it isn't lost and
+  // what it asked the pod isn't asked again.
+  const paneClass = (id: Pane) => (id === pane ? "empty:hidden" : "hidden");
+  // The heading menu's New journal, open under it.
+  const [adding, setAdding] = useState(false);
+  // Rename…, at the heading's end: its field under it.
+  const [renaming, setRenaming] = useState(false);
+  // This device's pod (PJ-8): `undefined` while asking, `null` before it has one.
+  const [device, setDevice] = useState<DevicePod | null | undefined>(undefined);
+  const loadDevice = () => void api.podDevice().then(setDevice, () => setDevice(null));
+  /** Counted up by the Journal menu's line for a device with no pod: Pod shows, its join form open. */
+  const [inviteAsked, setInviteAsked] = useState(section === "join" ? 1 : 0);
+  // The open journal's sync with it, for its row.
+  const [pod, setPod] = useState<PodStatus | null>(null);
+  const [podError, setPodError] = useState<string | null>(null);
+  useEffect(() => {
+    loadDevice();
+    api.podStatus().then(setPod, (e) => setPodError(errorText(e)));
+    // Live syncs happen on their own; show each one's outcome.
+    const stop = onPodSynced(setPod);
+    return () => void stop.then((unlisten) => unlisten());
+  }, []);
+  // Put on the pod: the pod's count of journals changes with it.
+  const tookPod = (status: PodStatus) => {
+    setPod(status);
+    loadDevice();
+  };
+
+  // Take the focus, so the keyboard works in the panel and not in the note.
+  useEffect(() => {
+    panel.current?.focus();
+  }, [section]);
+
+  // On a phone the keyboard opening resizes the window: the field being typed in is brought back into
+  // sight (a form opened low on the page had its field under the keyboard, 2026-11-20).
+  useEffect(() => {
+    if (!isPhone) return;
+    const follow = () => {
+      const field = document.activeElement;
+      if (field instanceof HTMLElement && field.matches("input, textarea") && panel.current?.contains(field)) field.scrollIntoView({ block: "center" });
+    };
+    window.addEventListener("resize", follow);
+    return () => window.removeEventListener("resize", follow);
+  }, []);
+
+  return (
+    // Clicking the dimmed area around the panel closes it, asking first
+    // when a form in it holds words not yet saved (`useUnsaved`).
+    <Modal discard="Close settings and discard what you typed?" className="items-start p-6 pt-16 max-sm:p-0" onCancel={onClose}>
+      <div
+        ref={panel}
+        tabIndex={-1}
+        role="dialog"
+        aria-label="Settings"
+        className={`flex max-h-full w-full flex-col rounded-lg border border-line bg-panel outline-none max-sm:h-full max-sm:max-w-none max-sm:rounded-none max-sm:border-0 ${
+          // The panel keeps one size whichever section shows, so it doesn't jump between them.
+          isPhone ? "h-[40rem] max-w-lg" : "h-[40rem] max-w-3xl"
+        }`}
+      >
+        {/* On a phone as tall as the day list's top row, with a larger button for a finger; with the tabs under it,
+            one band in the note's colour, set apart from the body (the developer, 2026-11-21). */}
+        <div className={`flex shrink-0 items-center px-4 ${isPhone ? "h-14 bg-bg" : "h-11 border-b border-line"}`}>
+          <h2 className={`flex-1 font-semibold ${isPhone ? "text-lg" : ""}`}>Settings</h2>
+          <button title="Close (Esc)" className={`rounded text-muted hover:bg-hover hover:text-fg ${isPhone ? "p-2" : "p-1"}`} onClick={onClose}>
+            <X size={isPhone ? 22 : 16} />
+          </button>
+        </div>
+
+        {/* On a phone, the sections as tabs in two rows of three, in the computer's order (the developer,
+            2026-11-21: one row cut Appearance off, and there is room below); the one shown filled as in the
+            computer's list. `grid-cols-3` lays the six out three to a row, each as wide as the others. */}
+        {isPhone && (
+          <nav className="grid shrink-0 grid-cols-3 gap-1 border-b border-line bg-bg px-2 pb-2" aria-label="Sections">
+            {PANES.flatMap(([, panes]) => panes)
+              .map(([id, title]) => (
+                <button
+                  key={id}
+                  aria-current={pane === id}
+                  className={`rounded-md px-1 py-2 ${pane === id ? "bg-hover font-medium text-fg" : "text-muted"}`}
+                  onClick={() => setPane(id)}
+                >
+                  {title}
+                </button>
+              ))}
+          </nav>
+        )}
+        {/* Whose the section shown is, as the computer's list groups them: a phone's tabs don't say (START-5). */}
+        {isPhone && (
+          <p className="shrink-0 px-4 pt-2 text-xs font-semibold tracking-wide text-muted uppercase" data-pane-group>
+            {PANES.find(([, panes]) => panes.some(([id]) => id === pane))?.[0].replace("This computer", "This phone")}
+          </p>
+        )}
+
+        <div className="flex min-h-0 flex-1">
+        {!isPhone && (
+          <nav className="w-44 shrink-0 overflow-y-auto border-r border-line p-2" aria-label="Sections">
+            {PANES.map(([group, panes]) => (
+              <div key={group} className="mb-3">
+                <p className="px-2 pb-1 text-xs font-semibold tracking-wide text-muted uppercase">{group}</p>
+                {panes.map(([id, title]) => (
+                  <button
+                    key={id}
+                    aria-current={pane === id}
+                    className={`block w-full rounded px-2 py-1 text-left ${pane === id ? "bg-hover text-fg" : "text-muted hover:bg-hover hover:text-fg"}`}
+                    onClick={() => setPane(id)}
+                  >
+                    {title}
+                  </button>
+                ))}
+              </div>
+            ))}
+          </nav>
+        )}
+        {/* Each section in a box of its own (`data-pane`), one shown at a time. */}
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-5">
+          {/* By whose each is (2026-11-20, late): the open journal's (Journal, Day), then the pod's, shared by every
+              journal on it (Pod, Agent, Tools), then this device's (Appearance). */}
+          <div data-pane="journal" className={paneClass("journal")}>
+          <Section
+            title="Journal"
+            heading={
+              // Which journal everything under it is about, and the way to the others (PJ-3); its name is
+              // there only (the developer, 2026-11-20). Rename… is with the journal's other actions, under its rows.
+              // At the line's end, where it is kept, in the Journal menu's words: "on the pod" or "this phone
+              // only" (the developer, 2026-11-20, in place of a Sync row saying "on the pod · synced 22:01"; one
+              // word, "pod" or "local", was too little).
+              <span className="flex min-w-0 flex-1 items-center gap-3">
+              <JournalMenu
+                root={journal.root}
+                always
+                // On a phone the name starts the line: lined up with the buttons under it.
+                buttonClassName={isPhone ? "-ml-1" : ""}
+                label={
+                  // Its folder, for whoever wants to find it on disk; not a thing to manage here.
+                  <span className="truncate text-sm font-semibold tracking-normal text-fg normal-case" title={journal.root}>
+                    {settings?.name ?? journal.name}
+                  </span>
+                }
+                onSwitch={(path) => onSwitchJournal(() => api.openKnownJournal(path), true)}
+                onRemove={onRemoveJournal}
+                // The pod's journals are ticked under Pod (PJ-9): no "Get a journal from the pod…" here.
+                actions={[
+                  { label: "+ New journal", onClick: () => setAdding(true) },
+                  ...(isPhone ? [] : [{ label: "Import a folder…", onClick: onImportFolder }]),
+                  // The way from a journal started with no pod to one (beta-first-start.md, The plan): only while
+                  // this device has none.
+                  ...(device === null
+                    ? [
+                        {
+                          label: "Add sync and an AI assistant…",
+                          onClick: () => {
+                            setPane("pod");
+                            setInviteAsked((n) => n + 1);
+                          },
+                        },
+                      ]
+                    : []),
+                ]}
+              />
+              {pod && (
+                <span className="ml-auto shrink-0 text-xs font-normal tracking-normal text-muted normal-case" data-journal-kind>
+                  {pod.connected ? "on the pod" : `${isPhone ? "this phone" : "this computer"} only`}
+                </span>
+              )}
+              </span>
+            }
+          >
+            {adding && <NewJournal onSwitchJournal={onSwitchJournal} onCancel={() => setAdding(false)} />}
+            {renaming && <RenameField name={settings?.name ?? journal.name} onName={onName} onClose={() => setRenaming(false)} />}
+            {pod && device !== undefined && <JournalSync
+                status={pod}
+                device={device}
+                root={journal.root}
+                name={settings?.name ?? journal.name}
+                onStatus={tookPod}
+                onSync={onSync}
+                onOpen={(path) => onSwitchJournal(() => api.openKnownJournal(path), true)}
+                onRename={renaming ? undefined : () => setRenaming(true)}
+                onRemove={() => void onRemoveJournal(journal.root)}
+              />}
+            {podError && <p className="mt-1.5 text-xs text-danger select-text">{podError}</p>}
+            {/* Its sync not known: the name can still be changed. */}
+            {!(pod && device !== undefined) && !renaming && (
+              <div className={actionLine}>
+                <button className={rowAction} onClick={() => setRenaming(true)}>
+                  Rename…
+                </button>
+              </div>
+            )}
+            {isPhone && <LeftoverFolders />}
+          </Section>
+          {/* Everything this journal shares on the web, to look over and stop (NoteShare.tsx); nothing without a hosted pod. */}
+          <SharedNotes />
+          </div>
+
+          <div data-pane="day" className={paneClass("day")}>
+          <Section title="Day">
+            <label className="flex items-center gap-3">
+              <span className="flex-1">A new day starts at</span>
+              <select
+                className="rounded border border-line bg-bg px-2 py-1 disabled:opacity-50"
+                value={dayStart}
+                disabled={!settings}
+                onChange={(e) => onDayStart(Number(e.target.value))}
+              >
+                {HOURS.map((h) => (
+                  <option key={h} value={h}>
+                    {hourText(h)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p className="mt-1.5 text-xs text-muted">
+              Anything written before this hour goes into the previous day. Applied when you close settings;
+              existing days are not changed.
+            </p>
+            {settings?.warnings.map((w) => (
+              <p key={w} className="mt-1.5 text-xs text-danger">
+                {w}
+              </p>
+            ))}
+            <label className="mt-4 flex items-center gap-3">
+              <span className="flex-1">The week starts on</span>
+              <select
+                className="rounded border border-line bg-bg px-2 py-1 disabled:opacity-50"
+                value={settings?.week_start ?? "sunday"}
+                disabled={!settings}
+                onChange={(e) => onWeekStart(e.target.value as JournalSettings["week_start"])}
+              >
+                {WEEKDAYS.map((day) => (
+                  <option key={day} value={day}>
+                    {capitalized(day)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p className="mt-1.5 text-xs text-muted">For the day list's weeks and This week's list.</p>
+            {/* The daily template, once a section of its own: with the day's start and the week's, it is how a day is set up (the developer, 2026-11-12). */}
+            <label className="mt-4 flex items-center gap-3">
+              <span className="flex-1">New days start with</span>
+              <select
+                className="rounded border border-line bg-bg px-2 py-1 disabled:opacity-50"
+                value={settings?.template ?? ""}
+                disabled={!settings}
+                onChange={(e) => onTemplate(e.target.value || null)}
+              >
+                <option value="">No template</option>
+                {templateChoices.map((name) => (
+                  <option key={name} value={name}>
+                    {name === STARTER && !templates.includes(STARTER) ? `${name} (a starter, created when picked)` : name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p className="mt-1.5 text-xs text-muted">
+              The sections each new day opens with. A change applies from the next new day; earlier days keep theirs.
+              {isPhone
+                ? ` To edit a template, use the desktop app${agentName ? `, or ask ${agentName} to change it` : ""}.`
+                : agentName && ` Edit it here, or ask ${agentName} to change it.`}
+            </p>
+            {settings?.template_problem && (
+              <p className="mt-1.5 text-xs text-danger select-text">
+                New days get no sections. {settings.template_problem}
+              </p>
+            )}
+            {/* A phone reads the template picked above and doesn't edit it (the developer, 2026-12-09: view only
+                is fine, any of the templates by picking it, and say that editing is the desktop app's). */}
+            {isPhone && settings?.template && (
+              <div className="mt-3">
+                <button className={`${rowAction} text-xs`} onClick={() => settings.template && onEditTemplate(settings.template)}>
+                  View template
+                </button>
+              </div>
+            )}
+            {!isPhone && (
+              <TemplateFiles
+                active={settings?.template ?? null}
+                templates={templates}
+                disabled={!settings}
+                onEdit={onEditTemplate}
+              />
+            )}
+          </Section>
+          </div>
+
+
+          <div data-pane="pod" className={paneClass("pod")}>
+            {device !== undefined && (
+              <DevicePodSection
+                device={device}
+                open={journal.root}
+                onDevice={setDevice}
+                onSync={onSync}
+                onJournalClosed={onJournalClosed}
+                invite={inviteAsked}
+                // A journal on this device only is offered to a pod just made, one click (beta-first-start.md, START-1).
+                putUp={
+                  pod && !pod.connected
+                    ? {
+                        name: settings?.name ?? journal.name,
+                        run: async () => {
+                          const status = await onSync(() => api.podConnect());
+                          // Its folder moved into the pod's: the app opens it there, settings still open.
+                          if (status.moved_to) onSwitchJournal(() => api.openKnownJournal(status.moved_to!), true);
+                          else tookPod(status);
+                        },
+                      }
+                    : undefined
+                }
+              />
+            )}
+          </div>
+          {/* Asked again for a new pod. */}
+          <div data-pane="agent" className={paneClass("agent")}>
+            <AgentSettings key={`agent ${device?.address}`} onInfo={heardAgent} onOpenMemory={onOpenMemory} triggers={settings?.triggers} onTriggers={onTriggers} keepPrompts={settings?.keep_prompts} onKeepPrompts={onKeepPrompts} />
+          </div>
+          <div data-pane="tools" className={paneClass("tools")}>
+            <ToolsSettings key={`tools ${device?.address}`} template={settings?.template ?? null} onInfo={heardAgent} />
+          </div>
+
+          <div data-pane="appearance" className={paneClass("appearance")}>
+          <Section title="Appearance">
+            <label className="flex items-center gap-3">
+              <span className="flex-1">Text size</span>
+              <select
+                className="rounded border border-line bg-bg px-2 py-1"
+                value={prefs.text_size}
+                onChange={(e) => onPref("text_size", Number(e.target.value))}
+              >
+                {(TEXT_SIZES.includes(prefs.text_size) ? TEXT_SIZES : [...TEXT_SIZES, prefs.text_size].sort((a, b) => a - b)).map(
+                  (size) => (
+                    <option key={size} value={size}>
+                      {size === 16 ? "16 (default)" : size}
+                    </option>
+                  ),
+                )}
+              </select>
+            </label>
+            <label className="mt-4 flex items-center gap-3">
+              <span className="flex-1">Theme</span>
+              <select
+                className="rounded border border-line bg-bg px-2 py-1"
+                value={prefs.theme}
+                onChange={(e) => onPref("theme", e.target.value as Prefs["theme"])}
+              >
+                {THEMES.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="mt-4 flex items-center gap-3">
+              <span className="flex-1">Colours</span>
+              <select
+                className="rounded border border-line bg-bg px-2 py-1"
+                value={prefs.palette}
+                onChange={(e) => onPref("palette", e.target.value as Prefs["palette"])}
+              >
+                {PALETTES.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="mt-4 flex items-center gap-3">
+              <span className="flex-1">Clock</span>
+              <select
+                className="rounded border border-line bg-bg px-2 py-1"
+                value={prefs.clock_12 ? "12" : "24"}
+                onChange={(e) => onPref("clock_12", e.target.value === "12")}
+              >
+                <option value="24">24-hour (17:00)</option>
+                <option value="12">12-hour (5:00 pm)</option>
+              </select>
+            </label>
+            <label className="mt-4 flex items-center gap-3">
+              <span className="flex-1">Days listed before "Earlier"</span>
+              <DaysShown value={prefs.days_shown} onChange={(n) => onPref("days_shown", n)} />
+            </label>
+            <p className="mt-1.5 text-xs text-muted">
+              Applied at once, and saved on {isPhone ? "this phone" : "this computer"} rather than in the journal folder.
+            </p>
+            {/* What a day's first start shows while the pod wakes (Starting.tsx), to look at without waiting for a morning. */}
+            <div className="mt-4 flex items-center gap-3">
+              <span className="flex-1">The drawings shown while a day starts</span>
+              <span className="text-xs">
+                <StartingPreview />
+              </span>
+            </div>
+          </Section>
+          {/* Apart from Appearance's rows: its heading sat right under their last line (seen in the window). */}
+          <div className="mt-6">
+            <Section title="A problem?">
+              <CopyReport />
+            </Section>
+          </div>
+          </div>
+
+        </div>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/**
+ * Editing, adding and finding template files. "New template" makes a new
+ * file as a copy of a template (the active one unless I pick another, or
+ * the starter's text): the way to keep a backup before editing one. The
+ * copy opens, but doesn't become the active template.
+ */
+function TemplateFiles(props: {
+  active: string | null;
+  /** The templates in the journal, to copy from. */
+  templates: string[];
+  disabled: boolean;
+  onEdit: (name: string) => void;
+}) {
+  const startFrom = (from: string | null) => ({ name: from ? `${from}-copy` : "", from: from ?? "" });
+  /** The new template's name and what it copies (`""`: the starter); `null` while that form is closed. */
+  const [form, setForm] = useState<{ name: string; from: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  // The same small button as every other action in settings (2026-11-21: these three were a size larger).
+  const button = `${rowAction} text-xs`;
+  useUnsaved(!!form?.name.trim());
+
+  async function create() {
+    if (!form) return;
+    const name = form.name.trim();
+    try {
+      await api.createTemplate(name, form.from || null);
+      props.onEdit(name);
+    } catch (e) {
+      setError(isApiError(e) ? e.message : String(e));
+    }
+  }
+
+  async function openFolder() {
+    try {
+      await api.openTemplatesFolder();
+    } catch (e) {
+      setError(isApiError(e) ? e.message : String(e));
+    }
+  }
+
+  return (
+    <>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button className={button} disabled={props.disabled || !props.active} onClick={() => props.active && props.onEdit(props.active)}>
+          Edit template
+        </button>
+        <button className={button} disabled={props.disabled} onClick={() => (setForm(startFrom(props.active)), setError(null))}>
+          New template…
+        </button>
+        <button className={button} disabled={props.disabled} onClick={() => void openFolder()}>
+          Open templates folder
+        </button>
+      </div>
+      {form && (
+        <form
+          className="mt-3 flex flex-col gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void create();
+          }}
+        >
+          <label className="flex items-center gap-3">
+            <span className="w-16 text-muted">Copy of</span>
+            <select
+              className="min-w-0 flex-1 rounded border border-line bg-bg px-2 py-1"
+              value={form.from}
+              onChange={(e) => (setForm(startFrom(e.target.value || null)), setError(null))}
+            >
+              {props.templates.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+              <option value="">the starter template</option>
+            </select>
+          </label>
+          <label className="flex items-center gap-3">
+            <span className="w-16 text-muted">Name</span>
+            <input
+              autoFocus
+              className="min-w-0 flex-1 rounded border border-line bg-bg px-2 py-1"
+              placeholder="weekend"
+              value={form.name}
+              onChange={(e) => (setForm({ ...form, name: e.target.value }), setError(null))}
+              onKeyDown={(e) => {
+                // Esc closes this form, not the whole panel (App.tsx skips
+                // a key marked handled).
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  setForm(null);
+                }
+              }}
+            />
+          </label>
+          <div className="flex items-center gap-2">
+            <span className="flex-1 text-xs text-muted">Lowercase letters, digits and hyphens. The copy opens for editing.</span>
+            <button type="submit" className={button} disabled={!form.name.trim()}>
+              Create
+            </button>
+            <button type="button" className={button} onClick={() => setForm(null)}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+      {error && <p className="mt-1.5 text-xs text-danger">{error}</p>}
+    </>
+  );
+}
+
+/**
+ * Renaming the journal (its name is shared by every device): a field with
+ * Save and Cancel, opened from Rename… at the Journal heading's end, so a
+ * key pressed in passing never renames it (the developer, 2026-11-20).
+ * Enter saves, Esc cancels.
+ */
+export function RenameField({ name, onName, onClose }: { name: string; onName: (name: string) => void; onClose: () => void }) {
+  const [draft, setDraft] = useState(name);
+  useUnsaved(draft.trim() !== name);
+  const changed = draft.trim() !== "" && draft.trim() !== name;
+
+  return (
+    <form
+      className="mb-2 flex items-center gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (changed) onName(draft.trim());
+        onClose();
+      }}
+    >
+      <input
+        autoFocus
+        aria-label="The journal's name"
+        className="min-w-0 flex-1 rounded border border-line bg-bg px-2 py-1"
+        maxLength={60}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          // Esc closes this field, not the whole panel (App.tsx skips a key marked handled).
+          if (e.key === "Escape") {
+            e.preventDefault();
+            onClose();
+          }
+        }}
+      />
+      <button type="submit" className={buttonClass} disabled={!changed}>
+        Save
+      </button>
+      <button type="button" className="text-xs text-muted hover:text-fg" onClick={onClose}>
+        Cancel
+      </button>
+    </form>
+  );
+}
+
+/** "New journal": one named here, on this device only until it is connected (decision 5). */
+function NewJournal({ onSwitchJournal, onCancel }: { onSwitchJournal: Props["onSwitchJournal"]; onCancel: () => void }) {
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function make() {
+    setBusy(true);
+    setError(null);
+    try {
+      const folder = await api.createJournal(name);
+      onSwitchJournal(() => api.openKnownJournal(folder));
+    } catch (e) {
+      setError(errorText(e));
+      setBusy(false);
+    }
+  }
+
+  useUnsaved(name.trim() !== "");
+  const named = name.trim() !== "" && !busy;
+  return (
+    <div className="mb-3 flex flex-col gap-2 rounded border border-line p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          autoFocus
+          className="min-w-0 flex-1 rounded border border-line bg-bg px-2 py-1 max-sm:basis-full"
+          placeholder="The new journal's name"
+          maxLength={60}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && named) void make();
+          }}
+        />
+        <button className={buttonClass} disabled={!named} onClick={() => void make()}>
+          Make
+        </button>
+        <button className="text-xs text-muted hover:text-fg" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+      <p className="text-xs text-muted">On {isPhone ? "this phone" : "this computer"} only until you put it on a pod.</p>
+      {error && <p className="text-xs text-danger select-text">{error}</p>}
+    </div>
+  );
+}
+
+/**
+ * This device's pod (pods-and-journals, PJ-8 and PJ-9), set up once: its
+ * name in the section's heading, as the journal's is in its own; under it
+ * the pod's journals, each ticked when this device keeps a copy, the open
+ * one marked; then Manage pod, a fold for what is done a few times a year
+ * (Add a device…, Switch pod…, the private pod's password), one of
+ * them open at a time. With no pod yet, Connect to a pod… pairs with one
+ * by its address and a code; a phone may scan a private pod's code instead.
+ *
+ * Switch pod…, and leaving the pod with none, untick every journal of
+ * this one first, asked once: each folder goes once the pod has all of it,
+ * and the local journals stay.
+ */
+/**
+ * With the app closed, a timer of the system's wakes the private pod at its jobs' times (app-driven
+ * jobs, WAKE-6): on by default, a quiet line to turn it off. Read and saved on its own, as App's
+ * copy of the preferences doesn't use it.
+ */
+/**
+ * How many days the day list shows before its "Earlier" row (7 to 365): a
+ * number typed, saved when the box is left or Enter is pressed, so a number
+ * half typed ("2" on the way to "21") saves nothing; one out of bounds goes
+ * back to what it was.
+ */
+/**
+ * Copy a report (beta-first-start.md, START-7): what helps find a problem,
+ * put on the clipboard to send to whoever invited me. Made in Rust
+ * (`report`), with nothing of the journal in it.
+ */
+export function CopyReport() {
+  const [said, setSaid] = useState<string | null>(null);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(await api.report());
+      setSaid("Copied: paste it in a message to the person who invited you.");
+    } catch (e) {
+      setSaid(`Couldn't copy it: ${errorText(e)}`);
+    }
+  }
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex flex-wrap items-center gap-3">
+        <button className={rowAction} onClick={() => void copy()}>
+          Copy a report
+        </button>
+        <span className="text-xs text-muted">{said ?? "The app's version, this device, your pod's name and its sync. Nothing of your journal."}</span>
+      </div>
+    </div>
+  );
+}
+
+function DaysShown({ value, onChange }: { value: number; onChange: (n: number) => void }) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => setText(String(value)), [value]);
+  const save = () => {
+    const n = Number(text);
+    if (Number.isInteger(n) && n >= 7 && n <= 365) {
+      if (n !== value) onChange(n);
+    } else setText(String(value));
+  };
+  return (
+    <input
+      type="number"
+      min={7}
+      max={365}
+      title="7 to 365"
+      className="w-20 rounded border border-line bg-bg px-2 py-1 text-right tabular-nums"
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={save}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+      }}
+    />
+  );
+}
+
+export function DevicePodSection({
+  device,
+  open,
+  onDevice,
+  onSync,
+  onJournalClosed,
+  putUp,
+  invite = 0,
+}: {
+  device: DevicePod | null;
+  /** The open journal's folder. */
+  open: string;
+  /** The open journal when it is on this device only: its name, and putting it on the pod. */
+  putUp?: PutUp;
+  /** Counted up from outside to open Join with an invitation… (the Journal menu's line). */
+  invite?: number;
+  onDevice: (device: DevicePod | null) => void;
+  onSync: Props["onSync"];
+  onJournalClosed: () => void;
+}) {
+  /** Add a device…: the pod's code for another device, shown. */
+  const [adding, setAdding] = useState(false);
+  /** Connect to a pod…, or Switch pod…: the form for its address and a code. */
+  const [pairing, setPairing] = useState(false);
+  /** Join with an invitation…: its form open, then what it made (shown until settings closes). */
+  const [inviting, setInviting] = useState(false);
+  const [joined, setJoined] = useState<Joined | null>(null);
+  /** I have a pod…: its name and password, typed. */
+  const [entering, setEntering] = useState(false);
+  useEffect(() => {
+    if (invite > 0 && !device) {
+      setPairing(false);
+      setJoined(null);
+      setInviting(true);
+    }
+  }, [invite]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  /** The pod's journals as last listed; `null` while asking or when the pod can't be reached. */
+  const [journals, setJournals] = useState<PodJournal[] | null>(null);
+  const [unreached, setUnreached] = useState<string | null>(null);
+  /** What this device is doing with each journal, by id (Rust's `pod-work`). */
+  const [work, setWork] = useState<Record<string, string>>({});
+  /** A journal's last failure, by id, in red on its row. */
+  const [failed, setFailed] = useState<Record<string, string>>({});
+  /** An untick refused for files the pod hasn't got, by id: what it said, with the ways out under it. */
+  const [leftover, setLeftover] = useState<Record<string, string>>({});
+  /** Where an untick moved the files the pod hadn't got. */
+  const [movedTo, setMovedTo] = useState<string | null>(null);
+  /** Counted up to shut the password's form (it is made anew) when a code or the pod's form opens beside it. */
+  const [passwordShut, setPasswordShut] = useState(0);
+  /**
+   * A private pod this device has taken (a file loaded, a code scanned) and not joined yet, by its name: its
+   * password is the rest of joining it, so the section is about that pod until it is made or entered, or given up.
+   */
+  const [waiting, setWaiting] = useState<string | null>(null);
+  /** Manage pod, open: by a press, or by itself when the password asks for something. */
+  const [managing, setManaging] = useState(false);
+  /** The journals to untick once a scanned code is taken, as answered before the camera opened; null: declined. */
+  const leaving = useRef<PodJournal[] | null>(null);
+  /** This device's journals, for a ticked one's trouble with its sync (offline, couldn't sync). */
+  const [known, setKnown] = useState<KnownJournal[]>([]);
+  const here = isPhone ? "this phone" : "this computer";
+
+  const list = () => {
+    void api.knownJournals().then(setKnown, () => {});
+    return device
+      ? api.podJournals().then(
+          (all) => {
+            setJournals(all);
+            setUnreached(null);
+            return all;
+          },
+          (e) => {
+            setUnreached(errorText(e));
+            return null;
+          },
+        )
+      : Promise.resolve(null);
+  };
+  useEffect(() => {
+    void list();
+    api.podWork().then(setWork, () => {});
+    const stop = onPodWork(setWork);
+    // A journal's name is in its settings file: once a sync has carried that file either way, the pod's
+    // list is asked again, so a rename shows here too (2026-11-25: the list kept the old name).
+    const settingsFile = (paths?: string[]) => paths?.includes(".todayd.json") ?? false;
+    const synced = onPodSynced((status) => {
+      if (settingsFile(status.last?.sent) || settingsFile(status.last?.received)) void list();
+    });
+    return () => {
+      void stop.then((unlisten) => unlisten());
+      void synced.then((unlisten) => unlisten());
+    };
+  }, [device?.address]);
+
+  const fail = (id: string, why: string | null) => {
+    setFailed((f) => ({ ...Object.fromEntries(Object.entries(f).filter(([k]) => k !== id)), ...(why ? { [id]: why } : {}) }));
+  };
+  const forgetLeftover = (id: string) => setLeftover((l) => Object.fromEntries(Object.entries(l).filter(([k]) => k !== id)));
+  const refreshDevice = () => void api.podDevice().then(onDevice, () => {});
+
+  async function tick(journal: PodJournal) {
+    fail(journal.id, null);
+    try {
+      await api.podTick(journal.id, journal.name);
+    } catch (e) {
+      fail(journal.id, errorText(e));
+    }
+    await list();
+    refreshDevice();
+  }
+
+  /**
+   * Unticks one journal; whether it went. The open one is saved first, and
+   * the app leaves it once it has gone. Files the pod hasn't got stop it,
+   * with the ways out on its row (`leftovers` is the one picked).
+   */
+  async function untick(journal: PodJournal, leftovers?: "move" | "delete"): Promise<boolean> {
+    if (!journal.path) return true;
+    fail(journal.id, null);
+    forgetLeftover(journal.id);
+    try {
+      const done = await onSync(() => api.podUntick(journal.path!, leftovers));
+      if (done.moved_to) setMovedTo(done.moved_to);
+      if (done.open) onJournalClosed();
+      return true;
+    } catch (e) {
+      if (isApiError(e) && e.kind === "not_on_pod" && !leftovers) {
+        setLeftover((l) => ({ ...l, [journal.id]: e.message }));
+      } else fail(journal.id, errorText(e));
+      return false;
+    } finally {
+      await list();
+      refreshDevice();
+    }
+  }
+
+  /** A tick asks first: it brings the whole journal here, with how much that is when the pod says. */
+  async function askTick(journal: PodJournal) {
+    const size = await api.podJournalSize(journal.id).catch(() => null);
+    const much = size ? `${size.files.toLocaleString()} files, ${sizeText(size.bytes)}. ` : "";
+    const yes = await ask({
+      title: `Bring ${journal.name} to ${here}?`,
+      message: `${much}Its text comes first, and it is ready then; its photos follow while you use it. It keeps syncing after.`,
+      ok: "Bring it here",
+      cancel: "Cancel",
+    });
+    if (yes) await tick(journal);
+  }
+
+  /** An untick asks first: the folder here is deleted. */
+  async function askUntick(journal: PodJournal) {
+    const yes = await ask({
+      title: `Remove ${journal.name} from ${here}?`,
+      message: "Its folder here is deleted once the pod has all of it. The pod keeps it, and ticking it again brings it back.",
+      ok: "Remove",
+      cancel: "Cancel",
+    });
+    if (yes) await untick(journal);
+  }
+
+  /**
+   * The question before this pod's journals leave (Switch pod…, leaving the pod): the ticked ones if I said
+   * to go on, or there are none; null if I cancelled.
+   */
+  async function askUntickAll(why: string): Promise<PodJournal[] | null> {
+    const ticked = ((await list()) ?? []).filter((j) => j.ticked);
+    if (ticked.length > 0) {
+      const names = ticked.map((j) => j.name);
+      const one = names.length === 1;
+      const yes = await ask({
+        title: why,
+        // What happens, that nothing is lost, and the way to keep a journal here or take it along (the
+        // developer, 2026-11-25: "Your local copies stay" said nothing to someone with no copy yet).
+        message:
+          `${one ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`} ${one ? "leaves" : "leave"} ${here} and ${one ? "stays" : "stay"} on the pod. ` +
+          `To keep ${one ? "it" : "them"} here or move ${one ? "it" : "them"} to another pod, cancel and use Journal → Make a local copy… first.`,
+        ok: "Go on",
+        cancel: "Cancel",
+      });
+      if (!yes) return null;
+    }
+    return ticked;
+  }
+
+  /** `ticked` unticked in turn, with no question; whether all went. */
+  async function untickThese(ticked: PodJournal[]): Promise<boolean> {
+    // The open one last: the app leaves it.
+    const order = [...ticked].sort((a, b) => Number(a.path === open) - Number(b.path === open));
+    for (const journal of order) if (!(await untick(journal))) return false;
+    return true;
+  }
+
+  /** Every journal ticked here, unticked in turn after one question; whether all went. */
+  async function untickAll(why: string): Promise<boolean> {
+    const ticked = await askUntickAll(why);
+    return ticked !== null && (await untickThese(ticked));
+  }
+
+  /** Load from a file…: the pod a JSON file defines, picked, paired, then shown as this computer's pod. */
+  async function loadFile() {
+    setError(null);
+    setLoading(true);
+    try {
+      if (await api.podLoadFile()) {
+        setPairing(false);
+        refreshDevice();
+        // A private pod's file with no password for it here yet is taken too (a new pod, a new computer): the
+        // password's row is asked again, and the section goes on to it.
+        setPasswordShut((n) => n + 1);
+      }
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function addDevice() {
+    setError(null);
+    setPairing(false);
+    setPasswordShut((n) => n + 1);
+    setAdding(true);
+  }
+
+  /** Disconnect…: every journal of this pod unticked, asked once, then none; `thenFile`: the pod a file defines after. */
+  async function leave(thenFile = false) {
+    setError(null);
+    if (!(await untickAll(thenFile ? "Switch pod?" : "Disconnect from this pod?"))) return;
+    try {
+      await api.podLeave();
+      setPairing(false);
+      onDevice(null);
+    } catch (e) {
+      setError(errorText(e));
+      return;
+    }
+    if (thenFile) await loadFile();
+  }
+
+  /** A phone's camera on a pod's code: this pod's own again (a new image to trust), or another's to switch to. */
+  const scan = (another: boolean) => (
+    <ScanButton
+      label="Scan a code"
+      className={`${rowAction} text-xs`}
+      first={async () => {
+        leaving.current = another ? await askUntickAll("Switch pod?") : [];
+        return leaving.current !== null;
+      }}
+      before={async (code) => {
+        if (!another || code.same) return true;
+        if (!(await untickThese(leaving.current ?? []))) return false;
+        await api.podLeave();
+        return true;
+      }}
+      onDone={() => {
+        setPairing(false);
+        refreshDevice();
+      }}
+      onError={(why) => {
+        setError(why);
+        // The old pod may be left by now: shown as it is.
+        if (why) refreshDevice();
+      }}
+    />
+  );
+
+  const pairForm = (action: string, hint: ReactNode, another: boolean) => (
+    <div className="mt-2 flex flex-col gap-2 rounded border border-line p-3">
+      <PairForm
+        action={action}
+        hint={hint}
+        run={async (form) => {
+          if (another && !(await untickAll("Switch pod?"))) return;
+          onDevice(await api.podPair(form.address, form.code, form.device));
+          setPairing(false);
+        }}
+      >
+        {/* On a phone the camera is the short way. With a pod here already, the question about its journals
+            leaving comes first, before the camera (the developer, 2026-11-25: it came after the scan); then the
+            code is scanned and checked, then the journals leave (not for this pod's own code again, which
+            changes nothing), then it is taken. Why not is said under the form's buttons. */}
+        {isPhone && scan(another)}
+        <button type="button" className="text-xs text-muted hover:text-fg" onClick={() => setPairing(false)}>
+          Cancel
+        </button>
+        {/* The form's rarer ways out, quiet at the line's end. */}
+        <span className="ml-auto flex gap-3 text-xs text-muted">
+          {!isPhone && (
+            // A pod defined by a JSON file, ordinary or private (the developer, 2026-11-20): a quick way in.
+            <button type="button" className="hover:text-fg" disabled={loading} onClick={() => void (another ? leave(true) : loadFile())}>
+              {loading ? "Reaching the pod…" : "Load from a file…"}
+            </button>
+          )}
+          {another && (
+            <button type="button" className="hover:text-fg" onClick={() => void leave()}>
+              Disconnect…
+            </button>
+          )}
+        </span>
+      </PairForm>
+    </div>
+  );
+  // The private pod's password, or a way to one (a phone's scan): set up
+  // here only while no journal is on another pod. One of its forms opening
+  // closes the fold's other panels; asking for something opens the fold.
+  const password = (compact: boolean) => (
+    <PrivatePassword
+      key={passwordShut}
+      compact={compact}
+      needed={!device?.private}
+      onChanged={() => void api.podDevice().then((d) => d && onDevice(d), () => {})}
+      onNeeds={(pod) => {
+        if (pod) setManaging(true);
+        setWaiting(pod);
+      }}
+      onForm={() => {
+        setAdding(false);
+        setPairing(false);
+      }}
+    />
+  );
+
+  /** The heading's words after "POD": the pod's name (or "none") and its actions at the end. */
+  const heading = (name: ReactNode, actions?: ReactNode) => (
+    <span className="flex min-w-0 flex-1 items-baseline gap-3 font-normal tracking-normal normal-case">
+      {name}
+      {actions && <span className="ml-auto flex shrink-0 gap-3 text-xs">{actions}</span>}
+    </span>
+  );
+
+  if (!device) {
+    // Joining a private pod ends with its password (the developer, 2026-11-20: the file was taken in one form
+    // and the password asked for in a row under "POD none", with nothing between them but an error).
+    const joining = waiting !== null && !pairing;
+    return (
+      <Section
+        title="Pod"
+        heading={heading(
+          joining ? (
+            <>
+              <span className="truncate text-sm font-semibold text-fg">{waiting}</span>
+              <span className="text-xs text-muted">not joined yet</span>
+            </>
+          ) : (
+            <span className="text-sm text-muted">{isPhone ? "No pod" : "none"}</span>
+          ),
+          joining ? (
+            // Gives the pod up: its description goes, and the section is "none" again.
+            <button
+              className={rowAction}
+              onClick={() => {
+                setError(null);
+                void api.podLeave().then(
+                  () => {
+                    setWaiting(null);
+                    setPasswordShut((n) => n + 1);
+                  },
+                  (e) => setError(errorText(e)),
+                );
+              }}
+            >
+              Cancel
+            </button>
+          ) : (
+            !pairing &&
+            !inviting &&
+            !entering && (
+              // An invitee's way in first: a code from me makes the account and its pod (beta-accounts.md, ACCT-2).
+              <>
+                <button
+                  className={rowAction}
+                  onClick={() => {
+                    setError(null);
+                    setJoined(null);
+                    setPasswordShut((n) => n + 1);
+                    setInviting(true);
+                  }}
+                >
+                  Join with an invitation…
+                </button>
+                {/* A pod in use on another device: its name and password, typed (beta-first-start.md, START-3). */}
+                <button
+                  className={rowAction}
+                  onClick={() => {
+                    setError(null);
+                    setPasswordShut((n) => n + 1);
+                    setEntering(true);
+                  }}
+                >
+                  I have a pod…
+                </button>
+                {/* A pod I run myself: rare, so quiet, in the welcome screen's words (START-5). */}
+                <button className="text-xs text-muted hover:text-fg" onClick={() => setPairing(true)}>
+                  A pod at its own address…
+                </button>
+              </>
+            )
+          ),
+        )}
+      >
+        {error && <p className="mt-1.5 text-xs text-danger select-text">{error}</p>}
+        {joined && <JoinedNote joined={joined} putUp={putUp} />}
+        {inviting && (
+          <div className="mt-2">
+            <JoinForm
+              onCancel={() => setInviting(false)}
+              onJoined={(made) => {
+                setInviting(false);
+                setJoined(made);
+                refreshDevice();
+                setPasswordShut((n) => n + 1);
+              }}
+            />
+          </div>
+        )}
+        {entering && (
+          <div className="mt-2 flex flex-col gap-2 rounded border border-line p-3">
+            <EnterForm
+              onEntered={() => {
+                setEntering(false);
+                refreshDevice();
+              }}
+            />
+            <button className="self-end text-xs text-muted hover:text-fg" onClick={() => setEntering(false)}>
+              Cancel
+            </button>
+          </div>
+        )}
+        {pairing && pairForm("Connect", <>{codeHint} Then tick the pod's journals you want here, or put one of yours on it.</>, false)}
+        {/* Not beside the form's own Scan a code. */}
+        {!pairing && !inviting && !entering && password(false)}
+      </Section>
+    );
+  }
+
+  return (
+    <Section
+      title="Pod"
+      heading={heading(
+        <span className="truncate text-sm font-semibold text-fg select-text" title={`${device.address}${device.private ? ", a private pod" : ""}, where ${here} is ${device.device}`}>
+          {device.name}
+        </span>,
+      )}
+    >
+      {device.insecure && (
+        <p className="mb-2 text-xs text-danger">
+          This address is plain HTTP on a private network: safe inside Tailscale or WireGuard; on a shared Wi-Fi others
+          could read the token. An https:// address avoids it.
+        </p>
+      )}
+      {joined && <JoinedNote joined={joined} putUp={putUp} />}
+      {/* The pod's journals, in view: a tick keeps one here (2026-11-20, late: a count with Choose… and Done
+          hid them, and the Journal menu listed them again). */}
+      {unreached && <p className="mb-1 text-xs text-muted select-text">The pod can't be reached: {unreached}</p>}
+      {journals?.length === 0 && <p className="text-muted">No journals on the pod yet.</p>}
+      <div data-pod-journals>
+        {journals?.map((journal) => {
+          const doing = work[journal.id];
+          // Said only when something is wrong: in step is the tick alone.
+          const mine = known.find((k) => k.path === journal.path);
+          const trouble = mine?.pod && mine.sync && mine.sync !== "in_step" ? journalWhere(mine).replace("On the pod · ", "") : null;
+          return (
+            <div key={journal.id} className="mt-1 first:mt-0" data-journal-id={journal.id}>
+              <label className="flex items-center gap-2 max-sm:py-1">
+                {doing ? (
+                  <LoaderCircle size={14} className="shrink-0 animate-spin text-muted" aria-label={doing} />
+                ) : (
+                  <input
+                    type="checkbox"
+                    className="shrink-0"
+                    checked={!!journal.ticked}
+                    onChange={() => void (journal.ticked ? askUntick(journal) : askTick(journal))}
+                  />
+                )}
+                <span className="truncate">{journal.name}</span>
+                {doing && <span className="shrink-0 text-xs text-muted">{doing}</span>}
+                {!doing && trouble && <span className="shrink-0 text-xs text-danger">{trouble}</span>}
+                {!doing && journal.path === open && <span className="shrink-0 text-xs text-muted">open</span>}
+              </label>
+              {failed[journal.id] && <p className="ml-6 text-xs text-danger select-text">{failed[journal.id]}</p>}
+              {leftover[journal.id] && !doing && (
+                <Leftovers
+                  said={leftover[journal.id]}
+                  onMove={() => void untick(journal, "move")}
+                  onDelete={async () => {
+                    const yes = await ask({
+                      title: `Delete them with ${journal.name}?`,
+                      message: `${leftover[journal.id]}. Those files are on ${here} only: they are deleted with the folder, for good.`,
+                      ok: "Delete",
+                      cancel: "Cancel",
+                    });
+                    if (yes) await untick(journal, "delete");
+                  }}
+                  onShow={() => void api.podShowFolder(journal.path!).catch((e) => fail(journal.id, errorText(e)))}
+                  onCancel={() => forgetLeftover(journal.id)}
+                />
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {movedTo && (
+        <p className="mt-1 text-xs text-muted select-text">
+          The files the pod hadn't got are in {movedTo}.{" "}
+          {!isPhone && (
+            <button className="underline hover:text-fg" onClick={() => void api.podShowFolder(movedTo)}>
+              Show them
+            </button>
+          )}
+        </p>
+      )}
+
+      {/* What is done a few times a year, folded away (2026-11-20, late: Add a device… and Switch pod… were
+          the first things on the page, and their panels stacked over the open list). One panel at a time: a
+          code or the pod's form shuts the password's form, and its forms shut them. The folded row's words are
+          kept to what fits a phone's width, and go while it is open. */}
+      <Fold id="manage-pod" title="Manage pod" summary={managing ? "" : device.hosted ? "Add a device" : device.private ? "Add a device · Password" : "Add a device · Switch pod"} open={managing} onToggle={() => setManaging(!managing)}>
+        {/* One line of buttons, the password's among them, and under it the one thing open (the developer's
+            screenshot, 2026-11-20 22:12, "needs ui clean up": the folded row's words repeated the buttons under
+            it, and the password had a row of its own, its name wrapped onto a second line). */}
+        <div className="mt-1 flex flex-wrap items-start gap-2">
+          <button className={`${rowAction} text-xs`} onClick={addDevice}>
+            Add a device…
+          </button>
+          {/* A hosted pod has no Switch pod… form, where a phone's camera was: its code is scanned again from here
+              when the pod has a new image (the developer, 2026-12-01: the button was gone from the phone). */}
+          {device.hosted && isPhone && scan(true)}
+          {device.hosted ? (
+            // A hosted pod isn't switched for one at an address and a code (beta-first-start.md, START-5): only left.
+            <button className={`${rowAction} text-xs`} onClick={() => void leave()}>
+              Disconnect…
+            </button>
+          ) : (
+            <button
+              className={`${rowAction} text-xs`}
+              onClick={() => {
+                setAdding(false);
+                setPasswordShut((n) => n + 1);
+                setPairing(true);
+              }}
+            >
+              Switch pod…
+            </button>
+          )}
+          {device.private ? password(true) : device.journals === 0 && password(true)}
+        </div>
+        {/* No switch for a private pod's jobs running with the app closed (the developer, 2026-11-30: why would anyone
+            turn it off?): always on; `wake_closed` in the app's state file still turns it off by hand. */}
+        {error && <p className="mt-1.5 text-xs text-danger select-text">{error}</p>}
+        {adding && (
+          <div className="mt-2">
+            <DeviceCode onClose={() => setAdding(false)} hosted={device.hosted ? device.name : undefined} />
+          </div>
+        )}
+        {pairing &&
+          pairForm(
+            "Switch",
+            `${isPhone ? "Scan the new pod's code on a device that has it, or get a code there to enter" : "Get a code on a device that has the new pod"} (settings, Manage pod, Add a device…). The journals of ${device.name} leave ${here} first: make a local copy of any to take along.`,
+            true,
+          )}
+      </Fold>
+    </Section>
+  );
+}
+
+/**
+ * On a phone, the folders no journal uses (a removed local journal's, the
+ * files an untick moved out): one quiet line, only when there are some, and
+ * Delete… asked again (the developer, 2026-11-20). The app's storage is
+ * closed to every file manager, so this is the only way they go.
+ */
+export function LeftoverFolders() {
+  const [found, setFound] = useState<{ folders: string[]; bytes: number } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = () => void api.leftoverFolders().then(setFound, () => setFound(null));
+  useEffect(load, []);
+
+  async function remove() {
+    if (!found) return;
+    const n = found.folders.length;
+    const yes = await ask({
+      title: `Delete ${n === 1 ? "1 folder" : `${n} folders`} no journal uses?`,
+      message:
+        `${found.folders.join(", ")}. ${n === 1 ? "It is" : "They are"} on this phone only, where nothing else can reach ${n === 1 ? "it" : "them"}: ` +
+        `${sizeText(found.bytes)}, deleted for good.`,
+      ok: "Delete",
+      cancel: "Cancel",
+    });
+    if (!yes) return;
+    setError(null);
+    try {
+      await api.deleteLeftoverFolders();
+    } catch (e) {
+      setError(errorText(e));
+    }
+    load();
+  }
+
+  if (!found || found.folders.length === 0) return error && <p className="mt-2 text-xs text-danger select-text">{error}</p>;
+  const n = found.folders.length;
+  return (
+    <p className="mt-2 text-xs text-muted" data-leftover-folders>
+      {n === 1 ? "1 folder" : `${n} folders`} no journal uses, {sizeText(found.bytes)} ·{" "}
+      <button className="hover:text-fg" onClick={() => void remove()}>
+        Delete…
+      </button>
+      {error && <span className="block text-danger select-text">{error}</span>}
+    </p>
+  );
+}
+
+/** A size in bytes in few words: 69 MB, 2.4 GB. */
+function sizeText(bytes: number): string {
+  const units = ["bytes", "KB", "MB", "GB", "TB"];
+  let n = bytes;
+  let unit = 0;
+  while (n >= 1000 && unit < units.length - 1) {
+    n /= 1000;
+    unit++;
+  }
+  return `${unit === 0 ? n : n < 10 ? n.toFixed(1) : Math.round(n)} ${units[unit]}`;
+}
+
+/**
+ * An untick stopped by files the pod hasn't got: what it said, and the
+ * ways out as buttons (the developer, 2026-11-20: "there is no actionable
+ * message"). Moving them out first is the safe one, so it comes first;
+ * Cancel leaves the journal ticked.
+ */
+function Leftovers({ said, onMove, onDelete, onShow, onCancel }: { said: string; onMove: () => void; onDelete: () => void; onShow: () => void; onCancel: () => void }) {
+  return (
+    <div className="ml-6 text-xs" data-leftovers>
+      <p className="text-fg select-text">{said}.</p>
+      <div className="mt-1 flex flex-wrap gap-3 text-muted">
+        <button className="hover:text-fg" onClick={onMove}>
+          Move them out and remove
+        </button>
+        <button className="hover:text-fg" onClick={onDelete}>
+          Delete them too
+        </button>
+        {!isPhone && (
+          <button className="hover:text-fg" onClick={onShow}>
+            Show them…
+          </button>
+        )}
+        {/* Keeps the journal here as it is. */}
+        <button className="hover:text-fg" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The open journal's sync and its actions (pods-and-journals, PJ-1, PJ-8
+ * and PJ-9). Where it is kept is said at the Journal heading's end, "on
+ * the pod" or "this computer only" (Settings); a Sync row shows only when something is
+ * wrong (the pod can't be reached, this device's access was removed), and
+ * a press on it syncs now. Under it, only when they apply: what went wrong
+ * with the sync, a code to pair again when the pod removed this device,
+ * and the export to GitHub. Then the journal's buttons: Rename…, and Put
+ * on the pod (a local journal, while the device has a pod) or Make a local
+ * copy… (a new journal, new id: a pod journal never becomes local in place).
+ */
+export function JournalSync({
+  status,
+  device,
+  root,
+  name,
+  onStatus,
+  onSync,
+  onOpen,
+  onRename,
+  onRemove,
+}: {
+  status: PodStatus;
+  device: DevicePod | null;
+  /** The journal's folder, to copy, and its name. */
+  root: string;
+  name: string;
+  /** Opens a journal of this device by its folder (the copy just made). */
+  onOpen: (path: string) => void;
+  onStatus: (status: PodStatus) => void;
+  onSync: Props["onSync"];
+  /** Rename…, first of the journal's actions; absent while its field is open. */
+  onRename?: () => void;
+  /** Remove from this device…, a local journal's last action. */
+  onRemove?: () => void;
+}) {
+  const [busy, setBusy] = useState<"put" | "copy" | null>(null);
+  /** While it is put on the pod: how far the sending is ("sending… 40 of 442 files"), as Rust says it (`pod-work`). */
+  const [sending, setSending] = useState<string | null>(null);
+  useEffect(() => {
+    if (busy !== "put") return setSending(null);
+    const stop = onPodWork((work) => setSending(Object.values(work).find((words) => words.startsWith("sending")) ?? null));
+    return () => void stop.then((unlisten) => unlisten());
+  }, [busy]);
+  /** The copy just made: its folder and its name. */
+  const [copied, setCopied] = useState<{ path: string; name: string } | null>(null);
+  /** The files here that never sync, on a pod journal: said quietly, so an untick isn't the first word of them. */
+  const [stayHere, setStayHere] = useState<string[]>([]);
+  useEffect(() => {
+    if (status.connected) api.podNeverSync().then(setStayHere, () => setStayHere([]));
+  }, [status.connected]);
+  const [pairing, setPairing] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const here = isPhone ? "this phone" : "this computer";
+
+  async function put() {
+    setBusy("put");
+    setError(null);
+    try {
+      const status = await onSync(() => api.podConnect());
+      // Its folder moved into the pod's: the app opens it there, settings still open.
+      if (status.moved_to) onOpen(status.moved_to);
+      else onStatus(status);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  /** Make a local copy…, asked first, then said plainly with a way to open it (the developer, 2026-11-20: it ran with no word). */
+  async function copy() {
+    const yes = await ask({
+      title: `Make a local copy of ${name}?`,
+      message: `A new journal on ${here} only, "${name} - copy", beside the one on the pod. This one stays on the pod and keeps syncing.`,
+      ok: "Make a copy",
+      cancel: "Cancel",
+    });
+    if (!yes) return;
+    setBusy("copy");
+    setError(null);
+    setCopied(null);
+    try {
+      setCopied(await onSync(() => api.podLocalCopy(root)));
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function sync() {
+    setSyncing(true);
+    setError(null);
+    try {
+      onStatus(await onSync(api.podSync));
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setSyncing(false);
+    }
+  }
+
+  // The journal's actions, one line of buttons under its rows (2026-11-20: Rename… was at the heading's end
+  // and the others at their rows' ends, wrapped under them on a phone).
+  // None of the journal's other actions while one of them works: its folder is moving to the pod's, or being
+  // copied (the developer, 2026-11-20: Remove from this computer… could be pressed while it was put on the pod).
+  const rename = onRename && (
+    <button className={rowAction} disabled={busy !== null} onClick={onRename}>
+      Rename…
+    </button>
+  );
+
+  if (!status.connected) {
+    return (
+      <>
+        {error && <p className="text-xs text-danger select-text">{error}</p>}
+        {(rename || device || onRemove) && (
+          <div className={actionLine}>
+            {rename}
+            {device && (
+              <button className={rowAction} disabled={busy !== null} onClick={() => void put()}>
+                {busy === "put" ? "Putting it on the pod…" : "Put on the pod"}
+              </button>
+            )}
+            {/* Counted beside the button: a whole journal goes up, and may take minutes. */}
+            {sending && (
+              <span className="text-muted" data-sending>
+                {sending}. If the app is closed it stops, and goes on from there when it is open again.
+              </span>
+            )}
+            {/* Only a local journal, whose folder is its only copy (PJ-9): a pod journal is unticked under Pod. */}
+            {onRemove && (
+              <button className={rowAction} disabled={busy !== null} onClick={onRemove}>
+                Remove from {here}…
+              </button>
+            )}
+          </div>
+        )}
+      </>
+    );
+  }
+
+  const last = status.last;
+  // A sync that met the pod starting or asleep isn't trouble: out of reach is the live link's to say,
+  // once it has lasted (`online`, OFFLINE_AFTER in pod.rs; the developer, 2026-11-21).
+  const offline = (!!last?.error && !(last.unreached && status.live)) || (status.live && !status.online);
+  // Said only when something is wrong (the developer, 2026-11-20: "synced 22:01" told nothing, a journal on
+  // the pod is expected to be in step). A press on it syncs now.
+  // No room to start a private pod just now (`full`, pod.rs) isn't a pod out of reach: the app keeps asking.
+  const since = status.reached ? `, last synced ${shortTime(status.reached)}` : "";
+  const trouble = status.refused ? "its access was removed" : offline ? (status.full ? `the service is full just now${since}` : `can't be reached${since}`) : null;
+  return (
+    <>
+      {trouble && (
+        <Row
+          label="Sync"
+          value={
+            <button className="text-left text-danger hover:text-fg" title="Sync now" disabled={syncing || status.refused} onClick={() => void sync()}>
+              {syncing ? "syncing…" : trouble}
+            </button>
+          }
+        />
+      )}
+      <div className="mt-1 flex flex-col gap-1 first:mt-0 empty:hidden">
+        {copied && (
+          <p className="text-xs text-fg select-text" data-copied>
+            <span title={copied.path}>Made a copy: {copied.name}, on {here} only.</span>{" "}
+            <button className="text-accent hover:underline" onClick={() => onOpen(copied.path)}>
+              Open it
+            </button>
+          </p>
+        )}
+        {stayHere.length > 0 && (
+          <p className="text-xs text-muted" title={stayHere.slice(0, 20).join("\n")}>
+            {stayHere.length === 1 ? "1 file here doesn't" : `${stayHere.length} files here don't`} sync: only days, notes and
+            attachments do, so {stayHere.length === 1 ? "it stays" : "they stay"} on {here} only.{" "}
+            {!isPhone && (
+              <button className="underline hover:text-fg" onClick={() => void api.podShowFolder(root)}>
+                Show them
+              </button>
+            )}
+          </p>
+        )}
+        <SyncProblems status={status} />
+        {status.refused && !status.private && (
+          <div className="mt-1 flex flex-col gap-2 rounded border border-line p-3">
+            <p className="text-danger">
+              {capitalized(here)}'s access to the pod was removed, so this journal doesn't sync. Its files here are as
+              they were. A code from a device that has the journal brings it back.
+            </p>
+            {pairing ? (
+              <PairForm
+                address={status.address}
+                action="Connect"
+                run={async (form) => {
+                  onStatus(await onSync(() => api.podConnect(form)));
+                  setPairing(false);
+                }}
+              />
+            ) : (
+              <div>
+                <button className={buttonClass} onClick={() => setPairing(true)}>
+                  Enter a code…
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+        {error && <p className="text-xs text-danger select-text">{error}</p>}
+      </div>
+      {/* On a hosted pod too: the export is the one way a journal's files leave it (hidden for a day, 2026-11-30, and missed). */}
+      {!status.refused && <StorageSettings phone={isPhone} />}
+      <div className={actionLine}>
+        {rename}
+        <button className={rowAction} disabled={busy !== null} onClick={() => void copy()}>
+          {busy === "copy" ? "Copying…" : "Make a local copy…"}
+        </button>
+      </div>
+    </>
+  );
+}
+
+/**
+ * What went wrong with the last sync, a line each, only when something did:
+ * why it stopped, files it took from the pod over changes here, files it
+ * held back, and tool secrets another device's value replaced (plain HTTP
+ * is said on the pod's row).
+ */
+function SyncProblems({ status }: { status: PodStatus }) {
+  const last = status.last;
+  const lines: { text: string; danger?: boolean }[] = [];
+  if (last?.error && !status.refused) lines.push({ text: `The last sync stopped: ${last.error}`, danger: true });
+  if (last && last.overwritten.length > 0)
+    lines.push({
+      text: `Changed here and on the pod, so the pod's copy was taken: ${last.overwritten.join(", ")}. The copies from here are in ${last.backup}.`,
+    });
+  for (const h of last?.held ?? []) lines.push({ text: `Not synced: ${h.path}. ${h.reason}.` });
+  for (const r of status.secrets_replaced)
+    lines.push({ text: `${r.label}: this device now has the value saved on ${r.by}, which the pod kept. Save it again in Tools to use another.` });
+  if (lines.length === 0) return null;
+  return (
+    <ul className="flex flex-col gap-1 text-xs select-text">
+      {lines.map((line) => (
+        <li key={line.text} className={line.danger ? "text-danger" : "text-muted"}>
+          {line.text}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Section(props: { title: string; heading?: React.ReactNode; sectionRef?: React.Ref<HTMLElement>; children: React.ReactNode }) {
+  // On a phone the tab above says the title: only what follows it is kept (the journal's name, the pod's).
+  return (
+    <section ref={props.sectionRef} className="pt-4">
+      {(!isPhone || props.heading) && (
+        <h3 className="flex items-center gap-2 pb-2 text-xs font-semibold tracking-wide text-muted uppercase">
+          {!isPhone && props.title}
+          {props.heading}
+        </h3>
+      )}
+      {props.children}
+    </section>
+  );
+}

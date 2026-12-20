@@ -1,0 +1,26 @@
+# On a private pod's host: sessions (pod/aws-nitro/session; docs/areas/private-pod.md,
+# "A session, as built"). Starts a pod's sandbox when a device asks, hands
+# out the role's credentials for the bucket, and stops a sandbox its
+# devices went quiet about. Installed by pod/aws-nitro/host-setup.sh.
+[Unit]
+Description=todayd: sessions of the private pods
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+# As root: it starts and stops sandboxes with `nitro-pod`.
+EnvironmentFile=/etc/todayd-nitro/session.env
+# A host behind a front: written by host-setup.sh with TODAYD_FRONT.
+EnvironmentFile=-/etc/todayd-nitro/session-front.env
+# On the tailnet's address unless session.env says TODAYD_SESSION_LISTEN
+# (a host behind a front: its private address, with TODAYD_SESSION_CONTROL
+# naming the front's, which alone is answered; docs/epics/beta-path.md,
+# PATH-3). On the tailnet, whoever reaches this port is given the bucket's
+# credentials; it fails, and is tried again, until Tailscale is up. `$$` is
+# systemd's way of passing a `$` on to the shell.
+ExecStart=/bin/sh -c 'exec /usr/local/bin/todayd-session "$${TODAYD_SESSION_LISTEN:-$(tailscale ip -4 | head -1):7540}"'
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

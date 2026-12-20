@@ -1,0 +1,16 @@
+# The sandboxes' network rules and forwarding (pod/aws-nitro/rules.nft), for
+# every todayd-nitro@ unit. Installed by pod/aws-nitro/host-setup.sh.
+[Unit]
+Description=Network rules for todayd's Nitro Sandboxes
+# After Docker, whose own rules would otherwise drop the guests' traffic
+# (see `nitro-pod _net-up`).
+After=network-pre.target nftables.service docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/nitro-pod _net-up
+ExecStop=/usr/local/bin/nitro-pod _net-down
+
+[Install]
+WantedBy=multi-user.target

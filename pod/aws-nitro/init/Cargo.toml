@@ -1,0 +1,21 @@
+[package]
+name = "todayd-nitro-init"
+description = "The init of a pod's microVM: PID 1 in the guest, which runs the image's entrypoint"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "todayd-init"
+path = "src/main.rs"
+
+# Runs the agent's Python as a user of its own in a private pod's guest.
+[[bin]]
+name = "todayd-run-python"
+path = "src/run.rs"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+# Mounts, signals, ioctls and the reboot call: PID 1's work is system calls.
+libc = "0.2"

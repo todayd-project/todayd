@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The notifications' small icon: the app icon's sunrise in white
+     (icons/source/monochrome.svg, cropped to the drawing). Android draws
+     a notification icon from its alpha only. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="680"
+    android:viewportHeight="680">
+    <group android:translateX="-172" android:translateY="-189">
+        <path android:fillColor="#FFFFFF" android:pathData="M322,590 A190,190 0 0,1 702,590 Z" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="44" android:strokeLineCap="round"
+            android:pathData="M274,513 L208,491 M365,388 L324,331 M512,340 L512,270 M659,388 L700,331 M750,513 L816,491" />
+        <path android:fillColor="#FFFFFF" android:pathData="M236,640 H788 A24,24 0 0,1 788,688 H236 A24,24 0 0,1 236,640 Z" />
+        <path android:fillColor="#FFFFFF" android:fillAlpha="0.55" android:pathData="M376,740 H648 A24,24 0 0,1 648,788 H376 A24,24 0 0,1 376,740 Z" />
+    </group>
+</vector>

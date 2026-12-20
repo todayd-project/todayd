@@ -1,0 +1,459 @@
+#!/usr/bin/env bash
+# Runs pods as AWS Nitro Sandboxes on this EC2 host (docs/areas/private-pod.md).
+# Installed as /usr/local/bin/nitro-pod by pod/aws-nitro/host-setup.sh; run as root.
+#
+# A pod is a systemd unit, todayd-nitro@<pod>, and a folder in
+# /var/lib/todayd-nitro/pods/<pod>: its number n, the image it runs (a folder
+# in /var/lib/todayd-nitro/images, by hash, from pod/aws-nitro/build-image.sh),
+# its memory, and its mode. Firecracker gets an `enclave` key and drives
+# /dev/nitro_enclaves. A pod has no data disk: what it holds is in memory
+# and ends with it.
+#
+# A network of its own for each sandbox (docs/epics/beta-many-sandboxes.md,
+# SLOT-1). Every guest is at 192.0.2.2 with its gateway at 192.0.2.1: both
+# are on the image's measured command line, so every sandbox has them. So
+# that several run at once, each runs in a network namespace, tdnitro<n>,
+# with its tap device (tap0) and those two addresses inside. The namespace
+# is joined to the host by a link of two ends (a veth pair: tdnitro<n> here,
+# up0 inside) with a /30 of 198.18.0.0/16 by the pod's number, and the
+# inner end's address is the sandbox's on this host: its two ports are
+# passed on to the guest, and the guest's own traffic leaves as it. The
+# guest is told nothing new and the image is as it was.
+set -euo pipefail
+
+state=/var/lib/todayd-nitro
+port=7531
+# A sandbox's pod serves its API here, over TLS that ends in the sandbox;
+# todayd-route passes connections to it by the name they ask for.
+tls_port=7532
+routes=/run/todayd-nitro-routes
+# Held (flock) by whatever changes what the pods share: the routes file, and
+# the choice of a new pod's number. Sandboxes start and stop side by side
+# (todayd-session; docs/epics/beta-many-sandboxes.md, SLOT-2), and two
+# writing the routes at once left the file empty, 2026-11-26.
+lock=/run/todayd-nitro.lock
+# The guest and its gateway inside every sandbox's namespace, as the image's
+# command line has them (pod/aws-nitro/build-image.sh).
+guest_ip=192.0.2.2
+gateway_ip=192.0.2.1
+mtu=1380
+
+usage() {
+  cat >&2 <<'EOF'
+Usage: nitro-pod <command> …
+  create <pod> <image> [--memory <MiB>] [--direct] [--debug]
+                       make a pod and start it (confidential unless --direct;
+                       a console, and so a pairing code and logs, only with
+                       --debug)
+  start | stop | restart <pod>
+  status [<pod>]       every pod, or one: running, image, address, health, memory
+  logs <pod> [-f]      the guest's console (the init's and the pod's log)
+  switch <pod> <image> run another image; the previous one comes back if the
+                       new one doesn't answer
+  check <pod> [python] boot the pod's guest into `todayd-pod check-network`
+                       (what it can reach), then start the pod again; with
+                       `python`, into `check-python` (what the agent's
+                       Python can reach)
+  destroy <pod> --yes  stop the pod and delete it
+<image> is a folder made by pod/aws-nitro/build-image.sh, or the hash of one
+already here.
+EOF
+  exit 2
+}
+
+die() {
+  echo "nitro-pod: $*" >&2
+  exit 1
+}
+
+need_root() {
+  [[ $EUID -eq 0 ]] || die "run as root: sudo nitro-pod $*"
+}
+
+pod_dir() {
+  [[ "$1" =~ ^[a-z0-9][a-z0-9-]{0,30}$ ]] || die "a pod's name is lower-case letters, digits and dashes: $1"
+  echo "$state/pods/$1"
+}
+
+existing() {
+  local dir
+  dir="$(pod_dir "$1")"
+  [[ -f "$dir/index" ]] || die "no pod $1 (nitro-pod status lists them)"
+  echo "$dir"
+}
+
+index_of() { cat "$(existing "$1")/index"; }
+
+# The two ends of pod number $1's link: the host's, and the sandbox's own
+# address on this host. A /30 each, so 4n is its network: n to 250.
+link_host() { echo "198.18.$((($1 * 4) >> 8)).$(((($1 * 4) & 255) + 1))"; }
+link_sandbox() { echo "198.18.$((($1 * 4) >> 8)).$(((($1 * 4) & 255) + 2))"; }
+
+# Where the host reaches a pod's sandbox.
+address_of() { link_sandbox "$(index_of "$1")"; }
+
+healthy() {
+  curl -fsS -m 1 "http://$(address_of "$1"):$port/health" >/dev/null 2>&1
+}
+
+# Firecracker for a pod, in its namespace and as its user, with the words
+# after the pod's name. Run as root: joining a namespace needs it.
+firecracker_in() {
+  local pod="$1"
+  shift
+  exec nsenter --net="/run/netns/tdnitro$(index_of "$pod")" \
+    setpriv --reuid todayd-nitro --regid todayd-nitro --init-groups /usr/local/bin/firecracker "$@"
+}
+
+# Takes an image by folder (copied in if new) or hash; prints its hash.
+image_of() {
+  local arg="$1" hash
+  if [[ -d "$arg" ]]; then
+    [[ -f "$arg/disk.img" && -f "$arg/cmdline" ]] || die "$arg isn't a folder made by pod/aws-nitro/build-image.sh"
+    hash="$(basename "$(cd "$arg" && pwd)")"
+    if [[ ! -d "$state/images/$hash" ]]; then
+      rm -rf "$state/images/$hash.tmp"
+      cp -r "$arg" "$state/images/$hash.tmp"
+      chmod -R a+rX "$state/images/$hash.tmp"
+      mv "$state/images/$hash.tmp" "$state/images/$hash"
+    fi
+  else
+    hash="$arg"
+    [[ -f "$state/images/$hash/disk.img" ]] || die "no image $hash here, and no such folder"
+  fi
+  echo "$hash"
+}
+
+# Firecracker's config for a pod. The command line is the image's own: it
+# is measured, and a word more would be another image with another hash.
+# So the pod's time zone isn't on it: it comes with the unlock
+# (docs/areas/private-pod.md). Extra words (`nitro-pod check`) are for a
+# guest nobody trusts, so they also turn the console on.
+config() {
+  local pod="$1" extra="${2:-}" dir image flags=""
+  dir="$(existing "$pod")"
+  image="$state/images/$(cat "$dir/image")"
+  [[ "$(cat "$dir/mode")" == direct ]] && flags+='"direct_mode": true, '
+  [[ -f "$dir/debug" || -n "$extra" ]] && flags+='"debug_mode": true, '
+  cat <<EOF
+{
+  "boot-source": {
+    "kernel_image_path": "$image/vmlinuz",
+    "initrd_path": "$image/initrd.img",
+    "boot_args": "$(cat "$image/cmdline")${extra:+ $extra}"
+  },
+  "drives": [
+    { "drive_id": "image", "path_on_host": "$image/disk.img", "is_root_device": false, "is_read_only": true }
+  ],
+  "machine-config": { "vcpu_count": 2, "mem_size_mib": $(cat "$dir/memory") },
+  "network-interfaces": [
+    { "iface_id": "eth0", "host_dev_name": "tap0" }
+  ],
+  "enclave": { $flags"cpu_overcommit": true }
+}
+EOF
+}
+
+# Seconds since $1 (an $EPOCHREALTIME), to the hundredth.
+since() {
+  awk -v from="$1" -v now="$EPOCHREALTIME" 'BEGIN { printf "%.2f", now - from }'
+}
+
+# Waits up to $2 seconds for the pod to answer.
+wait_healthy() {
+  local limit="$2" t0="$EPOCHREALTIME"
+  until healthy "$1"; do
+    awk -v s="$(since "$t0")" -v limit="$limit" 'BEGIN { exit !(s > limit) }' && return 1
+    sleep 0.05
+  done
+}
+
+start() {
+  local pod="$1" t0="$EPOCHREALTIME" at
+  at="http://$(address_of "$pod"):$port"
+  systemctl start "todayd-nitro@$pod"
+  if wait_healthy "$pod" 60; then
+    echo "Pod $pod is up at $at ($(since "$t0") s from start to /health)."
+  else
+    echo "Pod $pod doesn't answer at $at. Its log:" >&2
+    journalctl -u "todayd-nitro@$pod" --since "@${t0%.*}" -o cat --no-pager | tail -30 >&2
+    return 1
+  fi
+}
+
+stop() {
+  local pod="$1" t0="$EPOCHREALTIME"
+  systemctl stop "todayd-nitro@$pod"
+  echo "Pod $pod stopped in $(since "$t0") s:"
+  journalctl -u "todayd-nitro@$pod" --since "@${t0%.*}" -o cat --no-pager | grep -E '^todayd-(init|pod)' | sed 's/^/  /' || true
+}
+
+cmd_create() {
+  local pod="${1:-}" image_arg="${2:-}" memory=768 mode=confidential debug=false dir n used t0 code hash
+  [[ -n "$pod" && -n "$image_arg" ]] || usage
+  shift 2
+  while (($#)); do
+    case "$1" in
+      --memory) memory="$2"; shift 2 ;;
+      --direct) mode=direct; shift ;;
+      --debug) debug=true; shift ;;
+      *) usage ;;
+    esac
+  done
+  [[ "$memory" =~ ^[0-9]+$ ]] || die "--memory is a number of MiB"
+  dir="$(pod_dir "$pod")"
+  [[ ! -e "$dir" ]] || die "pod $pod exists"
+  hash="$(image_of "$image_arg")"
+  # One at a time from the choice of its number to its folder in place:
+  # two accounts' first sessions at once would else take the same number.
+  # Pods being made count too (their folders end in .tmp).
+  exec 9>"$lock"
+  flock 9
+  [[ ! -e "$dir" ]] || die "pod $pod exists"
+  used="$(cat "$state"/pods/*/index 2>/dev/null || true)"
+  for n in $(seq 1 250); do
+    grep -qx "$n" <<<"$used" || break
+  done
+  rm -rf "$dir.tmp"
+  mkdir -p "$dir.tmp"
+  echo "$n" >"$dir.tmp/index"
+  echo "$hash" >"$dir.tmp/image"
+  echo "$memory" >"$dir.tmp/memory"
+  echo "$mode" >"$dir.tmp/mode"
+  $debug && touch "$dir.tmp/debug"
+  mv "$dir.tmp" "$dir"
+  exec 9>&-
+  # Not enabled: a sandbox is for a session, and holds nothing to come back to.
+  echo "Made pod $pod (image $hash, a $mode sandbox of $memory MiB)."
+  t0="$(date +%s)"
+  start "$pod"
+  code="$(journalctl -u "todayd-nitro@$pod" --since "@$t0" -o cat --no-pager | grep -oE 'Pairing code.*: [2-9A-Z]{4}-[2-9A-Z]{4}' | grep -oE '[2-9A-Z]{4}-[2-9A-Z]{4}$' | tail -1 || true)"
+  if [[ -n "$code" ]]; then
+    echo "Pairing code for its first device, good for 10 minutes: $code"
+  fi
+}
+
+cmd_status() {
+  local pods=("$@") pod dir active health memory pid
+  if ((${#pods[@]} == 0)); then
+    for dir in "$state"/pods/*/; do
+      [[ -f "$dir/index" ]] && pods+=("$(basename "$dir")")
+    done
+    ((${#pods[@]})) || { echo "No pods. Make one with: nitro-pod create <pod> <image>"; return; }
+  fi
+  for pod in "${pods[@]}"; do
+    dir="$(existing "$pod")"
+    active="$(systemctl is-active "todayd-nitro@$pod" || true)"
+    health=-
+    memory="$(cat "$dir/memory") MiB"
+    if [[ "$active" == active ]]; then
+      healthy "$pod" && health=healthy || health="not answering"
+      pid="$(systemctl show -p MainPID --value "todayd-nitro@$pod")"
+      [[ "$pid" != 0 ]] && memory+=", Firecracker RSS $(($(ps -o rss= -p "$pid") / 1024)) MiB"
+    fi
+    printf '%s\t%s\t%s\thttp://%s:%s\timage %s\t%s\n' \
+      "$pod" "$active" "$health" "$(address_of "$pod")" "$port" "$(cat "$dir/image")" "$memory"
+  done
+}
+
+cmd_switch() {
+  local pod="${1:-}" dir hash old
+  [[ -n "$pod" && -n "${2:-}" ]] || usage
+  dir="$(existing "$pod")"
+  hash="$(image_of "$2")"
+  old="$(cat "$dir/image")"
+  if [[ "$hash" == "$old" ]] && healthy "$pod"; then
+    echo "Pod $pod already runs $hash."
+    return
+  fi
+  echo "$old" >"$dir/previous-image"
+  echo "$hash" >"$dir/image"
+  stop "$pod"
+  if start "$pod"; then
+    echo "Pod $pod runs $hash."
+  else
+    echo "Going back to $old." >&2
+    echo "$old" >"$dir/image"
+    systemctl stop "todayd-nitro@$pod"
+    start "$pod"
+    die "pod $pod still runs $old: $hash didn't answer"
+  fi
+}
+
+cmd_check() {
+  local pod="${1:-}" what="${2:-network}" dir was_running=false out status=0
+  [[ -n "$pod" ]] || usage
+  [[ "$what" == network || "$what" == python ]] || usage
+  dir="$(existing "$pod")"
+  if systemctl is-active --quiet "todayd-nitro@$pod"; then
+    was_running=true
+    stop "$pod" >/dev/null
+  fi
+  _up "$pod" "todayd_cmd=check-$what"
+  echo "Booting pod $pod into its $what check…"
+  # The whole console is kept in check.log; the serial console ends its
+  # lines with \r\n. Firecracker's stdin isn't the terminal.
+  # `timeout` runs a program, not a function of this script: `_run`.
+  timeout 90 "$0" _run "$pod" --no-api </dev/null 2>&1 | tr -d '\r' >"$dir/check.log" || true
+  _down "$pod"
+  out="$(cat "$dir/check.log")"
+  grep -E '^(pass|FAIL|ok|todayd-)' <<<"$out" | grep -v '^todayd-init: \(starting\|powering\)' || true
+  if ! grep -qx 'ok' <<<"$out"; then
+    status=1
+    echo "The check didn't pass. The guest's console is in $dir/check.log." >&2
+  fi
+  if $was_running; then
+    start "$pod"
+  else
+    config "$pod" >"$dir/firecracker.json"
+  fi
+  return $status
+}
+
+cmd_destroy() {
+  local pod="${1:-}" dir
+  [[ -n "$pod" && "${2:-}" == --yes ]] || die "this deletes pod ${pod:-<pod>}: nitro-pod destroy ${pod:-<pod>} --yes"
+  dir="$(existing "$pod")"
+  systemctl disable --now "todayd-nitro@$pod" 2>/dev/null || true
+  rm -rf "$dir"
+  echo "Deleted pod $pod. Its image stays in $state/images."
+}
+
+# For the units (todayd-nitro@.service): the pod's namespace with its link
+# and its tap device, the config and the route before Firecracker starts;
+# all of it removed after. A sandbox takes no Ctrl+Alt+Del (Firecracker
+# rejects it on this backend): systemd ends Firecracker, and the sandbox
+# with it. A graceful stop is the pod's own, asked for by todayd-session.
+_up() {
+  local pod="$1" extra="${2:-}" dir n ns host sandbox
+  dir="$(existing "$pod")"
+  n="$(cat "$dir/index")"
+  ns="tdnitro$n"
+  host="$(link_host "$n")"
+  sandbox="$(link_sandbox "$n")"
+  # Made new each time: nothing of the last sandbox's network is kept.
+  net_down "$n"
+  ip netns add "$ns"
+  ip link add "$ns" type veth peer name up0 netns "$ns"
+  ip addr add "$host/30" dev "$ns"
+  ip link set "$ns" up
+  ip -n "$ns" link set lo up
+  ip -n "$ns" addr add "$sandbox/30" dev up0
+  ip -n "$ns" link set up0 up
+  ip -n "$ns" route add default via "$host"
+  ip -n "$ns" tuntap add dev tap0 mode tap user todayd-nitro
+  ip -n "$ns" addr add "$gateway_ip/24" dev tap0
+  ip -n "$ns" link set tap0 mtu "$mtu" up
+  ip netns exec "$ns" sysctl -q -w net.ipv4.ip_forward=1
+  # Inside the namespace: the sandbox's two ports go to the guest, which
+  # sees its gateway calling, as it did when the host was on its link; what
+  # the guest sends leaves as the sandbox's address, and what it may reach
+  # is the host's to say (rules.nft). The namespace itself answers nothing:
+  # the guest is refused at once, as by the host before, and nothing else
+  # comes in.
+  ip netns exec "$ns" nft -f - <<EOF
+table inet todayd_sandbox {
+	chain prerouting {
+		type nat hook prerouting priority dstnat; policy accept;
+		iifname "up0" ip daddr $sandbox tcp dport { $port, $tls_port } dnat ip to $guest_ip
+	}
+	chain postrouting {
+		type nat hook postrouting priority srcnat; policy accept;
+		oifname "tap0" masquerade
+		oifname "up0" masquerade
+	}
+	chain forward {
+		type filter hook forward priority filter; policy drop;
+		ct state established,related accept
+		iifname "up0" oifname "tap0" ct status dnat accept
+		iifname "tap0" oifname "up0" meta nfproto ipv4 accept
+		iifname "tap0" reject with icmpx admin-prohibited
+	}
+	chain input {
+		type filter hook input priority filter; policy drop;
+		iifname "lo" accept
+		iifname "tap0" reject with icmpx admin-prohibited
+	}
+}
+EOF
+  config "$pod" "$extra" >"$dir/firecracker.json"
+  # For todayd-session, which asks the pod's plain port there.
+  echo "$sandbox" >"$dir/address"
+  route "$pod" "$sandbox:$tls_port"
+}
+
+# Firecracker itself, for the unit and for `check`: in the pod's namespace.
+_run() {
+  local pod="$1"
+  shift
+  (($#)) || set -- --api-sock "/run/todayd-nitro/$pod/api.sock"
+  firecracker_in "$pod" "$@" --config-file "$(existing "$pod")/firecracker.json"
+}
+
+# Pod number $1's namespace gone, and with it its tap device and its link.
+net_down() {
+  ip netns del "tdnitro$1" 2>/dev/null || true
+  ip link del "tdnitro$1" 2>/dev/null || true
+}
+
+# The routes file of todayd-route: a line per running sandbox, `<pod>
+# <address>`. With an address, the pod's line is set; without, taken out.
+route() {
+  local pod="$1" address="${2:-}"
+  (
+    flock 9
+    touch "$routes"
+    { grep -v "^$pod " "$routes" || true; [[ -z "$address" ]] || echo "$pod $address"; } >"$routes.tmp"
+    chmod 0644 "$routes.tmp"
+    mv "$routes.tmp" "$routes"
+  ) 9>"$lock"
+}
+
+_down() {
+  net_down "$(index_of "$1")"
+  route "$1"
+}
+
+# For todayd-nitro-net.service. Docker's FORWARD chain drops what it doesn't
+# know; a packet must pass every chain on its hook, so the guests' traffic
+# is let through Docker's (DOCKER-USER), and filtered by rules.nft.
+_net_up() {
+  sysctl -q -w net.ipv4.ip_forward=1
+  nft -f /etc/todayd-nitro/rules.nft
+  if command -v iptables >/dev/null && iptables -n -L DOCKER-USER >/dev/null 2>&1; then
+    for way in -i -o; do
+      iptables -C DOCKER-USER "$way" tdnitro+ -j ACCEPT 2>/dev/null || iptables -I DOCKER-USER "$way" tdnitro+ -j ACCEPT
+    done
+  fi
+}
+
+_net_down() {
+  nft delete table inet todayd_nitro 2>/dev/null || true
+  if command -v iptables >/dev/null && iptables -n -L DOCKER-USER >/dev/null 2>&1; then
+    for way in -i -o; do
+      iptables -D DOCKER-USER "$way" tdnitro+ -j ACCEPT 2>/dev/null || true
+    done
+  fi
+}
+
+command="${1:-}"
+[[ -n "$command" ]] || usage
+shift
+need_root "$command"
+case "$command" in
+  create) cmd_create "$@" ;;
+  start) [[ $# -eq 1 ]] || usage; existing "$1" >/dev/null; start "$1" ;;
+  stop) [[ $# -eq 1 ]] || usage; existing "$1" >/dev/null; stop "$1" ;;
+  restart) [[ $# -eq 1 ]] || usage; existing "$1" >/dev/null; stop "$1"; start "$1" ;;
+  status) cmd_status "$@" ;;
+  logs) [[ $# -ge 1 ]] || usage; pod="$1"; shift; existing "$pod" >/dev/null; exec journalctl -u "todayd-nitro@$pod" -o cat "$@" ;;
+  switch) cmd_switch "$@" ;;
+  check) cmd_check "$@" ;;
+  destroy) cmd_destroy "$@" ;;
+  _up) _up "$@" ;;
+  _run) _run "$@" ;;
+  _down) _down "$@" ;;
+  _net-up) _net_up ;;
+  _net-down) _net_down ;;
+  *) usage ;;
+esac

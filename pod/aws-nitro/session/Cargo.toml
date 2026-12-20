@@ -1,0 +1,30 @@
+[package]
+name = "todayd-nitro-session"
+description = "On a private pod's host: starts a pod's sandbox for a session, hands out the bucket's credentials, and ends it when its devices go quiet"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "todayd-session"
+path = "src/main.rs"
+
+[dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "process"] }
+axum = "0.8"
+# The sandboxes behind one interface (`Sandboxes`), a stand-in in the
+# tests: async methods on a trait object. Already in the workspace.
+async-trait = "0.1"
+serde.workspace = true
+serde_json.workspace = true
+# The parent's role's credentials, from the instance's metadata: plain HTTP
+# to a link-local address, so no TLS is built.
+reqwest = { version = "0.13", default-features = false }
+# The value that tells one run of the service's list of ends from another.
+getrandom.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "process", "macros"] }

@@ -1,0 +1,40 @@
+# The Rust side of todayd: the core crate (days, templates, the runner and
+# plugins), and the desktop app and the pod on top of it
+# (docs/architecture.md, "Shape").
+[workspace]
+members = ["core", "mcp", "pod", "pod/aws-nitro/init", "pod/aws-nitro/route", "pod/aws-nitro/session", "src-tauri"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+# Dependencies both crates use, so their versions stay in step.
+[workspace.dependencies]
+todayd-core = { path = "core" }
+serde = { version = "1", features = ["derive"] }
+# `preserve_order` keeps the key order of a hand-edited `.todayd.json`.
+serde_json = { version = "1", features = ["preserve_order"] }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+tokio = { version = "1", features = ["time", "sync", "macros", "rt"] }
+tempfile = "3"
+# Content hashes for sync (core/src/sync) and the pod's device tokens.
+sha2 = "0.10"
+# Random ids and tokens: journal ids (core), device tokens and pairing codes (pod).
+getrandom = "0.3"
+
+# Every dependency built as a release would, in debug builds too; our own
+# crates stay debug. In a debug build a key from a password (argon2) took
+# seconds, and the tests spent most of their time in hashing, images,
+# random numbers and JSON: the Rust tests went from 101 s to 56 s. Costs
+# one longer build of the dependencies after `cargo clean` or an upgrade.
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

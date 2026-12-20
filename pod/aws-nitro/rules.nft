@@ -1,0 +1,57 @@
+# The sandboxes' network rules (docs/areas/private-pod.md; first written for
+# microVMs, docs/epics/done/hosted-pod.md, "Network"), loaded by
+# todayd-nitro-net.service from /etc/todayd-nitro/. Each sandbox is in a
+# network namespace of its own, and tdnitro<n> is the host's end of its link
+# (`nitro-pod`, `_up`); guests reach the public internet and nothing else:
+# not the host, and not each other, whose addresses (198.18.0.0/15) are
+# among those never reached.
+# What they may not reach is rejected at once rather than dropped, so code
+# in a pod (and `todayd-pod check-network`) fails fast.
+
+# Made empty and then deleted, so loading the file again replaces the table.
+table inet todayd_nitro
+delete table inet todayd_nitro
+
+table inet todayd_nitro {
+	# Never from a guest: private ranges (the host's LAN, a cloud's VPC),
+	# link-local (the cloud's metadata server, 169.254.169.254), the
+	# tailnet (100.64/10), loopback, multicast and the rest that isn't the
+	# public internet.
+	set not_public {
+		type ipv4_addr
+		flags interval
+		elements = {
+			0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8,
+			169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.168.0.0/16,
+			198.18.0.0/15, 224.0.0.0/4, 240.0.0.0/4
+		}
+	}
+
+	# The host itself: only answers to connections the host made (to the
+	# pod's port).
+	chain input {
+		type filter hook input priority filter; policy accept;
+		iifname "tdnitro*" ct state established,related accept
+		iifname "tdnitro*" reject with icmpx admin-prohibited
+	}
+
+	chain forward {
+		type filter hook forward priority filter; policy accept;
+		# Into a guest: only answers. Nothing else, so another guest or
+		# the LAN can't open a connection to it.
+		oifname "tdnitro*" ct state established,related accept
+		oifname "tdnitro*" reject with icmpx admin-prohibited
+		# Out of a guest: the public internet over IPv4 (guests have no
+		# IPv6 address).
+		iifname "tdnitro*" meta nfproto ipv6 reject with icmpx admin-prohibited
+		iifname "tdnitro*" ip daddr @not_public reject with icmpx admin-prohibited
+		iifname "tdnitro*" accept
+	}
+
+	chain postrouting {
+		type nat hook postrouting priority srcnat; policy accept;
+		# What a guest sends comes out of its namespace as its sandbox's
+		# address, of 198.18.0.0/16.
+		ip saddr 198.18.0.0/16 oifname != "tdnitro*" masquerade
+	}
+}

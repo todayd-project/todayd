@@ -1,0 +1,167 @@
+@import "tailwindcss";
+
+/* Tailwind scans project files for class names; the dev journals aren't code. */
+@source not "../My Journal";
+@source not "../test-journal";
+@source not "../desktop-2";
+
+/* The colours, every one of them: the tokens, the dark and light themes and
+   the colour sets (Sunrise, Dusk, Slate, Sky, Paper). */
+@import "./colors.css";
+
+/* Tailwind 4 reads design tokens from CSS (colors.css has the colours). */
+@theme {
+  /* Each names the app's own copy of a font (main.tsx), then only the
+     system's kinds, for the letters it lacks, Korean among them. A font
+     named here and not shipped is drawn only where someone installed it:
+     fonts.test.ts fails on one. */
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  /* The day's two words under its date: a serif, for a little warmth. */
+  --font-serif: "Source Serif 4 Variable", ui-serif, serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+}
+
+:root {
+  /* The text size, a preference (prefs.rs): the note's text, and on a
+     computer the page's own size too (prefs.ts), so the app's menus, panes
+     and settings, sized in rem, grow and shrink with it. */
+  --text-size: 16px;
+  /* The page's column, every view's (the day, a note, an article, the
+     reminders): 48 times the text's size, so a line holds about as many
+     characters at any size; 816px at 17. It was 814px at every size until
+     2026-12-11, so larger text meant fewer words a line. A cap: a window
+     with less room gives the column what it has. */
+  --page-width: calc(var(--text-size) * 48);
+  /* The room kept each side of the text inside the column, on a computer:
+     34px in a window 1000px wide or more, less in a narrower one, down to
+     16px at 700px. A phone's are its own, set where they are used. */
+  --page-gutter: clamp(16px, calc(16px + (100vw - 700px) * 0.06), 34px);
+  /* The same less the 6px CodeMirror gives each line of text. */
+  --page-gutter-text: calc(var(--page-gutter) - 6px);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+  /* 14px at the default text size; in rem, to follow it. */
+  font-size: 0.875rem;
+  overflow: hidden;
+  /* App chrome shouldn't be selectable like a web page; the editor opts back in. */
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* A computer's scrollbars, drawn in the set's own colours: the system's own
+   was too muted to say where I am in a long text (the developer,
+   2026-12-10). The thumb is the quiet text's colour, a little see-through,
+   and full under the pointer; no track. Only where there is a pointer: a
+   phone draws none, and the reader its own place mark (Reader.tsx). */
+@media (hover: hover) and (pointer: fine) {
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    /* The border, in no colour, leaves the thumb 4px wide with room around it. */
+    border: 2px solid transparent;
+    border-radius: 4px;
+    background-color: color-mix(in srgb, var(--color-muted) 65%, transparent);
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover,
+  ::-webkit-scrollbar-thumb:active {
+    background-color: var(--color-muted);
+  }
+}
+
+/* The server spinning up, shown while the app starts (Starting.tsx, which
+   steps its drawings). Nothing for the first 0.4 s, so a quick start shows
+   none of it. */
+.starting { animation: starting-in 0.3s 0.4s both; }
+@keyframes starting-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* A suggestion's diff, shown from the line in the thread asked in
+   (conflicts.ts): a short glow so the eye lands on it. */
+@keyframes conflict-flash {
+  0%,
+  40% {
+    box-shadow: 0 0 0 3px var(--color-link);
+  }
+  100% {
+    box-shadow: 0 0 0 3px transparent;
+  }
+}
+.cm-conflict-flash,
+.cm-link-flash {
+  animation: conflict-flash 1.6s ease-out;
+  border-radius: 4px;
+}
+/* Where a link landed (searchmarks.ts): the same glow, quieter, a thinner
+   ring at half the colour (the developer, 2026-12-11: "mute the flashing
+   selection little bit"). A suggestion's keeps its own. */
+@keyframes link-flash {
+  0%,
+  40% {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-link) 50%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 2px transparent;
+  }
+}
+.cm-link-flash {
+  animation-name: link-flash;
+}
+
+/* A day's summary card in the day list (DayList.tsx): it slides in a
+   little from the day it belongs to. It is put in at the start state and
+   moved to the end one (`.shown`), a transition, not an animation: WebKitGTK
+   started the animation a frame late and drew the card whole for that frame,
+   so it blinked: shown, gone, fading in (the developer, 2026-11-08). Its own
+   layer the whole time, so none is made or dropped as the fade starts and ends. */
+.summary-card {
+  opacity: 0;
+  transform: translateX(-6px);
+  transition: opacity 160ms ease-out, transform 160ms ease-out;
+  will-change: opacity, transform;
+}
+.summary-card.shown {
+  opacity: 1;
+  transform: none;
+}
+
+/* A note's chat (NoteChat.tsx): messages rendered from markdown in Rust (chat.rs). */
+.chat-message > :first-child { margin-top: 0; }
+.chat-message > :last-child { margin-bottom: 0; }
+.chat-message p, .chat-message ul, .chat-message ol, .chat-message pre, .chat-message table { margin: 0.4em 0; }
+.chat-message .plan-waits { color: var(--color-accent); font-weight: 600; }
+.chat-message ul { list-style: disc; padding-left: 1.3em; }
+.chat-message ol { list-style: decimal; padding-left: 1.5em; }
+.chat-message a { color: var(--color-link); text-decoration: underline; cursor: pointer; }
+.chat-message code { font-family: var(--font-mono, monospace); font-size: 0.9em; background: var(--color-hover); border-radius: 4px; padding: 0 0.25em; }
+.chat-message pre { overflow-x: auto; background: var(--color-hover); border-radius: 6px; padding: 0.5em 0.7em; }
+.chat-message pre code { background: none; padding: 0; }
+.chat-message h1, .chat-message h2, .chat-message h3 { font-weight: 600; margin: 0.6em 0 0.2em; }
+.chat-message table { border-collapse: collapse; }
+.chat-message th, .chat-message td { border: 1px solid var(--color-line); padding: 0.15em 0.5em; }
+
+/* A note's foot line drawn by the page, for a note with no comments (NoteLinks.tsx): the
+   look of the thread's own line, `.cm-note-fold` in Editor.tsx's theme; keep the two alike. */
+.note-foot { display: flex; flex-wrap: wrap; column-gap: 2px; padding: 8px 0 2px; }
+.note-foot button { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px 2px 4px; border: none; border-radius: 999px; background: transparent; color: var(--color-muted); font-family: var(--font-sans); font-size: 0.8em; cursor: pointer; }
+.note-foot.phone button { padding: 6px 4px 6px 2px; }
+.note-foot.phone svg { margin: 0 -2px; }
+.note-foot button:hover, .note-foot button[aria-expanded="true"] { color: var(--color-fg); background-color: var(--color-hover); }

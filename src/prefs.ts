@@ -1,0 +1,61 @@
+import { useEffect, useState } from "react";
+import { api, type Prefs } from "./api";
+import { setTwelveHour } from "./clock";
+import { isPhone } from "./device";
+
+// This computer's preferences (text size, theme, colour set; prefs.rs)
+// applied to the page: the theme as `data-theme` and the colour set as
+// `data-palette` on <html>, which pick the colour tokens' values in
+// colors.css, and the text size as the `--text-size` CSS variable, which the
+// editor's font size reads, and on a computer as the page's own font size,
+// which the rest of the app is sized from. Changing either restyles the open note in place.
+
+const DEFAULTS: Prefs = { text_size: 16, theme: "system", palette: "paper", section_view: { hidden_by_default: false, except: [] }, wake_closed: true, clock_12: false, pane_pinned: false, days_folded: true, days_shown: 21, recent_folded: false };
+
+/** Matches when the desktop asks for a dark look (GTK's dark preference on Linux). */
+const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
+
+/**
+ * A React hook: loads the preferences, keeps the page styled to match, and
+ * returns them with a setter that saves one and applies it at once. `dark`
+ * is the theme in effect, with "system" resolved.
+ */
+export function usePrefs(onError: (e: unknown) => void) {
+  const [prefs, setPrefs] = useState<Prefs>(DEFAULTS);
+  const [desktopDark, setDesktopDark] = useState(systemDark.matches);
+
+  useEffect(() => {
+    api.getPrefs().then(setPrefs).catch(onError);
+    // Follow the desktop switching between light and dark while running.
+    const onChange = () => setDesktopDark(systemDark.matches);
+    systemDark.addEventListener("change", onChange);
+    return () => systemDark.removeEventListener("change", onChange);
+  }, []);
+
+  const dark = prefs.theme === "system" ? desktopDark : prefs.theme === "dark";
+  // Set while rendering, so what this render draws already uses it (clock.ts).
+  setTwelveHour(prefs.clock_12);
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.theme = dark ? "dark" : "light";
+    root.dataset.palette = prefs.palette;
+    root.style.setProperty("--text-size", `${prefs.text_size}px`);
+    // On a computer the app's own text follows: the page's size is the note's, and all else is
+    // sized from it in rem (the developer on the Mac, 2026-12-07: the menus didn't change). A
+    // phone's bars and buttons are sized for a finger and stay.
+    root.style.fontSize = isPhone ? "" : `${prefs.text_size}px`;
+  }, [dark, prefs.palette, prefs.text_size]);
+
+  async function setPref<K extends keyof Prefs>(key: K, value: Prefs[K]) {
+    // Shown at once; the saved values come back from Rust.
+    setPrefs((p) => ({ ...p, [key]: value }));
+    try {
+      setPrefs(await api.setPref(key, value));
+    } catch (e) {
+      onError(e);
+      api.getPrefs().then(setPrefs).catch(() => {});
+    }
+  }
+
+  return { prefs, dark, setPref };
+}

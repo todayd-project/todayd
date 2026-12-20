@@ -1,0 +1,72 @@
+[package]
+name = "todayd-pod"
+description = "The pod: a small self-hosted service that keeps a user's devices in step"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+todayd-core.workspace = true
+async-trait = "0.1"
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "signal"] }
+axum = { version = "0.8", features = ["ws"] }
+clap = { version = "4", features = ["derive", "env"] }
+# Device tokens: random bytes from the OS, kept only as SHA-256 hashes.
+getrandom.workspace = true
+sha2.workspace = true
+# `check-network`'s HTTPS call (netcheck.rs); the core's client, so the
+# same version and TLS.
+reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
+# The web skill's addresses: a page's host as an IP or a name (agent/web.rs).
+url = "2"
+# A photo the agent looks at goes to the model as base64 (tools/photos.rs).
+base64 = "0.22"
+# A picture made small before a model sees it (agent/images.rs, `for_model`).
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+# A round of the agent's web reads run together (agent/mod.rs), and a
+# streamed answer from the fake Anthropic in tests/agent.rs.
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+# A PDF's text for fetch_page, read in a process of its own (`pdf-text`,
+# agent/web.rs): a stranger's file, and a release pod aborts on a panic.
+pdf-extract = "0.12"
+# A page's main content for the reader (agent/reader.rs): Mozilla's
+# Readability in Rust, the rules of Firefox's Reader View. A stranger's page,
+# so it too is read in a process of its own (`article-text`).
+dom_smoothie = "0.20"
+regex = "1"
+# The attestation device of a Nitro Sandbox (nsm.rs): one ioctl, its
+# messages in CBOR.
+libc = "0.2"
+ciborium = "0.2"
+zip = { version = "9.5.1", default-features = false, features = ["deflate"] }
+# TLS that ends in the pod, as a private pod (tls.rs): a key and a
+# certificate of its own made at each start, and axum served over rustls.
+rcgen = { version = "0.14.10", default-features = false, features = ["aws_lc_rs"] }
+axum-server = { version = "0.9.2", features = ["tls-rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
+# What a pod with no disk keeps in S3 (durable/): sealing, naming, and the
+# requests' signatures; the library rustls already brings.
+aws-lc-rs = "1"
+# `oneshot`: a locked pod's router hands requests to the pod's own once it
+# is unlocked (locked.rs), and tests send theirs without a socket.
+tower = { version = "0.5", features = ["util"] }
+# My Gmail for the agent (agent/mail.rs): IMAP and SMTP spoken by our own
+# code over TLS, so it can say only what it is written to; the roots as
+# reqwest finds them. A message's parts, charsets and HTML as text.
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs"] }
+rustls-platform-verifier = "0.7"
+mail-parser = { version = "0.11", features = ["full_encoding"] }
+
+[features]
+# The `demo-stream` plugin, which release builds leave out: for a pod that
+# serves the test journal (pod/start.sh builds the image with it).
+demo = ["todayd-core/demo"]
+
+[dev-dependencies]
+tempfile.workspace = true
+# A private pod's session tried on this computer, which is no sandbox
+# (tests/session.rs): the client's check of the attestation left out.
+todayd-core = { workspace = true, features = ["unattested"] }

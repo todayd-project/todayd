@@ -1,0 +1,1 @@
+{ "default": "icon.png", "bg_color": "#ff8a4c", "android_bg": "background.png", "android_fg": "foreground.png", "android_fg_scale": 85, "android_monochrome": "monochrome.png" }

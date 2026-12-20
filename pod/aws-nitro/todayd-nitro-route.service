@@ -1,0 +1,27 @@
+# On a private pod's host: the one port apps reach, passed on to the
+# sandbox a connection names, unopened (pod/aws-nitro/route; docs/areas/private-pod.md).
+# Installed by pod/aws-nitro/host-setup.sh. Its routes are written by `nitro-pod`.
+[Unit]
+Description=todayd: TLS connections to their sandboxes, by name
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=todayd-nitro
+Group=todayd-nitro
+# Port 443 without being root.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+# Room for TODAYD_ROUTE_CONNECTIONS (4096 by default, two files each);
+# the router keeps its total under whatever this is (DOOR-2).
+LimitNOFILE=16384
+# Its limits (docs/epics/done/beta-public-door.md, DOOR-2) are settings with
+# defaults: TODAYD_ROUTE_* in the environment (route/src/lib.rs, Settings).
+# Behind a front (host-setup.sh with TODAYD_FRONT), route.env names the
+# front's address: TODAYD_ROUTE_FRONT.
+EnvironmentFile=-/etc/todayd-nitro/route.env
+ExecStart=/usr/local/bin/todayd-route 0.0.0.0:443 /run/todayd-nitro-routes
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

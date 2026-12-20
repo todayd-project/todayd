@@ -1,0 +1,43 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# The developer's real journal, used while developing; never committed.
+/My Journal/
+
+# A second computer for sync tests (desktop-2/journal, connected to the
+# pod as device desktop-2). Its days come from the pod, so they can hold
+# real calendar titles; never committed.
+/desktop-2/
+
+# Rust build output for the workspace (core, src-tauri).
+/target/
+
+# The project's working notes are not in this repository: a link to where
+# they are, for whoever has them.
+/docs
+
+
+# What names this computer's setup (the pod's name): never committed.
+CLAUDE.local.md

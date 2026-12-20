@@ -1,0 +1,48 @@
+# Runs a pod (docs/areas/pod.md). From the repo root:
+#   docker compose -f pod/compose.yaml up -d --build
+#   docker compose -f pod/compose.yaml exec pod todayd-pod token add desktop
+name: todayd
+
+services:
+  pod:
+    build:
+      context: ..
+      dockerfile: pod/Dockerfile
+    # pod/start.sh builds this image itself on the host's network (behind a
+    # VPN, Docker's network stalls the downloads; docs/areas/pod.md), then
+    # starts it with `up` without `--build`.
+    image: todayd-pod
+    restart: unless-stopped
+    environment:
+      # The pod's "today" follows this time zone; set it to yours.
+      TZ: ${TZ:-UTC}
+      # Search by meaning, with the model in the service below.
+      TODAYD_EMBED_URL: http://embed:8080
+    ports:
+      # Only on this machine. Reach it from other devices through a reverse
+      # proxy with TLS, or a private network (docs/areas/pod.md).
+      - "127.0.0.1:7531:7531"
+    volumes:
+      # The journals (a folder of plain .md files each) and the pod's own
+      # data (device tokens, the journals' history) on volumes of their own.
+      - journal:/journal
+      - data:/data
+
+  # The model for search by meaning (pod/embed/; pod/start.sh builds it),
+  # reached by the pod only, held to 1 GB and a quarter of the CPU's weight.
+  embed:
+    image: todayd-embed
+    restart: unless-stopped
+    mem_limit: 1g
+    cpu_shares: 256
+
+# A smaller MTU than Docker's 1500, so the running pod's own traffic (the
+# plugins' HTTPS calls) fits through a VPN tunnel too. Costs nothing without one.
+networks:
+  default:
+    driver_opts:
+      com.docker.network.driver.mtu: "1380"
+
+volumes:
+  journal:
+  data:

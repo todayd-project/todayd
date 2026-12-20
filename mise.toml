@@ -1,0 +1,9 @@
+[tools]
+java = "temurin-21"
+node = "26"
+pnpm = "12"
+rust = "stable"
+
+[env]
+ANDROID_HOME = "{{ env.HOME }}/Android/Sdk"
+NDK_HOME = "{{ env.HOME }}/Android/Sdk/ndk/30.0.16248370"

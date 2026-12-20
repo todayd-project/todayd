@@ -1,0 +1,12 @@
+# Only what the pod's image is built from. Everything else stays out of the
+# build context, above all the journals in the repo (My Journal/,
+# test-journal/) and the build output.
+*
+!Cargo.toml
+!Cargo.lock
+!core/
+!mcp/
+!pod/
+!src-tauri/Cargo.toml
+!src-tauri/build.rs
+!src-tauri/src/
