@@ -29,7 +29,7 @@ const SEARCH_USUAL: u64 = 10;
 /// client decides whether it can go on.
 const VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
-const INSTRUCTIONS: &str = "Reads and writes the user's todayd journal: a daily log in markdown, and notes, a document per subject. The user may call the log their journal, their day log, their day or their today (\"put this in my today\"). Use these tools only when the user asks for something from their journal, or for something to be logged, replied to or written in a note. Write the text as the user would themselves: plain markdown, no greeting and no mention of yourself. A log entry is a short summary of the activity: what was done or found and what matters later, in one to three lines, not the steps, commands or details behind it. Detail worth keeping goes in a reply under that entry, in its thread (`reply` with the time `add_entry` answered); material about a subject beyond the day belongs in a note. Change a note only as far as asked, and leave the rest of it as it is.";
+const INSTRUCTIONS: &str = "Reads and writes the user's Todayd journal: a daily log in markdown, and notes, a document per subject. The user may call the log their journal, their day log, their day or their today (\"put this in my today\"). Use these tools only when the user asks for something from their journal, or for something to be logged, replied to or written in a note. Write the text as the user would themselves: plain markdown, no greeting and no mention of yourself. A log entry is a short summary of the activity: what was done or found and what matters later, in one to three lines, not the steps, commands or details behind it. Detail worth keeping goes in a reply under that entry, in its thread (`reply` with the time `add_entry` answered); material about a subject beyond the day belongs in a note. Change a note only as far as asked, and leave the rest of it as it is.";
 
 /// The answer to one message, as a line to write; `None` for a
 /// notification, which gets none.
@@ -103,7 +103,7 @@ fn tools() -> Value {
     json!([
         {
             "name": "add_entry",
-            "description": "Add a new entry at the end of today's log in the user's todayd journal. Keep it a short summary of the activity, one to three lines: the outcome and what matters later, not the steps or details; put detail worth keeping in a `reply` under it. Answers with the time the entry got, which names it for a later `reply`.",
+            "description": "Add a new entry at the end of today's log in the user's Todayd journal. Keep it a short summary of the activity, one to three lines: the outcome and what matters later, not the steps or details; put detail worth keeping in a `reply` under it. Answers with the time the entry got, which names it for a later `reply`.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -114,7 +114,7 @@ fn tools() -> Value {
         },
         {
             "name": "reply",
-            "description": "Add a reply under any entry of the user's todayd journal, after the replies its thread already has. Name the entry by `entry` (its time, as `read_day` shows it) or by `containing` (words of it).",
+            "description": "Add a reply under any entry of the user's Todayd journal, after the replies its thread already has. Name the entry by `entry` (its time, as `read_day` shows it) or by `containing` (words of it).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -128,7 +128,7 @@ fn tools() -> Value {
         },
         {
             "name": "read_day",
-            "description": "Read a whole day of the user's todayd journal, as its file is written: the day's sections under their headings, then its entries. An entry starts at a line `<!-- entry HH:MM -->` and a reply to it at `<!-- reply HH:MM -->`; the entry's time names it for `reply`.",
+            "description": "Read a whole day of the user's Todayd journal, as its file is written: the day's sections under their headings, then its entries. An entry starts at a line `<!-- entry HH:MM -->` and a reply to it at `<!-- reply HH:MM -->`; the entry's time names it for `reply`.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -138,7 +138,7 @@ fn tools() -> Value {
         },
         {
             "name": "read_image",
-            "description": "See an image of the user's todayd journal: a photo or screenshot an entry or a note links to, as `![name](attachments/2026-11-22/name.jpg)`. Answers with the image; a large one is scaled down to 1568 pixels on its longest edge.",
+            "description": "See an image of the user's Todayd journal: a photo or screenshot an entry or a note links to, as `![name](attachments/2026-11-22/name.jpg)`. Answers with the image; a large one is scaled down to 1568 pixels on its longest edge.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -149,7 +149,7 @@ fn tools() -> Value {
         },
         {
             "name": "search",
-            "description": "Search the user's todayd journal by words: the entries and sections of every day, and the sections of the notes. A result has every word, in any form of it; each is one line with where it is and the words around the match. Read the whole of one with `read_day` or `read_note`.",
+            "description": "Search the user's Todayd journal by words: the entries and sections of every day, and the sections of the notes. A result has every word, in any form of it; each is one line with where it is and the words around the match. Read the whole of one with `read_day` or `read_note`.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -161,12 +161,12 @@ fn tools() -> Value {
         },
         {
             "name": "list_notes",
-            "description": "List the titles of every note in the user's todayd journal, one a line. An archived one is marked `(archived)`. Then the indexes, marked `(index)`: files of links that sort the notes into groups, as the Notes pane shows them; the top index, the pane's first level, isn't listed.",
+            "description": "List the titles of every note in the user's Todayd journal, one a line. An archived one is marked `(archived)`. Then the indexes, marked `(index)`: files of links that sort the notes into groups, as the Notes pane shows them; the top index, the pane's first level, isn't listed.",
             "inputSchema": { "type": "object", "properties": {} },
         },
         {
             "name": "read_note",
-            "description": "Read a note's document from the user's todayd journal, in markdown; or an index's rows, given its title (`top` for the top index). Its first paragraph, in `>` lines, is its summary. After a note's document, apart and not part of it (`edit_note` can't change them): `<proposed>`, the logs proposed in its New, not yet in the document; `<sources>`, what its document links (logs, days, notes, web pages); `<linked_from>`, the notes and days that link to it.",
+            "description": "Read a note's document from the user's Todayd journal, in markdown; or an index's rows, given its title (`top` for the top index). Its first paragraph, in `>` lines, is its summary. After a note's document, apart and not part of it (`edit_note` can't change them): `<proposed>`, the logs proposed in its New, not yet in the document; `<sources>`, what its document links (logs, days, notes, web pages); `<linked_from>`, the notes and days that link to it.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -177,7 +177,7 @@ fn tools() -> Value {
         },
         {
             "name": "edit_note",
-            "description": "Change a note's document in the user's todayd journal. Give `old` and `new` to replace one piece of text, which leaves the rest untouched: the usual way. Give `content` instead to replace the whole document. Read the note first.",
+            "description": "Change a note's document in the user's Todayd journal. Give `old` and `new` to replace one piece of text, which leaves the rest untouched: the usual way. Give `content` instead to replace the whole document. Read the note first.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -191,7 +191,7 @@ fn tools() -> Value {
         },
         {
             "name": "create_note",
-            "description": "Make a new note in the user's todayd journal; `within` files it in an index. A title that is taken is refused.",
+            "description": "Make a new note in the user's Todayd journal; `within` files it in an index. A title that is taken is refused.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -204,7 +204,7 @@ fn tools() -> Value {
         },
         {
             "name": "edit_index",
-            "description": "Change an index of the user's todayd journal: its rows, a link a line (`- [Kyoto trip](Kyoto%20trip.md)`, the file's name percent-encoded), in the order the Notes pane shows them, and any other line in it. Read it first with `read_note`. Give `old` and `new` to replace one piece of text, or `content` for the whole body. A row's link names a file in `notes/`; one that names no file shows nothing. Taking a note's row out of every index leaves it in Unsorted, never deletes it.",
+            "description": "Change an index of the user's Todayd journal: its rows, a link a line (`- [Kyoto trip](Kyoto%20trip.md)`, the file's name percent-encoded), in the order the Notes pane shows them, and any other line in it. Read it first with `read_note`. Give `old` and `new` to replace one piece of text, or `content` for the whole body. A row's link names a file in `notes/`; one that names no file shows nothing. Taking a note's row out of every index leaves it in Unsorted, never deletes it.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -218,7 +218,7 @@ fn tools() -> Value {
         },
         {
             "name": "create_index",
-            "description": "Make a new index in the user's todayd journal: a group in the Notes pane that notes and other indexes are filed in. It starts empty, linked at the end of the top index (the pane's first level) or of the index named by `within`. A title any note or index has is refused.",
+            "description": "Make a new index in the user's Todayd journal: a group in the Notes pane that notes and other indexes are filed in. It starts empty, linked at the end of the top index (the pane's first level) or of the index named by `within`. A title any note or index has is refused.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

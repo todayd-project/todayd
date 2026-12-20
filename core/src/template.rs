@@ -43,7 +43,7 @@ pub const DIR: &str = ".todayd/templates";
 /// The starter template, created when it is picked in settings.
 pub const STARTER: &str = "default";
 const STARTER_TEXT: &str = "\
-This is todayd's daily template: each new day starts with the sections below.
+This is Todayd's daily template: each new day starts with the sections below.
 A section is a `<!-- section <id> -->` line, a heading (its title), and the
 text to start the day with. Text above the first section, like this, is not
 copied. Change, reorder or remove sections freely; changes apply from the

@@ -108,7 +108,7 @@ export function Welcome({
           </div>
           {/* A step down: it follows one of the two above, done on another device. A button, not text, which read as a statement (2026-11-21). */}
           <button className="mt-2 rounded bg-hover px-3 py-1 text-xs text-muted hover:bg-line hover:text-fg" onClick={() => onStep("pod")}>
-            I use todayd on another device
+            I use Todayd on another device
           </button>
           {/* No "Import a folder…" here (the developer, 2026-11-30: four choices were too many): it is in settings' Journal menu. */}
           {known.length > 0 && (

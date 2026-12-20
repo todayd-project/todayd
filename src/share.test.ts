@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// Sharing to todayd (share.ts): what a share's new entry says, and that
+// Sharing to Todayd (share.ts): what a share's new entry says, and that
 // each share is a new entry with a reply started under it.
 
 import { EditorState } from "@codemirror/state";

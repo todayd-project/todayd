@@ -855,9 +855,9 @@ describe("notes and reminders over and under the days (TOP-7)", () => {
     // It couldn't be asked: why, in the pod's words (the developer, 2026-12-12: credits run out looked like no answer).
     await press("Enter");
     await answer(1, [result("2026-12-11", "Paul")]);
-    await act(async () => answers[1].fail("todayd's credits have run out; more come from the person who invited you"));
+    await act(async () => answers[1].fail("Todayd's credits have run out; more come from the person who invited you"));
     expect(block()?.getAttribute("data-search-answer")).toBe("failed");
-    expect(block()?.textContent).toBe("Ada couldn't be asked: todayd's credits have run out; more come from the person who invited youAsk Ada on today →");
+    expect(block()?.textContent).toBe("Ada couldn't be asked: Todayd's credits have run out; more come from the person who invited youAsk Ada on today →");
     // Nothing found: nothing to read, so no call, and only the way on.
     await type("zzz");
     await press("Enter");

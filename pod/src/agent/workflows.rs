@@ -1412,7 +1412,7 @@ pub async fn drive(agent: Arc<Agent>, journal: Arc<PodJournal>) {
 /// One look: the buttons' words on the plan's post, then as many steps as
 /// can run.
 pub async fn look(agent: &Arc<Agent>, journal: &Arc<PodJournal>) -> Result<(), String> {
-    // With no model to be had (todayd's credits run out, no key), a plan
+    // With no model to be had (Todayd's credits run out, no key), a plan
     // still takes its buttons' words and settles what I approved: only a
     // step that asks the model fails, saying why, and the plan pauses there.
     // Before, the whole look was skipped: the developer's split of

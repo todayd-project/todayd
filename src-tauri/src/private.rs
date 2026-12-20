@@ -797,7 +797,7 @@ pub async fn private_pod_join(app: AppHandle, code: String, password: String) ->
     })
 }
 
-/// "I use todayd on another device", typed (docs/epics/beta-first-start.md,
+/// "I use Todayd on another device", typed (docs/epics/beta-first-start.md,
 /// START-3): the pod's name and its password, as they were saved when the
 /// pod was made. The name becomes this device's pod (`session::enter`), and
 /// the password opens it as a typed one does (`use_password`): kept once

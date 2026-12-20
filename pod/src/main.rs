@@ -28,7 +28,7 @@ use clap::{Parser, Subcommand};
 use todayd_core::{attest::unlock::Place, settings};
 
 #[derive(Parser)]
-#[command(name = "todayd-pod", version, about = "todayd's pod: keeps your devices in step")]
+#[command(name = "todayd-pod", version, about = "Todayd's pod: keeps your devices in step")]
 struct Cli {
     /// The journals folder, one subfolder per journal; created if missing.
     #[arg(long = "journals", alias = "journal", env = "TODAYD_JOURNAL", default_value = "/journal", global = true)]
@@ -483,19 +483,19 @@ fn serve(journals: PathBuf, data: PathBuf, listen: SocketAddr, tls_listen: Optio
         // Whether the pod is in use, for its host; from the start, so a
         // locked pod nobody unlocks is ended too.
         let activity = todayd_pod::activity::Activity::new();
-        // The bucket a locked pod was handed, for todayd's keys (kms.rs):
+        // The bucket a locked pod was handed, for Todayd's keys (kms.rs):
         // offered only where the image says so and the pod can attest, so
         // a pod of my own only ever uses my keys (docs/epics/beta-credits.md).
         let bucket: Arc<std::sync::Mutex<Option<(Arc<S3>, String)>>> = Arc::default();
-        // With them, todayd's catalog of credits from the control plane the
+        // With them, Todayd's catalog of credits from the control plane the
         // image names (CRED-2): never one a device gives.
         let control = std::env::var("TODAYD_CONTROL").ok().filter(|c| c.starts_with("https://"));
         let service_keys = locked && std::env::var("TODAYD_SERVICE_KEYS").is_ok_and(|v| v == "kms") && todayd_pod::nsm::available() && control.is_some();
         // A hosted pod: locked, in a sandbox that can attest, of an image that
-        // names todayd's control plane. It answers only who brings the ticket
+        // names Todayd's control plane. It answers only who brings the ticket
         // of its session (locked.rs, `with_ticket_check`).
         let hosted = locked && todayd_pod::nsm::available() && control.is_some();
-        // The session's ticket, from the unlock, for the meter of todayd's credits (CRED-3).
+        // The session's ticket, from the unlock, for the meter of Todayd's credits (CRED-3).
         let tickets: todayd_pod::agent::service::Tickets = Arc::default();
         // The pod, on its lasting copy if it has one.
         let build = {
@@ -530,7 +530,7 @@ fn serve(journals: PathBuf, data: PathBuf, listen: SocketAddr, tls_listen: Optio
                     pod.agent.offer_service(Arc::new(kms), todayd_pod::agent::service::from_control(control.clone()));
                     let metering = Arc::new(todayd_pod::agent::service::ToControl { control: control.clone() });
                     pod.agent.count_credits(Arc::new(todayd_pod::agent::service::Meter::new(metering, Arc::new(todayd_pod::nsm::attestation), tickets.clone())));
-                    eprintln!("todayd's keys are offered, released by KMS when first needed, at the prices of {control}/catalog, on credits drawn there");
+                    eprintln!("Todayd's keys are offered, released by KMS when first needed, at the prices of {control}/catalog, on credits drawn there");
                 }
                 Ok(pod)
             }

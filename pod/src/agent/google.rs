@@ -314,7 +314,7 @@ pub async fn ask(http: &reqwest::Client, base: &str, key: &str, model: &str, ask
     if !status.is_success() {
         return Err(refused(status.as_u16(), &bytes));
     }
-    let value: Value = serde_json::from_slice(&bytes).map_err(|_| Failure("Google's answer wasn't what todayd expected".into()))?;
+    let value: Value = serde_json::from_slice(&bytes).map_err(|_| Failure("Google's answer wasn't what Todayd expected".into()))?;
     let mut taken = Taken::new(model);
     taken.take(&value)?;
     let mut answer = taken.answer(Timing::default())?;
@@ -359,7 +359,7 @@ pub async fn stream(http: &reqwest::Client, base: &str, key: &str, model: &str, 
             if data.is_empty() {
                 continue;
             }
-            let value: Value = serde_json::from_str(data).map_err(|_| Failure("Google's answer wasn't what todayd expected".into()))?;
+            let value: Value = serde_json::from_str(data).map_err(|_| Failure("Google's answer wasn't what Todayd expected".into()))?;
             if timing.first_ms == 0 {
                 timing.first_ms = ms(started);
             }
@@ -427,9 +427,9 @@ pub async fn decide_all(http: &reqwest::Client, base: &str, key: &str, model: &s
     if !status.is_success() {
         return Err(refused(status.as_u16(), &bytes));
     }
-    let value: Value = serde_json::from_slice(&bytes).map_err(|_| Failure("Google's answer wasn't what todayd expected".into()))?;
+    let value: Value = serde_json::from_slice(&bytes).map_err(|_| Failure("Google's answer wasn't what Todayd expected".into()))?;
     let yes: Option<Vec<f64>> = (0..asked.len()).map(|n| value["answers"][id(n)]["noul"].as_f64().filter(|p| (0.0..=1.0).contains(p))).collect();
-    let yes = yes.filter(|all| !all.is_empty()).ok_or_else(|| Failure("Google's decision wasn't what todayd expected".into()))?;
+    let yes = yes.filter(|all| !all.is_empty()).ok_or_else(|| Failure("Google's decision wasn't what Todayd expected".into()))?;
     let usage = Usage { input: value["usage"]["total_input_tokens"].as_u64().unwrap_or(0), ..Usage::default() };
     let total_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
     Ok((yes, usage, Timing { total_ms, ..Timing::default() }))

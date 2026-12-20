@@ -92,7 +92,7 @@ describe("the welcome screen", () => {
     expect(shape(start)).toBe(shape(invited));
     expect(invited.className).toContain("bg-accent");
     expect(start.className).not.toContain("bg-accent");
-    expect(button("I use todayd on another device")).toBeTruthy();
+    expect(button("I use Todayd on another device")).toBeTruthy();
     // Three choices and no more: a folder is imported from settings' Journal menu.
     expect(document.querySelectorAll("button").length).toBe(3);
     expect(text().toLowerCase()).not.toContain("pod");
@@ -130,7 +130,7 @@ describe("the welcome screen", () => {
 
   it("leads a device whose pod is in use elsewhere to connecting, and back", async () => {
     await act(async () => root.render(<Held />));
-    await click("I use todayd on another device");
+    await click("I use Todayd on another device");
     expect(text()).toContain("Your pod's name and its password:");
     await click("Back");
     expect(button("I have an invitation")).toBeTruthy();

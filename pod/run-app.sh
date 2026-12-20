@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Starts one of the two todayd apps for sync tests (desktop.sh, desktop-2.sh),
+# Starts one of the two Todayd apps for sync tests (desktop.sh, desktop-2.sh),
 # whichever starts first. Usage: run-app.sh <name> [home]
 #
 # With `home`, the app gets config, data and cache folders of its own there,

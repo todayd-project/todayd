@@ -828,8 +828,8 @@ pub enum AnswerState {
     /// Nothing to show: it passed, or was superseded, or asked again.
     Ended,
     /// It failed, and nothing was written: why, in plain words. `instead`:
-    /// the provider whose key of my own failed, when todayd's can be used in
-    /// its place (docs/epics/beta-credits.md, CRED-5), for "Use todayd's
+    /// the provider whose key of my own failed, when Todayd's can be used in
+    /// its place (docs/epics/beta-credits.md, CRED-5), for "Use Todayd's
     /// instead"; never used by itself.
     Failed {
         message: String,
@@ -1029,7 +1029,7 @@ pub struct KeyInfo {
     /// The provider's name for people.
     pub name: String,
     pub has_key: bool,
-    /// The key is todayd's, not mine (docs/epics/beta-credits.md, CRED-1).
+    /// The key is Todayd's, not mine (docs/epics/beta-credits.md, CRED-1).
     #[serde(default)]
     pub todayds: bool,
 }
@@ -1071,7 +1071,7 @@ pub struct AgentInfo {
     /// answer should think); empty: none, and nothing is decided.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub decision_model: String,
-    /// A decision model is always used (on todayd's keys): no None.
+    /// A decision model is always used (on Todayd's keys): no None.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub decision_required: bool,
     /// The decision models it can be given.
@@ -1088,18 +1088,18 @@ pub struct AgentInfo {
     /// The web skill's search key (Brave's) is saved on the pod.
     #[serde(default)]
     pub has_search_key: bool,
-    /// The search key is todayd's, not mine.
+    /// The search key is Todayd's, not mine.
     #[serde(default)]
     pub search_todayds: bool,
-    /// The pod has a key for X's API, todayd's or mine saved: a long
+    /// The pod has a key for X's API, Todayd's or mine saved: a long
     /// post on X is read whole with it.
     #[serde(default)]
     pub has_x_key: bool,
-    /// X's key is todayd's, not mine.
+    /// X's key is Todayd's, not mine.
     #[serde(default)]
     pub x_todayds: bool,
-    /// The pod is offered todayd's keys (a hosted pod): each provider may
-    /// be todayd's or mine.
+    /// The pod is offered Todayd's keys (a hosted pod): each provider may
+    /// be Todayd's or mine.
     #[serde(default)]
     pub offers_todayds: bool,
     /// What "Recommended" (`recommended` as a model) is now, for each model.
@@ -1113,8 +1113,8 @@ pub struct AgentInfo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check: Option<AgentCheck>,
     /// In the answer to a change only: the models picked that the change
-    /// put back to Recommended, by name, since todayd's credits don't have
-    /// them (a provider moved to todayd's keys, CRED-5).
+    /// put back to Recommended, by name, since Todayd's credits don't have
+    /// them (a provider moved to Todayd's keys, CRED-5).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub to_recommended: Vec<String>,
     pub cost: AgentCost,
@@ -1125,8 +1125,8 @@ pub struct AgentInfo {
 }
 
 /// The models "Recommended" stands for now, by their names (docs/epics/
-/// beta-credits.md, CRED-2): todayd's defaults on todayd's keys, the pod's
-/// own otherwise. Empty: none (a decision model, off todayd's keys).
+/// beta-credits.md, CRED-2): Todayd's defaults on Todayd's keys, the pod's
+/// own otherwise. Empty: none (a decision model, off Todayd's keys).
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Recommended {
     pub model: String,
@@ -1170,7 +1170,7 @@ pub struct AgentCheck {
     /// Why it didn't, in plain words.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
-    /// The provider whose key of my own failed, when todayd's can be used
+    /// The provider whose key of my own failed, when Todayd's can be used
     /// in its place (`AnswerState::Failed`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instead: Option<String>,
@@ -1183,7 +1183,7 @@ pub struct AgentCost {
     pub today: f64,
     pub month: f64,
     /// todayd's credits, on a pod that counts them, once the control plane
-    /// has said (the first run on todayd's keys of a session): CRED-4.
+    /// has said (the first run on Todayd's keys of a session): CRED-4.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub credits: Option<CreditsLeft>,
 }
@@ -1209,7 +1209,7 @@ pub struct UsageReport {
     pub usd: f64,
     /// Of `usd`, what calls stopped or failed midway cost (estimated).
     pub stopped_usd: f64,
-    /// What calls on todayd's keys cost in its credits (CRED-8).
+    /// What calls on Todayd's keys cost in its credits (CRED-8).
     #[serde(default)]
     pub credits: f64,
     /// Of `usd`, what calls on my own keys cost: the rest is in `credits`.
@@ -1233,7 +1233,7 @@ pub struct UsageRow {
     pub usd: f64,
     /// Calls stopped or failed midway.
     pub stopped: u64,
-    /// In todayd's credits, the calls on its keys (CRED-8).
+    /// In Todayd's credits, the calls on its keys (CRED-8).
     #[serde(default)]
     pub credits: f64,
     /// Of `usd`, the calls on my own keys.

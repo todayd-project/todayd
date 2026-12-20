@@ -45,7 +45,7 @@ describe("refresh after an edit", () => {
     "<!-- section stream plugin=demo-stream filled 07:00 -->\n## Stream\nold text\n\n" +
     "<!-- section notes -->\n## Notes\n- [ ] \n";
 
-  it("stamps a plugin section edited in todayd, and refresh asks first", () => {
+  it("stamps a plugin section edited in Todayd, and refresh asks first", () => {
     const view = open(doc);
     expect(refreshQuestion(view.state, "stream")).toBeNull();
     type(view, doc.indexOf("old text") + "old text".length, " mine");

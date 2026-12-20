@@ -1,4 +1,4 @@
-# todayd
+# Todayd
 
 An agent that turns quick bursts of thought into a living knowledge base.
 

@@ -39,7 +39,7 @@ pub fn jobs(now: NaiveDateTime) -> Vec<String> {
         .enumerate()
         .map(|(i, about)| {
             let when = (now.date() + Duration::days(i as i64 + 1)).and_time(AT);
-            let task = format!("todayd lesson {} of {}: {about}. Read the tour guide (read_skill tour) and teach me its lesson {}.", i + 1, LESSONS.len(), i + 1);
+            let task = format!("Todayd lesson {} of {}: {about}. Read the tour guide (read_skill tour) and teach me its lesson {}.", i + 1, LESSONS.len(), i + 1);
             reminders::bullet_repeating(false, when, None, &task, None)
         })
         .collect()
@@ -69,8 +69,8 @@ mod tests {
         let now = NaiveDateTime::parse_from_str("2026-12-01 21:40", "%Y-%m-%d %H:%M").unwrap();
         let jobs = jobs(now);
         assert_eq!(jobs.len(), 6);
-        assert_eq!(jobs[0], "- [ ] 2026-12-02 08:00 todayd lesson 1 of 6: the day log. Read the tour guide (read_skill tour) and teach me its lesson 1.");
-        assert!(jobs[5].starts_with("- [ ] 2026-12-07 08:00 todayd lesson 6 of 6: jobs, like these lessons."));
+        assert_eq!(jobs[0], "- [ ] 2026-12-02 08:00 Todayd lesson 1 of 6: the day log. Read the tour guide (read_skill tour) and teach me its lesson 1.");
+        assert!(jobs[5].starts_with("- [ ] 2026-12-07 08:00 Todayd lesson 6 of 6: jobs, like these lessons."));
         // Each reads back as a job that doesn't repeat.
         for (n, job) in jobs.iter().enumerate() {
             let read = reminders::parse_line(job, n + 1).unwrap();

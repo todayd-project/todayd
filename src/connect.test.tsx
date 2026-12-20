@@ -101,7 +101,7 @@ vi.mock("./api", () => ({
       calls.push(`enter ${name}`);
       return Promise.resolve();
     },
-    report: () => Promise.resolve("todayd 0.1.0 (linux x86_64)\nPod: amber-otter"),
+    report: () => Promise.resolve("Todayd 0.1.0 (linux x86_64)\nPod: amber-otter"),
     podJournals: () => Promise.resolve(podJournals.map((j) => ({ ...j }))),
     knownJournals: () => Promise.resolve(known),
     podWork: () => Promise.resolve(work),
@@ -738,7 +738,7 @@ describe("a problem to tell of", () => {
     await render(<CopyReport />);
     expect(text()).toContain("Nothing of your journal.");
     await click("Copy a report");
-    expect(copied).toBe("todayd 0.1.0 (linux x86_64)\nPod: amber-otter");
+    expect(copied).toBe("Todayd 0.1.0 (linux x86_64)\nPod: amber-otter");
     expect(text()).toContain("Copied: paste it in a message to the person who invited you.");
   });
 });

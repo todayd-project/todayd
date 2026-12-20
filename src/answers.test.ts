@@ -181,12 +181,12 @@ describe("a failed answer", () => {
     expect(asked).toEqual([failed]);
   });
 
-  it("offers todayd's key beside Ask again when my own key failed (CRED-5)", () => {
+  it("offers Todayd's key beside Ask again when my own key failed (CRED-5)", () => {
     const asked: [ThreadAnswer, string | undefined][] = [];
     const view = open((a, instead) => asked.push([a, instead]));
     const failed: ThreadAnswer = { ...thread, state: "failed", message: "Anthropic refused the key: invalid x-api-key", instead: "anthropic" };
     applyAnswers(view, [failed], false);
-    expect(drawn(view)?.textContent).toBe("Otiscouldn't answerAnthropic refused the key: invalid x-api-keyAsk againUse todayd's instead");
+    expect(drawn(view)?.textContent).toBe("Otiscouldn't answerAnthropic refused the key: invalid x-api-keyAsk againUse Todayd's instead");
     const [again, instead] = [...(drawn(view)?.querySelectorAll<HTMLButtonElement>(".cm-answer-again") ?? [])];
     instead.click();
     again.click();

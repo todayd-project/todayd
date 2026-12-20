@@ -1,4 +1,4 @@
-# todayd
+# Todayd
 
 An agent that turns quick bursts of thought into a living knowledge base: a daily journal on plain markdown files with an agent in it, as a desktop and phone app (Tauri 2, Rust, React, CodeMirror 6). The files on disk are the source of truth; the app must never rewrite them in ways the user didn't ask for.
 

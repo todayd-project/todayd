@@ -8,13 +8,13 @@
 //! 2. The API (`api.x.com/2/tweets/:id`), only for a post oEmbed cut, and
 //!    only with a key: $0.005 a post read, from credits bought at
 //!    console.x.com. The key is had as Brave's is (the developer,
-//!    2026-12-20): todayd's on a hosted pod, released when a long post
+//!    2026-12-20): Todayd's on a hosted pod, released when a long post
 //!    first needs it and each read counted in credits, or my own (`x.key`
-//!    in the agent's secrets), as `key_sources` says. On todayd's key at
+//!    in the agent's secrets), as `key_sources` says. On Todayd's key at
 //!    most `READS_A_DAY` a day for a pod, which is one person's
 //!    (`Agent::x`); on my own, no limit of the pod's.
 //!
-//! Without a key, or past the day's limit on todayd's, or when the API fails, a long
+//! Without a key, or past the day's limit on Todayd's, or when the API fails, a long
 //! post is given as far as oEmbed has it, saying it goes on.
 //!
 //! Rejected: fxtwitter's API, which gave every post whole for nothing when
@@ -36,7 +36,7 @@ pub const X: &str = "x";
 pub const READ_USD: f64 = 0.005;
 /// A read's `model` in `usage.jsonl`.
 pub const READ_MODEL: &str = "x-post-read";
-/// The most posts read through the API in a day on todayd's key, for one
+/// The most posts read through the API in a day on Todayd's key, for one
 /// pod (the developer, 2026-12-20): $0.50 a day at the most.
 pub const READS_A_DAY: u32 = 100;
 

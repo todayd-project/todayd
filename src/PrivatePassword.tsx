@@ -300,7 +300,7 @@ export type PutUp = { name: string; run: () => Promise<void> };
  * (beta-first-start.md, START-8): short points only, the rest on the page.
  */
 export const PROMISE = [
-  "Only your password opens your journal. todayd can't read it, and can't reset it.",
+  "Only your password opens your journal. Todayd can't read it, and can't reset it.",
   "What you ask the AI assistant goes to its provider, which may keep it for a while.",
 ];
 /**
@@ -309,7 +309,7 @@ export const PROMISE = [
  */
 export const PROMISE_DETAILS = [
   "Your journal is encrypted with a key made from your password. The password never leaves your devices.",
-  "Your pod is sealed: no one at todayd can look inside. Your devices check this before sending it anything.",
+  "Your pod is sealed: no one at Todayd can look inside. Your devices check this before sending it anything.",
   "To answer you, the AI assistant sends your question, and the parts of your journal it reads, to its provider.",
 ];
 
@@ -876,7 +876,7 @@ export function DeviceCode({ onClose, hosted }: { onClose: () => void; /** A hos
       {made && <div className="w-64 self-center bg-white" data-device-code dangerouslySetInnerHTML={{ __html: made.svg }} />}
       {made?.private && (
         <p className="text-xs text-muted">
-          On a phone: "I use todayd on another device", then scan this.
+          On a phone: "I use Todayd on another device", then scan this.
           {hosted && (
             <>
               {" "}
@@ -896,7 +896,7 @@ export function DeviceCode({ onClose, hosted }: { onClose: () => void; /** A hos
       )}
       {made && !made.private && (
         <p className="text-xs text-muted select-text">
-          On a phone: "I use todayd on another device", then scan this. On a computer: the same, then "A pod at its own
+          On a phone: "I use Todayd on another device", then scan this. On a computer: the same, then "A pod at its own
           address…", with <span className="font-mono text-accent">{made.code}</span> and the address {made.address}. Good
           for {made.minutes} minutes, once.
         </p>

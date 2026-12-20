@@ -99,7 +99,7 @@ enum KeptEnd {
     Passed,
     Failed {
         message: String,
-        /// The provider whose key of mine failed, for "Use todayd's instead".
+        /// The provider whose key of mine failed, for "Use Todayd's instead".
         #[serde(default, skip_serializing_if = "Option::is_none")]
         instead: Option<String>,
     },
@@ -346,7 +346,7 @@ async fn look(agent: &Arc<Agent>, journal: &Arc<PodJournal>, waiting: &mut Waiti
     let found = {
         let (agent, journal) = (agent.clone(), journal.clone());
         tokio::task::spawn_blocking(move || -> io::Result<Option<(Ready, Option<String>, Vec<(String, Request)>)>> {
-            // Refused (todayd's credits ran out, its key or prices can't be
+            // Refused (Todayd's credits ran out, its key or prices can't be
             // had): the requests are found all the same, to say why in each.
             let (ready, refused) = match agent.ready() {
                 Ok(Some(ready)) => (ready, None),

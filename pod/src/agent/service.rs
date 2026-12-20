@@ -1,4 +1,4 @@
-//! todayd's keys (docs/epics/beta-credits.md, CRED-1): the service's own key
+//! Todayd's keys (docs/epics/beta-credits.md, CRED-1): the service's own key
 //! for a provider, released to a sandbox of a good image when it first
 //! needs one (kms.rs in a sandbox; a stand-in in tests) and held here, in
 //! the pod process's memory, until the process ends.
@@ -10,12 +10,12 @@
 //! that holds the keys is kept to this module so it can move to a broker
 //! later (the epic, Out of scope).
 //!
-//! The catalog of credits (CRED-2: the models on todayd's keys, their
+//! The catalog of credits (CRED-2: the models on Todayd's keys, their
 //! prices and the defaults) is had the same way, from the control plane,
-//! once a session: it goes with the keys, since a pod uses todayd's keys
-//! only at todayd's prices.
+//! once a session: it goes with the keys, since a pod uses Todayd's keys
+//! only at Todayd's prices.
 //!
-//! The credits (CRED-3; `Meter`): each call and search on todayd's keys is
+//! The credits (CRED-3; `Meter`): each call and search on Todayd's keys is
 //! counted here from the provider's own usage, at the catalog's prices, and
 //! spent from blocks drawn from the control plane by a meter whose key only
 //! this process holds (`todayd_core::attest::meter`).
@@ -64,7 +64,7 @@ impl Drop for Secret {
     }
 }
 
-/// Where todayd's key for a provider comes from. Blocks: called from a
+/// Where Todayd's key for a provider comes from. Blocks: called from a
 /// run's thread, once a session for each provider.
 pub trait Release: Send + Sync {
     /// The key for `provider` (`anthropic`, `google`, `brave`, `x`), or why
@@ -130,7 +130,7 @@ pub struct Service {
     catalogs: Catalogs,
     catalog: Mutex<Option<Held<Catalog>>>,
     catalog_turn: Mutex<()>,
-    /// The credits spent on todayd's keys: none where they aren't counted
+    /// The credits spent on Todayd's keys: none where they aren't counted
     /// (a test of the keys alone).
     meter: RwLock<Option<Arc<Meter>>>,
 }
@@ -140,7 +140,7 @@ impl Service {
         Self { release, held: Mutex::default(), turn: Mutex::new(()), same: Mutex::default(), catalogs, catalog: Mutex::default(), catalog_turn: Mutex::new(()), meter: RwLock::default() }
     }
 
-    /// Counts what is spent on todayd's keys in `meter` from now on.
+    /// Counts what is spent on Todayd's keys in `meter` from now on.
     pub fn set_meter(&self, meter: Arc<Meter>) {
         *self.meter.write().unwrap() = Some(meter);
     }
@@ -149,20 +149,20 @@ impl Service {
         self.meter.read().unwrap().clone()
     }
 
-    /// Whether a request may start on todayd's keys: credits are held, or
+    /// Whether a request may start on Todayd's keys: credits are held, or
     /// drawn now (blocking), and the minute's aren't spent. Why not, in
     /// words for where it was asked.
     pub fn spendable(&self) -> Result<(), String> {
         let Some(meter) = self.meter() else { return Ok(()) };
-        let catalog = self.catalog().map_err(|why| format!("todayd's prices couldn't be had: {why}"))?;
+        let catalog = self.catalog().map_err(|why| format!("Todayd's prices couldn't be had: {why}"))?;
         meter.spendable(&catalog)
     }
 
-    /// One call on todayd's key counted: its tokens at the catalog's
+    /// One call on Todayd's key counted: its tokens at the catalog's
     /// price. The credits it cost, kept on its line of the usage.
     pub fn charge_call(&self, model: &str, input: u64, output: u64, cache_write: u64, cache_write_1h: u64, cache_read: u64) -> Option<f64> {
         let (Some(meter), Some(Ok(catalog))) = (self.meter(), self.catalog_held()) else { return None };
-        // A model not on the catalog never runs on todayd's key (`Agent::for_run`).
+        // A model not on the catalog never runs on Todayd's key (`Agent::for_run`).
         let rate = catalog.rate(model)?;
         let usd = rate.usd(input, output, cache_write, cache_write_1h, cache_read);
         let credits = catalog.credits(usd);
@@ -170,7 +170,7 @@ impl Service {
         Some(credits)
     }
 
-    /// One search on todayd's key counted; the credits it cost.
+    /// One search on Todayd's key counted; the credits it cost.
     pub fn charge_search(&self) -> Option<f64> {
         let (Some(meter), Some(Ok(catalog))) = (self.meter(), self.catalog_held()) else { return None };
         let credits = catalog.credits(catalog.search);
@@ -178,7 +178,7 @@ impl Service {
         Some(credits)
     }
 
-    /// One post read through X's API on todayd's key counted, at `usd`
+    /// One post read through X's API on Todayd's key counted, at `usd`
     /// (`x::READ_USD`); the credits it cost.
     pub fn charge_post(&self, usd: f64) -> Option<f64> {
         let (Some(meter), Some(Ok(catalog))) = (self.meter(), self.catalog_held()) else { return None };
@@ -193,7 +193,7 @@ impl Service {
         let service = self.clone();
         thread::spawn(move || {
             if let Err(why) = service.catalog() {
-                eprintln!("todayd's catalog of credits couldn't be had: {why}");
+                eprintln!("Todayd's catalog of credits couldn't be had: {why}");
             }
         });
     }
@@ -307,7 +307,7 @@ const DRY_FOR: Duration = Duration::from_secs(30);
 pub const EVERY: Duration = Duration::from_secs(300);
 
 /// The words when the credits ran out.
-pub const RUN_OUT: &str = "todayd's credits have run out; more come from the person who invited you";
+pub const RUN_OUT: &str = "Todayd's credits have run out; more come from the person who invited you";
 
 /// How the meter reaches the control plane (`ToControl`; a stand-in in
 /// tests). Blocks.
@@ -480,7 +480,7 @@ impl Meter {
                 return Err("The session is ending: ask again in a moment".into());
             }
             if count.this_minute() >= catalog.per_minute {
-                return Err("todayd's credits are being spent fast just now: ask again in a minute".into());
+                return Err("Todayd's credits are being spent fast just now: ask again in a minute".into());
             }
         }
         let _turn = self.turn.lock().unwrap();
@@ -498,7 +498,7 @@ impl Meter {
                 Err(why) => {
                     eprintln!("No credits drawn: {why}");
                     if self.count.lock().unwrap().left() <= 0.0 {
-                        return Err(format!("todayd's credits couldn't be had: {why}"));
+                        return Err(format!("Todayd's credits couldn't be had: {why}"));
                     }
                 }
             }
@@ -524,13 +524,13 @@ impl Meter {
             }
         }
         let opened = (|| {
-            let ticket = self.tickets.lock().unwrap().clone().ok_or("todayd's credits couldn't be had: this device didn't bring the session's ticket (update the app)")?;
-            let nonce = todayd_core::attest::from_hex(&ticket.ticket).ok_or("todayd's credits couldn't be had: the session's ticket isn't one")?;
+            let ticket = self.tickets.lock().unwrap().clone().ok_or("Todayd's credits couldn't be had: this device didn't bring the session's ticket (update the app)")?;
+            let nonce = todayd_core::attest::from_hex(&ticket.ticket).ok_or("Todayd's credits couldn't be had: the session's ticket isn't one")?;
             let key = meter::Key::new()?;
             let bound = crate::nsm::Bound { nonce: Some(nonce), public_key: Some(key.public()), user_data: Some(meter::bound(&ticket.pod, &ticket.boot)) };
-            let document = (self.attest)(&bound).map_err(|e| format!("todayd's credits couldn't be had: the sandbox couldn't attest ({e})"))?;
+            let document = (self.attest)(&bound).map_err(|e| format!("Todayd's credits couldn't be had: the sandbox couldn't attest ({e})"))?;
             let open = meter::Open { pod: ticket.pod.clone(), boot: ticket.boot.clone(), document: todayd_core::attest::hex(&document) };
-            let answer = self.metering.open(&open).map_err(|why| format!("todayd's credits couldn't be had: {why}"))?;
+            let answer = self.metering.open(&open).map_err(|why| format!("Todayd's credits couldn't be had: {why}"))?;
             Ok::<_, String>((key, ticket, answer))
         })();
         let mut count = self.count.lock().unwrap();
@@ -597,7 +597,7 @@ impl Meter {
                 {
                     let _turn = meter.turn.lock().unwrap();
                     if let Err(why) = meter.exchange(false, false) {
-                        eprintln!("todayd's credits weren't reported: {why}");
+                        eprintln!("Todayd's credits weren't reported: {why}");
                     }
                 }
                 meter.sending.store(false, Ordering::SeqCst);
@@ -613,8 +613,8 @@ impl Meter {
             return;
         }
         match self.exchange(false, true) {
-            Ok(answer) => eprintln!("todayd's credits reported at the session's end: {:.0} left", answer.balance),
-            Err(why) => eprintln!("todayd's credits weren't reported at the session's end: {why}"),
+            Ok(answer) => eprintln!("Todayd's credits reported at the session's end: {:.0} left", answer.balance),
+            Err(why) => eprintln!("Todayd's credits weren't reported at the session's end: {why}"),
         }
     }
 }
@@ -773,13 +773,13 @@ mod tests {
     fn a_minute_past_the_catalogs_waits_and_no_ticket_is_said() {
         let catalog = Catalog { per_minute: 1.0, ..Catalog::first() };
         let none = meter_with(None);
-        assert_eq!(none.spendable(&catalog).unwrap_err(), "todayd's credits couldn't be had: this device didn't bring the session's ticket (update the app)");
+        assert_eq!(none.spendable(&catalog).unwrap_err(), "Todayd's credits couldn't be had: this device didn't bring the session's ticket (update the app)");
         let meter = meter_with(Some(meter::Ticket { pod: "quiet-otter".into(), boot: "b1".into(), ticket: "00".repeat(32) }));
         meter.spendable(&catalog).unwrap();
         meter.charge("claude-haiku-5-5", 0.6, 0.06);
         meter.spendable(&catalog).unwrap();
         meter.charge("claude-haiku-5-5", 0.6, 0.06);
-        assert_eq!(meter.spendable(&catalog).unwrap_err(), "todayd's credits are being spent fast just now: ask again in a minute");
+        assert_eq!(meter.spendable(&catalog).unwrap_err(), "Todayd's credits are being spent fast just now: ask again in a minute");
         // The session's end: nothing more is spent.
         meter.finish();
         assert_eq!(meter.spendable(&Catalog::first()).unwrap_err(), "The session is ending: ask again in a moment");

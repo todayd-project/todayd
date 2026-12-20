@@ -1,4 +1,4 @@
-//! todayd's keys released by AWS KMS to a sandbox of a good image
+//! Todayd's keys released by AWS KMS to a sandbox of a good image
 //! (docs/epics/beta-credits.md, CRED-1).
 //!
 //! Each provider's key is kept in the pods' bucket at `service/keys/<provider>`,
@@ -55,7 +55,7 @@ impl Release for Kms {
         let name = format!("{PREFIX}{provider}");
         let blob = match self.objects.get(&name) {
             Ok(Some(object)) => object.bytes,
-            Ok(None) => return Err("todayd has none for this provider yet".into()),
+            Ok(None) => return Err("Todayd has none for this provider yet".into()),
             Err(e) => return Err(format!("it couldn't be read ({e})")),
         };
         let private = PrivateDecryptingKey::generate(KeySize::Rsa2048).map_err(|_| "no RSA key could be made".to_owned())?;
@@ -408,7 +408,7 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(key.0.unwrap(), "sk-ant-service");
-        assert_eq!(key.1.unwrap_err(), "todayd has none for this provider yet");
+        assert_eq!(key.1.unwrap_err(), "Todayd has none for this provider yet");
         let seen = seen.lock().unwrap();
         let (headers, body) = &seen[0];
         assert_eq!(headers["x-amz-target"], "TrentService.Decrypt");

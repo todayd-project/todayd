@@ -1,4 +1,4 @@
-// Sharing to todayd from another app on the phone (share.rs; use case
+// Sharing to Todayd from another app on the phone (share.rs; use case
 // "Collect from my phone"): what was shared becomes a new entry on today,
 // its images and files first and then its words, and a reply is started under it, so
 // a note or a `//` question can follow at once (the developer, 2026-11-06).

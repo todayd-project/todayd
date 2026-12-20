@@ -40,7 +40,7 @@ const dropLanding = StateEffect.define<string>();
 
 /**
  * "Ask again" on a failed answer: the owner asks the pod. `instead`: from
- * "Use todayd's instead" (CRED-5), the provider to move to todayd's key first.
+ * "Use Todayd's instead" (CRED-5), the provider to move to Todayd's key first.
  */
 type OnAgain = (answer: ThreadAnswer, instead?: string) => void;
 
@@ -134,11 +134,11 @@ class AnswerWidget extends WidgetType {
       again.textContent = "Ask again";
       again.addEventListener("mousedown", (e) => e.preventDefault());
       again.addEventListener("click", () => view.state.facet(askAgain)(answer));
-      // My own key failed: todayd's offered beside it, never taken by itself.
+      // My own key failed: Todayd's offered beside it, never taken by itself.
       if (answer.instead) {
         const instead = el.appendChild(document.createElement("button"));
         instead.className = "cm-answer-again";
-        instead.textContent = "Use todayd's instead";
+        instead.textContent = "Use Todayd's instead";
         instead.addEventListener("mousedown", (e) => e.preventDefault());
         instead.addEventListener("click", () => view.state.facet(askAgain)(answer, answer.instead));
       }

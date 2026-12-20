@@ -606,7 +606,7 @@ export default function App() {
     linkAt: null as number | null,
     /**
      * The open today was switched to without its template (the day ended
-     * while todayd was open): the template runs at the next click, key or
+     * while Todayd was open): the template runs at the next click, key or
      * window focus, not unattended at midnight.
      */
     templateDue: false,
@@ -3978,7 +3978,7 @@ const AWAY: Record<Away, string> = {
   password: "Password needed",
   suspended: "Account suspended",
   // The usual cause: the service runs a newer pod than this build knows (beta-first-start.md, START-6).
-  untrusted: "Update todayd to open your pod",
+  untrusted: "Update Todayd to open your pod",
   removed: "Access removed",
 };
 

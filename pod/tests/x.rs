@@ -1,5 +1,5 @@
 //! A post on X read from a fake X (agent/x.rs): a short one from oEmbed
-//! alone, a long one whole from the API with my key, and the day's limits on todayd's keys.
+//! alone, a long one whole from the API with my key, and the day's limits on Todayd's keys.
 
 use std::{
     future::IntoFuture,
@@ -109,7 +109,7 @@ impl todayd_pod::agent::service::Release for Todayds {
     }
 }
 
-/// The developer, 2026-12-20: who is on todayd's credits is held to a
+/// The developer, 2026-12-20: who is on Todayd's credits is held to a
 /// day's limit, 100 long posts read on X and 200 searches; on a key of my
 /// own there is none.
 #[tokio::test]
@@ -132,7 +132,7 @@ async fn on_todayds_keys_a_day_has_100_posts_read_on_x_and_200_searches_and_on_m
     let info = agent.info().unwrap();
     assert!(info.has_x_key && info.x_todayds && info.has_search_key && info.search_todayds);
 
-    // X: a long post is read whole with todayd's key and counted; a short one isn't counted.
+    // X: a long post is read whole with Todayd's key and counted; a short one isn't counted.
     agent.online().doc(&url("https://x.com/examplefan/status/7"), "", "day.md").await.unwrap();
     assert!(!dir.join("x-reads.json").exists());
     assert!(!goes_on(agent.online().doc(&long, "", "day.md").await.unwrap()));
@@ -166,7 +166,7 @@ async fn on_todayds_keys_a_day_has_100_posts_read_on_x_and_200_searches_and_on_m
     agent.online().hits("naps", None).await.unwrap();
     let refused = agent.online().hits("naps", None).await.unwrap_err();
     assert_eq!(refused, web::NO_MORE_SEARCHES);
-    assert!(refused.starts_with("Today's 200 web searches on todayd's credits are used"));
+    assert!(refused.starts_with("Today's 200 web searches on Todayd's credits are used"));
     assert_eq!(take(&asked).iter().filter(|a| a.starts_with("/res/v1/web/search")).count(), 1);
     assert_eq!(count("searches.json"), u64::from(web::SEARCHES_A_DAY));
     // My own Brave key: searched past it, not counted.

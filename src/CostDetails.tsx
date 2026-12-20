@@ -50,9 +50,9 @@ function dollars(usd: number): string {
 }
 
 /**
- * What a row cost. On a pod that counts todayd's credits (`inCredits`) the app says credits and
+ * What a row cost. On a pod that counts Todayd's credits (`inCredits`) the app says credits and
  * never dollars (the developer, 2026-11-27: no real money on the app's side): the calls on
- * todayd's keys in credits, and a row all on my own key "my own key", whose bill is its
+ * Todayd's keys in credits, and a row all on my own key "my own key", whose bill is its
  * provider's. Elsewhere, where there are no credits, in dollars.
  */
 export function cost(r: { usd: number; credits?: number }, inCredits = false): string {

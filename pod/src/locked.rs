@@ -99,7 +99,7 @@ pub struct Gate {
     /// What it answers without a token, held to so many a minute (limit.rs).
     doors: Doors,
     state: RwLock<Lock>,
-    /// Where the session's ticket for the meter of todayd's credits goes,
+    /// Where the session's ticket for the meter of Todayd's credits goes,
     /// from the first unlock that brings one with the right key; on a
     /// hosted pod (`check`), the one ticket the control plane took.
     tickets: Option<crate::agent::service::Tickets>,
@@ -347,7 +347,7 @@ async fn admitted(gate: &Arc<Gate>, ticket: Option<&meter::Ticket>, prefix: &str
         Err(Unchecked::Refused) => Err(no(other)),
         Err(Unchecked::Unreached(why)) => {
             eprintln!("The session's ticket couldn't be checked: {why}");
-            Err(server::error(StatusCode::BAD_GATEWAY, "control", "The pod couldn't ask todayd whether this session is its own: try again in a while"))
+            Err(server::error(StatusCode::BAD_GATEWAY, "control", "The pod couldn't ask Todayd whether this session is its own: try again in a while"))
         }
     }
 }

@@ -231,7 +231,7 @@ export function GetJournal({ onOpen, onBack }: { onOpen: (journal: PodJournal) =
           {/* The way that works between any two devices (beta-first-start.md, START-3): what was saved at the join, typed. */}
           <EnterForm onEntered={refresh} heading={isPhone ? "Or type your pod's name and its password:" : undefined} still={isPhone} />
           {/* No "A pod at its own address…" here (the developer, 2026-12-01: read as the invitation's code of the screen
-              before): a pod run outside todayd's service is connected from settings, Pod. */}
+              before): a pod run outside Todayd's service is connected from settings, Pod. */}
         </>
       ) : (
         <>

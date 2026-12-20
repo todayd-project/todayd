@@ -1,4 +1,4 @@
-//! Sharing to todayd from another app on the phone (use case "Collect from
+//! Sharing to Todayd from another app on the phone (use case "Collect from
 //! my phone"; `docs/areas/android.md`). Android lists the app for shared
 //! images and text (the manifest's `SEND` filters); `MainActivity.kt` copies
 //! the shared images into the app's cache, since a shared image is a

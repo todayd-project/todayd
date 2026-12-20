@@ -198,14 +198,14 @@ describe("naming the agent", () => {
     await render(<AgentNameBanner />);
     await click("Ada");
     await next(4);
-    expect(document.querySelector("[data-agent=start]")?.textContent).toContain('You start with 100 todayd credits, free.Try now: "ada, what can this app do for me?" Copy');
+    expect(document.querySelector("[data-agent=start]")?.textContent).toContain('You start with 100 Todayd credits, free.Try now: "ada, what can this app do for me?" Copy');
     act(() => root.unmount());
     root = createRoot(document.body.appendChild(document.createElement("div")));
     pod = { ...unnamed!, offers_todayds: true };
     await render(<AgentNameBanner />);
     await click("Ada");
     await next(4);
-    expect(document.querySelector("[data-agent=start]")?.textContent).toContain("You start with free todayd credits.Try now");
+    expect(document.querySelector("[data-agent=start]")?.textContent).toContain("You start with free Todayd credits.Try now");
   });
 
   it("says the lessons are coming when the pod added them as it was named", async () => {
@@ -215,8 +215,8 @@ describe("naming the agent", () => {
     await click("Ada");
     await next(4);
     expect([...document.querySelectorAll("[data-agent=start] p")].map((p) => p.textContent)).toEqual([
-      "You start with 100 todayd credits, free.",
-      "Each morning this week at 8, Ada shows you one thing todayd can do.",
+      "You start with 100 Todayd credits, free.",
+      "Each morning this week at 8, Ada shows you one thing Todayd can do.",
       'Try now: "ada, what can this app do for me?" Copy',
     ]);
   });
@@ -280,7 +280,7 @@ describe("the agent in settings", () => {
     expect(calls[0]).toBe(`change {"key":"AIza-secret","key_provider":"google"}`);
   });
 
-  it("says what Recommended stands for in each picker, and costs in credits on todayd's keys", async () => {
+  it("says what Recommended stands for in each picker, and costs in credits on Todayd's keys", async () => {
     pod = {
       ...unnamed,
       named: true,
@@ -326,11 +326,11 @@ describe("the agent in settings", () => {
     expect(options("Reasoning model")).toEqual(["Recommended: Gemini Helium (about 0.6 credits an answer)", "Claude Haiku 5.5 (under 0.1 credit an answer)"]);
     expect(document.querySelector('select[aria-label="Conversation model"]')).toBeNull();
     expect(document.querySelector('[data-agent-model="chat_model"]')!.textContent).toBe("Recommended: Claude Haiku 5.5 (under 0.1 credit an answer)");
-    // Off todayd's keys, the decision model keeps its None beside the one model.
+    // Off Todayd's keys, the decision model keeps its None beside the one model.
     expect(options("Decision model")).toEqual(["None", "Recommended: Gemini Decision 2 (under 0.1 credit a decision)"]);
   });
 
-  it("offers no None for the decision model on todayd's keys, where one is a must (2026-12-01)", async () => {
+  it("offers no None for the decision model on Todayd's keys, where one is a must (2026-12-01)", async () => {
     pod = {
       ...unnamed,
       named: true,
@@ -346,7 +346,7 @@ describe("the agent in settings", () => {
     expect(text()).not.toContain("None");
   });
 
-  it("puts each key todayd's or my own on a hosted pod: no field on todayd's, my own asked for at once (CRED-5)", async () => {
+  it("puts each key Todayd's or my own on a hosted pod: no field on Todayd's, my own asked for at once (CRED-5)", async () => {
     pod = {
       ...unnamed,
       named: true,
@@ -357,7 +357,7 @@ describe("the agent in settings", () => {
       x_todayds: true,
     };
     await render(<AgentSettings />);
-    // On todayd's keys they work as they come: the keys, the models and the check are behind one fold.
+    // On Todayd's keys they work as they come: the keys, the models and the check are behind one fold.
     const fold = document.querySelector<HTMLButtonElement>('[data-fold="agent-advanced"] > button')!;
     expect(fold.textContent).toBe("AdvancedKeys · Models");
     expect(fold.getAttribute("aria-expanded")).toBe("false");
@@ -365,9 +365,9 @@ describe("the agent in settings", () => {
     expect(fold.parentElement!.querySelector("[aria-label='Reasoning model']")).not.toBeNull();
     await act(async () => fold.click());
     expect(fold.getAttribute("aria-expanded")).toBe("true");
-    // A row for Anthropic and one for Brave, the web's search, both todayd's.
+    // A row for Anthropic and one for Brave, the web's search, both Todayd's.
     const checked = (provider: string) => document.querySelector(`[data-key=${provider}] [aria-checked=true]`)?.textContent;
-    expect([checked("anthropic"), checked("brave"), checked("x")]).toEqual(["todayd's", "todayd's", "todayd's"]);
+    expect([checked("anthropic"), checked("brave"), checked("x")]).toEqual(["Todayd's", "Todayd's", "Todayd's"]);
     expect(document.querySelector("input[type=password]")).toBeNull();
     expect(button("Add…")).toBeUndefined();
     // My own Anthropic key: chosen, then its field opens; saved, it is checked.
@@ -376,7 +376,7 @@ describe("the agent in settings", () => {
     expect(text()).toContain("console.anthropic.com");
     await type(document.querySelector<HTMLInputElement>("input[type=password]")!, "sk-ant-secret");
     await click("Save");
-    // Brave's stays todayd's; my own Brave key goes as the search key.
+    // Brave's stays Todayd's; my own Brave key goes as the search key.
     await act(async () => [...document.querySelectorAll<HTMLButtonElement>("[data-key=brave] [role=radio]")].find((b) => b.textContent === "My own key")!.click());
     await type(document.querySelector<HTMLInputElement>("[aria-label='Brave key']")!, "BSA-secret");
     await click("Save");
@@ -388,9 +388,9 @@ describe("the agent in settings", () => {
       `change {"search_key":"BSA-secret"}`,
     ]);
     expect(document.body.innerHTML).not.toContain("BSA-secret");
-    // X's key is todayd's too, as Brave's is. My own: its field opens with no check after, and
+    // X's key is Todayd's too, as Brave's is. My own: its field opens with no check after, and
     // nothing needs it, so none saved is a quiet word, not an error.
-    expect(checked("x")).toBe("todayd's");
+    expect(checked("x")).toBe("Todayd's");
     await act(async () => [...document.querySelectorAll<HTMLButtonElement>("[data-key=x] [role=radio]")].find((b) => b.textContent === "My own key")!.click());
     expect(text()).toContain("at $0.005 a post");
     await click("Cancel");
@@ -418,7 +418,7 @@ describe("the agent in settings", () => {
     pod = on(99.96);
     await render(<AgentSettings />);
     const left = () => document.querySelector("[data-agent=credits-left]")!;
-    expect(left().textContent).toBe("99.9 todayd credits left");
+    expect(left().textContent).toBe("99.9 Todayd credits left");
     expect(left().className).toContain("text-fg");
     expect(document.querySelector("[data-agent=credits-low]")).toBeNull();
     // The balance, then whose keys, then the models they price.
@@ -437,7 +437,7 @@ describe("the agent in settings", () => {
     expect(document.querySelector("[data-agent=credits-low]")!.textContent).toContain("Few credits are left: more come from the person who invited you.");
   });
 
-  it("offers todayd's when my own key failed, and says a model todayd lacks went back to Recommended", async () => {
+  it("offers Todayd's when my own key failed, and says a model Todayd lacks went back to Recommended", async () => {
     pod = {
       ...unnamed,
       named: true,
@@ -449,13 +449,13 @@ describe("the agent in settings", () => {
     };
     await render(<AgentSettings />);
     expect(text()).toContain("No answer 2001-01-01 10:00: Anthropic refused the key");
-    await click("Use todayd's instead");
+    await click("Use Todayd's instead");
     expect(calls).toEqual([`change {"key_sources":{"anthropic":"todayd"}}`, "check"]);
-    expect(text()).toContain("Claude Fable 5.1 isn't on todayd's credits: Recommended answers in its place.");
-    expect(button("Use todayd's instead")).toBeUndefined();
+    expect(text()).toContain("Claude Fable 5.1 isn't on Todayd's credits: Recommended answers in its place.");
+    expect(button("Use Todayd's instead")).toBeUndefined();
   });
 
-  it("shows no choice of keys on a pod not offered todayd's", async () => {
+  it("shows no choice of keys on a pod not offered Todayd's", async () => {
     pod = { ...unnamed, named: true };
     await render(<AgentSettings />);
     // Its keys and models are what must be set: in view, with no fold.
@@ -573,14 +573,14 @@ describe("the agent in settings", () => {
   });
 });
 
-describe("todayd's credits as shown (a credit is $0.10)", () => {
+describe("Todayd's credits as shown (a credit is $0.10)", () => {
   it("shows the balance to a tenth, rounded down, and a row's cost to a hundredth", async () => {
     const { credits } = await import("./Agent");
     const { cost } = await import("./CostDetails");
-    expect(credits(99.96)).toBe("99.9 todayd credits");
-    expect(credits(100)).toBe("100 todayd credits");
-    expect(credits(1)).toBe("1 todayd credit");
-    expect(credits(-0.25)).toBe("0 todayd credits");
+    expect(credits(99.96)).toBe("99.9 Todayd credits");
+    expect(credits(100)).toBe("100 Todayd credits");
+    expect(credits(1)).toBe("1 Todayd credit");
+    expect(credits(-0.25)).toBe("0 Todayd credits");
     const { spent } = await import("./Agent");
     // Dollars on a pod with no credits; with credits, nothing beside the credits left.
     expect(spent({ today: 0.004, month: 0.25 }, false)).toBe("Cost today under a cent, this month $0.25.");

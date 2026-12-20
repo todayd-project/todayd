@@ -460,7 +460,7 @@ struct Granted {
     start_ms: Option<u64>,
     store: Bucket,
     credentials: Credentials,
-    /// The ticket for the sandbox's meter of todayd's credits, from the
+    /// The ticket for the sandbox's meter of Todayd's credits, from the
     /// control plane: handed on in the unlock, nothing else done with it.
     #[serde(default)]
     meter: Option<super::meter::Ticket>,

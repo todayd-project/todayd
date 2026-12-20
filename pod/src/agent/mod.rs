@@ -139,7 +139,7 @@ const USAGE: &str = "usage.jsonl";
 /// The web search's provider: its key is `brave.key` in the secrets.
 const SEARCH: &str = "brave";
 /// A model never picked (docs/epics/beta-credits.md, CRED-2): it follows
-/// the default, todayd's catalog's on todayd's keys, the pod's own
+/// the default, Todayd's catalog's on Todayd's keys, the pod's own
 /// (`model::DEFAULT`, `DEFAULT_CHAT`, no decision model) elsewhere.
 pub const RECOMMENDED: &str = "recommended";
 
@@ -172,8 +172,8 @@ struct Settings {
     character: Option<String>,
     /// Where each provider's key comes from (docs/epics/beta-credits.md,
     /// CRED-1): `todayd` (the service's, held in memory, service.rs) or
-    /// `own` (mine, in the secrets). A provider not here is todayd's where
-    /// the pod is offered todayd's keys, mine elsewhere.
+    /// `own` (mine, in the secrets). A provider not here is Todayd's where
+    /// the pod is offered Todayd's keys, mine elsewhere.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     key_sources: std::collections::BTreeMap<String, String>,
 }
@@ -277,7 +277,7 @@ struct Used {
     /// A decision's probability of yes (`Agent::decide`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     yes: Option<f64>,
-    /// What it cost in todayd's credits, on todayd's key (CRED-8).
+    /// What it cost in Todayd's credits, on Todayd's key (CRED-8).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     credits: Option<f64>,
     /// What a run's call was made of; nothing for a call outside `Agent::ask`.
@@ -461,7 +461,7 @@ impl Drop for Stopped<'_> {
 }
 
 /// `$call` with `$ready`'s key for `$model` (or `key = $key` outside a
-/// run), bound to `$k`; when the provider refuses todayd's key, once more
+/// run), bound to `$k`; when the provider refuses Todayd's key, once more
 /// with the key released again (`Agent::renew`, CRED-7), which the run
 /// keeps for its next rounds. A refusal comes before anything is answered,
 /// so nothing is repeated. A macro, as a closure returning a future that
@@ -649,12 +649,12 @@ pub const OWN: &str = "own";
 const SEARCH_USD: f64 = 0.005;
 /// A search's `model` in `usage.jsonl`.
 const SEARCH_MODEL: &str = "brave-search";
-/// Where the day's counts on todayd's keys are kept (`take_today`): the
+/// Where the day's counts on Todayd's keys are kept (`take_today`): the
 /// posts read through X's API, and the web's searches.
 const X_READS: &str = "x-reads.json";
 const SEARCHES: &str = "searches.json";
 
-/// The uses of one of todayd's keys on `date`.
+/// The uses of one of Todayd's keys on `date`.
 #[derive(Default, Serialize, Deserialize)]
 struct Today {
     date: String,
@@ -681,7 +681,7 @@ fn refused(message: impl Into<String>) -> io::Error {
 }
 
 /// Why `Agent::ready` refused a run, in words for where it was asked
-/// (todayd's credits, key or prices); `None` for a failure of the pod's.
+/// (Todayd's credits, key or prices); `None` for a failure of the pod's.
 pub fn refusal(e: &io::Error) -> Option<String> {
     (e.kind() == io::ErrorKind::InvalidInput).then(|| e.to_string())
 }
@@ -708,7 +708,7 @@ impl Agent {
         self.activity().work_unless_upkeep(what)
     }
 
-    /// Offers todayd's keys from now on, released by `release` when a run
+    /// Offers Todayd's keys from now on, released by `release` when a run
     /// first needs one (main.rs: KMS, in a sandbox; tests: a stand-in), at
     /// the prices of the catalog `catalogs` gives, asked for at once.
     pub fn offer_service(&self, release: std::sync::Arc<dyn service::Release>, catalogs: service::Catalogs) {
@@ -717,7 +717,7 @@ impl Agent {
         *self.service.write().unwrap() = Some(service);
     }
 
-    /// Forgets todayd's keys held: the next run releases them again (an
+    /// Forgets Todayd's keys held: the next run releases them again (an
     /// unlock: a key replaced in KMS is taken then, CRED-7).
     pub fn forget_service_keys(&self) {
         if let Some(service) = self.service.read().unwrap().clone() {
@@ -725,7 +725,7 @@ impl Agent {
         }
     }
 
-    /// Counts todayd's keys' calls and searches in `meter` from now on
+    /// Counts Todayd's keys' calls and searches in `meter` from now on
     /// (CRED-3), drawn from the control plane: once offered them.
     pub fn count_credits(&self, meter: std::sync::Arc<service::Meter>) {
         if let Some(service) = self.service.read().unwrap().as_ref() {
@@ -733,7 +733,7 @@ impl Agent {
         }
     }
 
-    /// The meter of todayd's credits, if they are counted.
+    /// The meter of Todayd's credits, if they are counted.
     pub fn meter(&self) -> Option<std::sync::Arc<service::Meter>> {
         self.service.read().unwrap().as_ref()?.meter()
     }
@@ -745,7 +745,7 @@ impl Agent {
         }
     }
 
-    /// todayd's catalog if it is held: none off todayd's keys, or not had yet.
+    /// todayd's catalog if it is held: none off Todayd's keys, or not had yet.
     fn catalog_held(&self) -> Option<std::sync::Arc<Catalog>> {
         self.service.read().unwrap().as_ref()?.catalog_held()?.ok()
     }
@@ -771,7 +771,7 @@ impl Agent {
     }
 
     /// The settings a run has: "Recommended" resolved, by the catalog had
-    /// now (blocking, the first time). A model on todayd's key is on its
+    /// now (blocking, the first time). A model on Todayd's key is on its
     /// catalog, or the run is refused, in words for where it was asked; a
     /// decision model that isn't is left out.
     fn for_run(&self, settings: &Settings) -> Result<Settings, String> {
@@ -788,15 +788,15 @@ impl Agent {
                 continue;
             }
             if let Some(why) = &failed {
-                return Err(format!("todayd's prices couldn't be had: {why}"));
+                return Err(format!("Todayd's prices couldn't be had: {why}"));
             }
             if catalog.as_ref().is_some_and(|c| c.rate(&id).is_none()) {
                 let name = model::model(&id).map_or(id.as_str(), |m| m.name);
-                return Err(format!("{name} isn't on todayd's credits: pick another model in settings, or use your own {} key", model::provider_name(provider)));
+                return Err(format!("{name} isn't on Todayd's credits: pick another model in settings, or use your own {} key", model::provider_name(provider)));
             }
             if catalog.as_ref().is_some_and(|c| c.offers(&id, role).is_none()) {
                 let name = model::model(&id).map_or(id.as_str(), |m| m.name);
-                return Err(format!("{name} isn't for {} on todayd's credits: pick another model in settings, or use your own {} key", role_words(role), model::provider_name(provider)));
+                return Err(format!("{name} isn't for {} on Todayd's credits: pick another model in settings, or use your own {} key", role_words(role), model::provider_name(provider)));
             }
         }
         if let Some(id) = run.decision_model.clone() {
@@ -804,20 +804,20 @@ impl Agent {
                 run.decision_model = None;
             }
         }
-        // On todayd's keys there is always one: the catalog's (a pod set to none before 2026-12-01 included).
+        // On Todayd's keys there is always one: the catalog's (a pod set to none before 2026-12-01 included).
         if run.decision_model.is_none() && self.decides_always(&run, catalog.as_deref()) {
             run.decision_model = catalog.as_ref().map(|c| c.defaults.decide.clone());
         }
         Ok(run)
     }
 
-    /// Whether a decision model is always used (the developer, 2026-12-01: "with todayd, the decision model is
-    /// a must"): its catalog's decision model is on todayd's key. Settings then offers no None.
+    /// Whether a decision model is always used (the developer, 2026-12-01: "with Todayd, the decision model is
+    /// a must"): its catalog's decision model is on Todayd's key. Settings then offers no None.
     fn decides_always(&self, settings: &Settings, catalog: Option<&Catalog>) -> bool {
         catalog.is_some_and(|c| self.todayds(settings, model::provider_of(&c.defaults.decide)))
     }
 
-    /// Whether the pod is offered todayd's keys.
+    /// Whether the pod is offered Todayd's keys.
     pub fn offers_service(&self) -> bool {
         self.service.read().unwrap().is_some()
     }
@@ -911,8 +911,8 @@ impl Agent {
         secrets::get(&self.dir, &format!("{provider}.key"))
     }
 
-    /// Whether `provider`'s key is todayd's: said so in settings, or not
-    /// said and the pod offered todayd's keys. Never one for the other: a
+    /// Whether `provider`'s key is Todayd's: said so in settings, or not
+    /// said and the pod offered Todayd's keys. Never one for the other: a
     /// key that fails isn't replaced by the other source.
     fn todayds(&self, settings: &Settings, provider: &str) -> bool {
         match settings.key_sources.get(provider).map(String::as_str) {
@@ -922,14 +922,14 @@ impl Agent {
         }
     }
 
-    /// Whether a run would have `provider`'s key: todayd's offered, or
+    /// Whether a run would have `provider`'s key: Todayd's offered, or
     /// mine saved. Releases nothing.
     fn has_key(&self, settings: &Settings, provider: &str) -> bool {
         if self.todayds(settings, provider) { self.offers_service() } else { self.own_key(provider).is_some() }
     }
 
     /// `provider`'s key for a run: `None` if mine isn't saved, an error if
-    /// todayd's couldn't be had, in words for where it was asked. todayd's
+    /// todayd's couldn't be had, in words for where it was asked. Todayd's
     /// is released the first time it is needed (service.rs), so a pod on
     /// my own keys never holds it. Blocks then, once.
     fn key(&self, settings: &Settings, provider: &str) -> Result<Option<String>, String> {
@@ -938,9 +938,9 @@ impl Agent {
         }
         let service = self.service.read().unwrap().clone();
         let Some(service) = service else {
-            return Err(format!("This pod has no key of todayd's for {}: add your own in settings", model::provider_name(provider)));
+            return Err(format!("This pod has no key of Todayd's for {}: add your own in settings", model::provider_name(provider)));
         };
-        let key = service.key(provider).map_err(|why| format!("todayd's key for {} couldn't be had: {why}", model::provider_name(provider)))?;
+        let key = service.key(provider).map_err(|why| format!("Todayd's key for {} couldn't be had: {why}", model::provider_name(provider)))?;
         // Credits held for it, or drawn now (CRED-3).
         service.spendable()?;
         Ok(Some(key.text().to_owned()))
@@ -949,19 +949,19 @@ impl Agent {
     /// todayd's key for `provider` in place of `refused`, which the
     /// provider just refused: released again (CRED-7, a key replaced in
     /// KMS and the old one revoked while a session held it). `None` when
-    /// `provider` isn't on todayd's key, or the release brings no other.
+    /// `provider` isn't on Todayd's key, or the release brings no other.
     fn renew(&self, provider: &str, refused: &str) -> Option<String> {
         let service = self.service.read().unwrap().clone()?;
         if !self.todayds(&self.settings().ok().flatten().unwrap_or_default(), provider) {
             return None;
         }
         let key = service.renewed(provider, refused)?;
-        eprintln!("todayd's key for {} was refused: released again, and asked again with it", model::provider_name(provider));
+        eprintln!("Todayd's key for {} was refused: released again, and asked again with it", model::provider_name(provider));
         Some(key.text().to_owned())
     }
 
     /// The key to call `model` again with when `answer` is its provider's
-    /// refusal of todayd's `key` (`keyed!`).
+    /// refusal of Todayd's `key` (`keyed!`).
     /// The run's `ready`, if any, has it from then on.
     fn again<T>(&self, ready: Option<&Ready>, model: &str, key: &str, answer: &Result<T, model::Failure>) -> Option<String> {
         let Err(failure) = answer else { return None };
@@ -974,7 +974,7 @@ impl Agent {
     }
 
     /// The web as a run has it: with the search key, if it has one. A
-    /// failure to have todayd's is said by the search itself, as no key.
+    /// failure to have Todayd's is said by the search itself, as no key.
     pub fn online(self: &std::sync::Arc<Self>) -> web::Online {
         let settings = self.settings().ok().flatten().unwrap_or_default();
         let key = match self.key(&settings, SEARCH) {
@@ -995,12 +995,12 @@ impl Agent {
                 }
             }) as web::Searched
         });
-        // A search key of todayd's refused is released again (CRED-7).
+        // A search key of Todayd's refused is released again (CRED-7).
         let renew = key.is_some().then(|| {
             let agent = std::sync::Arc::downgrade(self);
             std::sync::Arc::new(move |refused: &str| agent.upgrade()?.renew(SEARCH, refused)) as web::Renew
         });
-        // On todayd's key a day has `web::SEARCHES_A_DAY` searches; my own is mine to spend.
+        // On Todayd's key a day has `web::SEARCHES_A_DAY` searches; my own is mine to spend.
         let take = (key.is_some() && self.todayds(&settings, SEARCH)).then(|| {
             let agent = std::sync::Arc::downgrade(self);
             std::sync::Arc::new(move || agent.upgrade().is_some_and(|agent| !agent.todayds(&agent.settings().ok().flatten().unwrap_or_default(), SEARCH) || agent.take_today(SEARCHES, web::SEARCHES_A_DAY))) as web::Take
@@ -1008,9 +1008,9 @@ impl Agent {
         web::Online { web: self.web.clone(), key, searched, renew, take, read_html: None, x: self.x() }
     }
 
-    /// The key for X's API as a run has it (x.rs), todayd's or mine as
+    /// The key for X's API as a run has it (x.rs), Todayd's or mine as
     /// Brave's is (`key_sources`), if there is one: with the day's limit,
-    /// and each read's cost kept. todayd's is released when a long post
+    /// and each read's cost kept. Todayd's is released when a long post
     /// first needs it, not here: most runs read none.
     fn x(self: &std::sync::Arc<Self>) -> Option<web::XKey> {
         let settings = self.settings().ok().flatten().unwrap_or_default();
@@ -1039,10 +1039,10 @@ impl Agent {
         })
     }
 
-    /// Takes one of today's uses of a key of todayd's, counted in `file`
+    /// Takes one of today's uses of a key of Todayd's, counted in `file`
     /// of the agent's folder, or says there is none left: `most` a day for
     /// this pod, which is one person's (the developer, 2026-12-20: who is
-    /// on todayd's credits is held to a day's limit, 100 posts read on X
+    /// on Todayd's credits is held to a day's limit, 100 posts read on X
     /// and 200 searches for now; on a key of my own there is none, the
     /// callers' rule). Counted when asked, so a use that fails counts too:
     /// the limit holds whatever the provider answers. By the pod's day.
@@ -1064,7 +1064,7 @@ impl Agent {
     }
 
     /// One post read through X's API, kept as a line of `usage.jsonl` at
-    /// X's price (`x::READ_USD`); on todayd's key, counted in credits too.
+    /// X's price (`x::READ_USD`); on Todayd's key, counted in credits too.
     fn read_post(&self, journal: &str, item: &str) -> io::Result<()> {
         let mut credits = None;
         if let Some(service) = self.service.read().unwrap().clone()
@@ -1077,7 +1077,7 @@ impl Agent {
     }
 
     /// One web search made, kept as a line of `usage.jsonl` at Brave's
-    /// price (`SEARCH_USD`); on todayd's key, counted in credits too.
+    /// price (`SEARCH_USD`); on Todayd's key, counted in credits too.
     fn searched(&self, journal: &str, item: &str) -> io::Result<()> {
         let mut credits = None;
         if let Some(service) = self.service.read().unwrap().clone()
@@ -1090,7 +1090,7 @@ impl Agent {
     }
 
     /// The provider whose key of my own failed, by `failure`'s words, when
-    /// todayd's could be used in its place: for "Use todayd's instead",
+    /// todayd's could be used in its place: for "Use Todayd's instead",
     /// never taken by itself (CRED-5).
     pub fn instead(&self, failure: &str) -> Option<String> {
         let provider = model::key_failed(failure)?;
@@ -1111,7 +1111,7 @@ impl Agent {
             let all = Self::resolved(&Settings { model: RECOMMENDED.into(), chat_model: Some(RECOMMENDED.into()), decision_model: Some(RECOMMENDED.into()), ..picked.clone() }, catalog.as_deref());
             Recommended { model: name_of(&all.model), chat_model: name_of(&all.chat_model()), decision_model: all.decision_model.as_deref().map(name_of).unwrap_or_default() }
         };
-        // On todayd's key, todayd's models for that role in credits; on mine, every model in dollars.
+        // On Todayd's key, Todayd's models for that role in credits; on mine, every model in dollars.
         let on_credits = |m: &model::Model, role: &str| catalog.as_ref().filter(|_| self.todayds(&picked, m.provider)).map(|c| (c.clone(), c.offers(m.id, role).cloned()));
         // What Recommended stands for in each role, by id.
         let stands_for = {
@@ -1135,7 +1135,7 @@ impl Agent {
                 .collect();
             // Recommended first, as the model it stands for, which then isn't listed twice (the developer's
             // screenshot, 2026-12-01: "Recommended: Gemini Helium" and "Gemini Helium" one under the
-            // other). None for a decision model off todayd's keys, where it stands for nothing.
+            // other). None for a decision model off Todayd's keys, where it stands for nothing.
             if let Some(id) = stands_for(role) {
                 let label = match list.iter().position(|c| c.id == id) {
                     Some(i) => format!("Recommended: {}", list.remove(i).label),
@@ -1239,22 +1239,22 @@ impl Agent {
                     return Err(refused(format!("The pod doesn't know the provider {provider}")));
                 }
                 match source.as_str() {
-                    TODAYD if !self.offers_service() => return Err(refused("This pod isn't offered todayd's keys")),
+                    TODAYD if !self.offers_service() => return Err(refused("This pod isn't offered Todayd's keys")),
                     TODAYD | OWN => {}
-                    _ => return Err(refused(format!("A key is todayd's or your own, not {source}"))),
+                    _ => return Err(refused(format!("A key is Todayd's or your own, not {source}"))),
                 }
                 moved_to_todayds |= source == TODAYD && !self.todayds(&settings, &provider);
                 settings.key_sources.insert(provider, source);
                 settings.check = None;
             }
             let catalog = self.catalog_held();
-            // A model on todayd's key that isn't on todayd's catalog is refused.
+            // A model on Todayd's key that isn't on Todayd's catalog is refused.
             let on_credits = |settings: &Settings, id: &str, role: &str| match (&catalog, model::model(id)) {
                 (Some(c), Some(m)) if self.todayds(settings, m.provider) && c.rate(id).is_none() => {
-                    Err(refused(format!("{} isn't on todayd's credits: use your own {} key for it", m.name, model::provider_name(m.provider))))
+                    Err(refused(format!("{} isn't on Todayd's credits: use your own {} key for it", m.name, model::provider_name(m.provider))))
                 }
                 (Some(c), Some(m)) if self.todayds(settings, m.provider) && c.offers(id, role).is_none() => {
-                    Err(refused(format!("{} isn't for {} on todayd's credits: use your own {} key for it", m.name, role_words(role), model::provider_name(m.provider))))
+                    Err(refused(format!("{} isn't for {} on Todayd's credits: use your own {} key for it", m.name, role_words(role), model::provider_name(m.provider))))
                 }
                 _ => Ok(()),
             };
@@ -1282,7 +1282,7 @@ impl Agent {
             }
             if let Some(id) = change.decision_model {
                 if id.is_empty() && self.decides_always(&settings, catalog.as_deref()) {
-                    return Err(refused("On todayd's keys a decision model is always used"));
+                    return Err(refused("On Todayd's keys a decision model is always used"));
                 }
                 if !id.is_empty() && id != RECOMMENDED && model::decides(&id).is_none() {
                     return Err(refused(format!("The pod doesn't know the decision model {id}")));
@@ -1326,7 +1326,7 @@ impl Agent {
                     settings.skills_off.push(name);
                 }
             }
-            // A model picked that a provider moved to todayd's keys can't
+            // A model picked that a provider moved to Todayd's keys can't
             // have goes back to Recommended, said in the answer (CRED-5).
             let mut to_recommended = Vec::new();
             if moved_to_todayds {
@@ -1763,7 +1763,7 @@ impl Agent {
         self.keep(Used::of(what, model, usage, timing, journal, item, stopped))
     }
 
-    /// Adds one call's line to `usage.jsonl`; on todayd's key, counts it
+    /// Adds one call's line to `usage.jsonl`; on Todayd's key, counts it
     /// in credits too.
     fn keep(&self, mut used: Used) -> io::Result<()> {
         if let Some(service) = self.service.read().unwrap().clone()
@@ -1910,7 +1910,7 @@ mod tests {
     fn a_new_agent_off_todayds_keys_reasons_with_sonnet_and_converses_with_haiku() {
         let new = Agent::resolved(&Settings::default(), None);
         assert_eq!((new.model.as_str(), new.chat_model().as_str(), new.decision_model), ("claude-sonnet-5-5", "claude-haiku-5-5", None));
-        // On todayd's keys, the catalog's.
+        // On Todayd's keys, the catalog's.
         let on = Agent::resolved(&Settings::default(), Some(&Catalog::first()));
         assert_eq!((on.model.as_str(), on.chat_model().as_str(), on.decision_model.as_deref()), ("gemini-helium", "claude-haiku-5-5", Some("gemini-decision-2")));
         assert!(model::MODELS.iter().any(|m| m.id == model::DEFAULT) && model::MODELS.iter().any(|m| m.id == model::DEFAULT_CHAT));

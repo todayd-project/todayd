@@ -292,36 +292,36 @@ export type AgentInfo = {
   /** The conversation model's choices; missing from a pod before 2026-12-01, whose `models` were for both. */
   chat_models?: { id: string; label: string }[];
   decision_models?: { id: string; label: string }[];
-  /** A decision model is always used (on todayd's keys): settings offers no None. */
+  /** A decision model is always used (on Todayd's keys): settings offers no None. */
   decision_required?: boolean;
-  /** What "Recommended" (the model id `recommended`) stands for now, by name: todayd's defaults on todayd's keys; empty for none. */
+  /** What "Recommended" (the model id `recommended`) stands for now, by name: Todayd's defaults on Todayd's keys; empty for none. */
   recommended?: { model: string; chat_model: string; decision_model: string };
-  /** The models' costs are in credits: some of its providers are on todayd's keys. */
+  /** The models' costs are in credits: some of its providers are on Todayd's keys. */
   in_credits?: boolean;
   /** Every key its two models need is saved. */
   has_key: boolean;
   /** The keys its models need, one per provider, the reasoning model's first, a decision model's last (missing from an older pod). */
-  /** `todayds`: the key is todayd's, not mine (CRED-5). */
+  /** `todayds`: the key is Todayd's, not mine (CRED-5). */
   keys?: { provider: string; name: string; has_key: boolean; todayds?: boolean }[];
   /** The web's search key (Brave's) is saved on the pod (false from an older pod). */
   has_search_key?: boolean;
-  /** The search key is todayd's, not mine. */
+  /** The search key is Todayd's, not mine. */
   search_todayds?: boolean;
-  /** The pod has a key for X's API, todayd's or mine saved: a long post on X is read whole with it. */
+  /** The pod has a key for X's API, Todayd's or mine saved: a long post on X is read whole with it. */
   has_x_key?: boolean;
-  /** X's key is todayd's, not mine. */
+  /** X's key is Todayd's, not mine. */
   x_todayds?: boolean;
-  /** The pod is offered todayd's keys (a hosted pod): each provider todayd's or my own. */
+  /** The pod is offered Todayd's keys (a hosted pod): each provider Todayd's or my own. */
   offers_todayds?: boolean;
-  /** In a change's answer only: the models picked that it put back to Recommended, by name (a provider moved to todayd's keys). */
+  /** In a change's answer only: the models picked that it put back to Recommended, by name (a provider moved to Todayd's keys). */
   to_recommended?: string[];
   /**
    * The last check of the backend, since the model or key changed; `time` is the pod's `YYYY-MM-DD HH:MM`.
-   * `instead`: the provider whose key of mine failed, when todayd's can be used in its place.
+   * `instead`: the provider whose key of mine failed, when Todayd's can be used in its place.
    */
   check?: { time: string; said?: string; error?: string; instead?: string };
   /** US dollars, by the pod's local date. */
-  /** `credits`: todayd's credits left and granted in all, on a pod that counts them, once heard. */
+  /** `credits`: Todayd's credits left and granted in all, on a pod that counts them, once heard. */
   cost: { today: number; month: number; credits?: { left: number; granted: number } };
   /**
    * What of it has a switch (AGT-6): the tools that reach beyond the journal
@@ -345,7 +345,7 @@ export type ThreadAnswer = { date: string; entry: number; created: string } & (
    * of mine, so it can be stopped (`agentStop`).
    */
   | { state: "writing"; replies: string[]; post?: number; tools?: string[]; thinking?: string; stop?: boolean }
-  /** `instead`: the provider whose key of mine failed, when todayd's can be used in its place ("Use todayd's instead"). */
+  /** `instead`: the provider whose key of mine failed, when Todayd's can be used in its place ("Use Todayd's instead"). */
   | { state: "failed"; message: string; instead?: string }
   | { state: "written" | "ended" }
 );
@@ -366,7 +366,7 @@ export type AgentChange = {
   search_key?: string;
   /** My key for X's API (a bearer token); empty removes it. */
   x_key?: string;
-  /** Where each provider's key comes from (`anthropic`, `google`, `brave`, `x`): todayd's or my own. */
+  /** Where each provider's key comes from (`anthropic`, `google`, `brave`, `x`): Todayd's or my own. */
   key_sources?: Record<string, "todayd" | "own">;
   skills?: Record<string, boolean>;
 };
@@ -637,7 +637,7 @@ export interface UsageRow {
   usd: number;
   /** Calls stopped or failed midway. */
   stopped: number;
-  /** In todayd's credits, the calls on its keys (CRED-8). */
+  /** In Todayd's credits, the calls on its keys (CRED-8). */
   credits?: number;
   /** Of `usd`, the calls on my own keys. */
   own_usd?: number;
@@ -679,7 +679,7 @@ export interface UsageReport {
   usd: number;
   /** Of `usd`, what calls stopped midway cost (estimated). */
   stopped_usd: number;
-  /** What calls on todayd's keys cost in its credits (CRED-8). */
+  /** What calls on Todayd's keys cost in its credits (CRED-8). */
   credits?: number;
   /** Of `usd`, the calls on my own keys. */
   own_usd?: number;
@@ -1176,7 +1176,7 @@ export const api = {
   reconcileNotifications: () => invoke<void>("reconcile_notifications"),
   /** The reminder notification tapped last, once (the phone; notifications.rs). */
   takeNotificationTap: () => invoke<NotificationTap | null>("take_notification_tap"),
-  /** What another app shared to todayd, waiting for the page (share.rs); taken once. */
+  /** What another app shared to Todayd, waiting for the page (share.rs); taken once. */
   takeShare: () => invoke<{ text?: string | null; subject?: string | null; files: string[] } | null>("take_share"),
   /** Keeps a share's images in the attachments of `date`. */
   addSharedFiles: (date: string, files: string[]) => invoke<Added>("add_shared_files", { date, files }),
@@ -1429,7 +1429,7 @@ export const api = {
   /** Stops an answer under way: nothing of it is written, and its request waits for Ask again, as before I sent it. */
   agentStop: (answer: ThreadAnswer) => invoke<void>("agent_stop", { date: answer.date, entry: answer.entry, created: answer.created }),
   agentAgain: (answer: ThreadAnswer) => invoke<void>("agent_again", { date: answer.date, entry: answer.entry, created: answer.created }),
-  /** "Use todayd's instead" on an answer whose own key failed (CRED-5): `provider` moved to todayd's key, then asked again. */
+  /** "Use Todayd's instead" on an answer whose own key failed (CRED-5): `provider` moved to Todayd's key, then asked again. */
   agentAgainOnTodayds: async (answer: ThreadAnswer, provider: string) => {
     await invoke<AgentInfo>("agent_change", { change: { key_sources: { [provider]: "todayd" } } });
     await invoke<void>("agent_again", { date: answer.date, entry: answer.entry, created: answer.created });

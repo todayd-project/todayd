@@ -369,7 +369,7 @@ async fn look(agent: &Arc<Agent>, journal: &Arc<PodJournal>, cut: &mut Vec<ToRun
                 }
                 return Ok(None);
             }
-            // No key yet: the jobs wait for one. Refused (todayd's credits
+            // No key yet: the jobs wait for one. Refused (Todayd's credits
             // ran out, its key or prices can't be had): each job due is taken
             // off for its time and says why, once (CRED-4).
             let (ready, refused) = match agent.ready() {

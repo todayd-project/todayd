@@ -2018,7 +2018,7 @@ struct Report<'a> {
 impl Report<'_> {
     fn text(&self) -> String {
         let mut lines = vec![
-            format!("todayd {} ({} {}{})", self.version, std::env::consts::OS, std::env::consts::ARCH, if cfg!(debug_assertions) { ", dev build" } else { "" }),
+            format!("Todayd {} ({} {}{})", self.version, std::env::consts::OS, std::env::consts::ARCH, if cfg!(debug_assertions) { ", dev build" } else { "" }),
             format!("Device: {}", self.device),
             format!("Time: {}", self.now),
             format!("Pod: {}", self.pod.unwrap_or("none")),
@@ -2412,7 +2412,7 @@ mod tests {
         let report = |pod: Option<&str>, status: Option<&PodStatus>| Report { version: "0.1.0", device: "laptop", now: "2026-11-30 08:32 +00:00", pod, images: &images, status, session: None }.text();
         let text = report(Some("maple-harbor"), Some(&full));
         let lines: Vec<&str> = text.lines().collect();
-        assert!(lines[0].starts_with("todayd 0.1.0 ("), "{text}");
+        assert!(lines[0].starts_with("Todayd 0.1.0 ("), "{text}");
         assert_eq!(lines[1..5], ["Device: laptop", "Time: 2026-11-30 08:32 +00:00", "Pod: maple-harbor", "Newest image trusted: 867717db0a1b2c3d (of 2)"]);
         assert_eq!(lines[5], "Open journal: on the pod, out of reach (full), last reached 2026-11-30 08:29, last sync 2026-11-30 08:31 failed");
         assert!(!text.contains("Health") && !text.contains(".md"), "{text}");

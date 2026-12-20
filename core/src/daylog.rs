@@ -97,7 +97,7 @@ pub struct SectionFields {
     /// When the tool last finished writing the section: `HH:MM`, or
     /// `YYYY-MM-DD HH:MM` on another calendar date than the file's.
     pub filled: Option<String>,
-    /// When the section was last changed in todayd, the same form.
+    /// When the section was last changed in Todayd, the same form.
     pub edited: Option<String>,
     /// The tool's run hasn't ended.
     pub pending: bool,

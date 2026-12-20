@@ -146,20 +146,20 @@ pub struct Online {
     pub web: Arc<Web>,
     pub key: Option<String>,
     /// Told of each search made, with the journal's id and the item it was
-    /// for: it is kept in `usage.jsonl`, and on todayd's key counted in
+    /// for: it is kept in `usage.jsonl`, and on Todayd's key counted in
     /// credits (service.rs).
     pub searched: Option<Searched>,
-    /// Another search key in place of one refused, when it is todayd's:
+    /// Another search key in place of one refused, when it is Todayd's:
     /// released again (CRED-7).
     pub renew: Option<Renew>,
-    /// Asked before each search on todayd's key: one of the day's searches
+    /// Asked before each search on Todayd's key: one of the day's searches
     /// taken, or `false` when the day has none left (`SEARCHES_A_DAY`).
     /// None on my own key: mine to spend.
     pub take: Option<Take>,
     /// Told of each HTML page the run read (`ReadHtml`): the reader judges
     /// it, for nothing more than was fetched (articles.rs).
     pub read_html: Option<ReadHtml>,
-    /// The key for X's API, if there is one, todayd's or mine: a long
+    /// The key for X's API, if there is one, Todayd's or mine: a long
     /// post is read whole with it (x.rs).
     pub x: Option<XKey>,
 }
@@ -168,13 +168,13 @@ pub struct Online {
 /// kept (`Agent::online`).
 #[derive(Clone)]
 pub struct XKey {
-    /// The key, had when a long post first needs it: todayd's is released
+    /// The key, had when a long post first needs it: Todayd's is released
     /// then, not at every run. `None` when it couldn't be had.
     pub key: Arc<dyn Fn() -> Option<String> + Send + Sync>,
-    /// Another key in place of one X refused, when it is todayd's:
+    /// Another key in place of one X refused, when it is Todayd's:
     /// released again (CRED-7).
     pub renew: Renew,
-    /// Asked before each read through the API: on todayd's key, one of
+    /// Asked before each read through the API: on Todayd's key, one of
     /// the day's reads taken, or `false` when the day has none left
     /// (`x::READS_A_DAY`); always `true` on my own key.
     pub take: Take,
@@ -187,16 +187,16 @@ pub struct XKey {
 /// served from, and its bytes as served.
 pub type ReadHtml = Arc<dyn Fn(Url, Url, Vec<u8>) + Send + Sync>;
 
-/// Takes one of the day's uses of a key of todayd's (a search, a post read
+/// Takes one of the day's uses of a key of Todayd's (a search, a post read
 /// on X), or says the day has none left (`Agent::take_today`).
 pub type Take = Arc<dyn Fn() -> bool + Send + Sync>;
 
-/// The most web searches in a day on todayd's key, for one pod, which is
+/// The most web searches in a day on Todayd's key, for one pod, which is
 /// one person's (the developer, 2026-12-20): $1 a day at the most.
 pub const SEARCHES_A_DAY: u32 = 200;
 
 /// The words for a search past the day's limit, for the model.
-pub const NO_MORE_SEARCHES: &str = "Today's 200 web searches on todayd's credits are used: there are more tomorrow, or with a Brave Search key of my own, added in settings under Agent. You can still read a page whose address I give you.";
+pub const NO_MORE_SEARCHES: &str = "Today's 200 web searches on Todayd's credits are used: there are more tomorrow, or with a Brave Search key of my own, added in settings under Agent. You can still read a page whose address I give you.";
 
 /// Given the search key just refused, another one, or `None`.
 pub type Renew = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
@@ -208,7 +208,7 @@ const X_KEY_REFUSED: &str = "X's API refused the key";
 const KEY_REFUSED: &str = "The search key was refused";
 
 impl Online {
-    /// `Web::hits` with the run's key: when it is refused and is todayd's,
+    /// `Web::hits` with the run's key: when it is refused and is Todayd's,
     /// once more with the key released again. `NO_KEY` without one.
     pub async fn hits(&self, query: &str, freshness: Option<&str>) -> Result<Vec<Hit>, String> {
         let Some(key) = &self.key else { return Err(NO_KEY.into()) };
@@ -333,7 +333,7 @@ impl Web {
                     Err(why) => eprintln!("todayd: a long post on X is given by its beginning: {why}"),
                 }
             } else {
-                eprintln!("todayd: a long post on X is given by its beginning: {} were read on todayd's key today, the day's limit", x::READS_A_DAY);
+                eprintln!("todayd: a long post on X is given by its beginning: {} were read on Todayd's key today, the day's limit", x::READS_A_DAY);
             }
         }
         Ok(Doc::Page { at, page: x::page(&embedded, goes_on), cut: false })

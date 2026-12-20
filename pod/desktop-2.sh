@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs a second todayd, "desktop-2", beside the normal one, to test sync
+# Runs a second Todayd, "desktop-2", beside the normal one, to test sync
 # between two computers on this machine (docs/epics/done/pod-sync.md, SYNC-3).
 # It gets config, data and cache folders of its own under desktop-2/
 # (git-ignored), so its last journal, sync state, token and backups are

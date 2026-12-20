@@ -1,5 +1,5 @@
 //! The catalog of model credits (docs/epics/beta-credits.md, CRED-2): the
-//! models on todayd's keys with their list prices, the markup, a credit's
+//! models on Todayd's keys with their list prices, the markup, a credit's
 //! worth, the defaults and the promise's days. Kept by the control plane
 //! (`GET /catalog`, set by `todayd-control catalog-set`) and read by a
 //! sandbox at its start, so a price or a default changes with no new image.
@@ -45,7 +45,7 @@ pub struct Rate {
     pub input: f64,
     pub output: f64,
     pub cache_read: f64,
-    /// What it may be picked for on todayd's keys, as `Defaults` names the
+    /// What it may be picked for on Todayd's keys, as `Defaults` names the
     /// agent's three models (`answer`, `converse`, `decide`); empty: for
     /// any it can do (the developer, 2026-12-01: Haiku answers and
     /// converses, Helium only answers).
@@ -152,7 +152,7 @@ impl Catalog {
         self.models.iter().find(|m| m.id == id)
     }
 
-    /// The model `id`'s rate, if it may be picked for `role` on todayd's
+    /// The model `id`'s rate, if it may be picked for `role` on Todayd's
     /// keys (`ANSWER`, `CONVERSE`, `DECIDE`).
     pub fn offers(&self, id: &str, role: &str) -> Option<&Rate> {
         self.rate(id).filter(|m| m.roles.is_empty() || m.roles.iter().any(|r| r == role))

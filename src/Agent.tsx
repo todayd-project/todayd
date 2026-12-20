@@ -19,7 +19,7 @@ import { Fold } from "./Tools";
 
 /**
  * Whose key each provider's is, the models and the check: on a pod offered
- * todayd's keys (a hosted one) they work as they come, so they are behind
+ * Todayd's keys (a hosted one) they work as they come, so they are behind
  * one fold (beta-first-start.md, START-5), open by itself when a check
  * failed. On a pod of my own they are what must be set, and stay in view.
  */
@@ -40,14 +40,14 @@ function dollars(usd: number): string {
   return usd < 0.01 ? "under a cent" : `$${usd.toFixed(2)}`;
 }
 
-/** todayd's credits to a tenth, rounded down so never more than is left (a credit is $0.10): "99.9 todayd credits", none below zero. */
+/** Todayd's credits to a tenth, rounded down so never more than is left (a credit is $0.10): "99.9 Todayd credits", none below zero. */
 export function credits(left: number): string {
   const n = Math.max(0, Math.floor(left * 10 + 1e-9) / 10);
-  return `${n.toLocaleString("en-US", { maximumFractionDigits: 1 })} todayd ${n === 1 ? "credit" : "credits"}`;
+  return `${n.toLocaleString("en-US", { maximumFractionDigits: 1 })} Todayd ${n === 1 ? "credit" : "credits"}`;
 }
 
 /**
- * What was spent, in dollars, on a pod with no credits. On one with todayd's credits the app says
+ * What was spent, in dollars, on a pod with no credits. On one with Todayd's credits the app says
  * only how many are left, in its row above the keys (the developer, 2026-11-27: what matters to a
  * person is the credits left; no real money, and no sums beside it): nothing here.
  */
@@ -235,11 +235,11 @@ function NamePicker(props: { current: string | null; disabled?: boolean; onPick:
   );
 }
 
-/** The free credits a new pod's agent starts with, on todayd's keys; nothing on keys of one's own. */
+/** The free credits a new pod's agent starts with, on Todayd's keys; nothing on keys of one's own. */
 function startCredits(info: AgentInfo): string {
   if (!info.offers_todayds) return "";
   const left = info.cost.credits?.left;
-  return left && left > 0 ? `You start with ${credits(left)}, free.` : "You start with free todayd credits.";
+  return left && left > 0 ? `You start with ${credits(left)}, free.` : "You start with free Todayd credits.";
 }
 
 /**
@@ -466,7 +466,7 @@ function MeetDialog({ name, info, lessons, onClose }: { name: string; info: Agen
       <h2 className="text-lg font-semibold">To start</h2>
       <div className="flex flex-col gap-2" data-agent="start">
         {credit && <p>{credit}</p>}
-        {lessons && <p>Each morning this week at 8, {name} shows you one thing todayd can do.</p>}
+        {lessons && <p>Each morning this week at 8, {name} shows you one thing Todayd can do.</p>}
         <p>
           Try now: <span className="font-semibold">"{first}"</span> <CopyText text={first} />
         </p>
@@ -569,7 +569,7 @@ const SEARCH = "brave";
 /** X's key, for long posts read whole, among the keys as Brave's is; the web works without it. */
 const X = "x";
 
-/** A provider's key todayd's (in credits) or my own (in dollars), CRED-5: two small choices beside its row. */
+/** A provider's key Todayd's (in credits) or my own (in dollars), CRED-5: two small choices beside its row. */
 function KeySource(props: { todayds: boolean; name: string; disabled: boolean; onChange: (to: "todayd" | "own") => void }) {
   const choice = (to: "todayd" | "own", label: string) => {
     const on = (to === "todayd") === props.todayds;
@@ -587,7 +587,7 @@ function KeySource(props: { todayds: boolean; name: string; disabled: boolean; o
   };
   return (
     <span role="radiogroup" aria-label={`Whose ${props.name} key`} className="flex shrink-0 overflow-hidden rounded border border-line text-xs">
-      {choice("todayd", "todayd's")}
+      {choice("todayd", "Todayd's")}
       {choice("own", "My own key")}
     </span>
   );
@@ -625,7 +625,7 @@ export function AgentSettings(props: {
   const [error, setError] = useState<string | null>(null);
   // The cost in detail, opened from the cost line (the developer, 2026-11-08).
   const [costShown, setCostShown] = useState(false);
-  /** Advanced, on a pod with todayd's keys: opened by me. */
+  /** Advanced, on a pod with Todayd's keys: opened by me. */
   const [advanced, setAdvanced] = useState(false);
   useUnsaved(!!key?.trim());
   const { onInfo } = props;
@@ -682,7 +682,7 @@ export function AgentSettings(props: {
     }
   }
 
-  // A provider's key todayd's or my own (CRED-5); my own with none saved
+  // A provider's key Todayd's or my own (CRED-5); my own with none saved
   // opens its field at once.
   async function source(provider: string, to: "todayd" | "own", saved: boolean) {
     if (!(await change({ key_sources: { [provider]: to } }))) return;
@@ -751,7 +751,7 @@ export function AgentSettings(props: {
           </button>
           {lowCredits(info.cost.credits) && (
             <span className={`text-xs ${info.cost.credits.left <= 0 ? "text-danger" : "text-warning"}`} data-agent="credits-low">
-              {info.cost.credits.left <= 0 ? "todayd's credits have run out" : "Few credits are left"}: more come from the person who invited you.
+              {info.cost.credits.left <= 0 ? "Todayd's credits have run out" : "Few credits are left"}: more come from the person who invited you.
             </span>
           )}
         </div>
@@ -817,7 +817,7 @@ export function AgentSettings(props: {
 
       {!!info.to_recommended?.length && (
         <p className="mt-1.5 text-xs text-muted" data-agent="to-recommended">
-          {info.to_recommended.join(" and ")} {info.to_recommended.length > 1 ? "aren't" : "isn't"} on todayd's credits: Recommended answers in {info.to_recommended.length > 1 ? "their" : "its"} place.
+          {info.to_recommended.join(" and ")} {info.to_recommended.length > 1 ? "aren't" : "isn't"} on Todayd's credits: Recommended answers in {info.to_recommended.length > 1 ? "their" : "its"} place.
         </p>
       )}
 
@@ -838,7 +838,7 @@ export function AgentSettings(props: {
       ).map(([label, field, value, hint, recommended, choices]) => (
         <label key={field} className="mt-3 flex items-center gap-3" title={hint}>
           <span className="w-24 shrink-0">{label}</span>
-          {/* One choice is no choice: said as text (todayd's keys converse with Haiku alone, 2026-12-01). */}
+          {/* One choice is no choice: said as text (Todayd's keys converse with Haiku alone, 2026-12-01). */}
           {choices.length === 1 ? (
             <span className="min-w-0 flex-1 px-2 py-1" aria-label={`${label} model`} data-agent-model={field}>
               {recommendedLabel(choices[0], recommended)}
@@ -865,7 +865,7 @@ export function AgentSettings(props: {
         {!info.in_credits
           ? "Priced in dollars per million tokens in and out."
           : keys.some((k) => k.provider !== SEARCH && k.provider !== X && !k.todayds)
-            ? "On todayd's keys, priced in credits for an answer that uses tools; on your own, in dollars per million tokens in and out."
+            ? "On Todayd's keys, priced in credits for an answer that uses tools; on your own, in dollars per million tokens in and out."
             : "Priced in credits for an answer that uses tools."}
       </p>
       {/* A decision model (2026-11-13, a trial): it answers yes or no with a
@@ -875,7 +875,7 @@ export function AgentSettings(props: {
         <>
           <label className="mt-3 flex items-center gap-3" title="A quick yes or no, in a fraction of a second, for a fraction of a cent. What you ask the agent is sent to this model's provider.">
             <span className="w-24 shrink-0">Decision</span>
-            {/* Always one on todayd's keys (the developer, 2026-12-01): no None, and one model is said as text. */}
+            {/* Always one on Todayd's keys (the developer, 2026-12-01): no None, and one model is said as text. */}
             {info.decision_required && info.decision_models.length === 1 ? (
               <span className="min-w-0 flex-1 px-2 py-1" aria-label="Decision model" data-agent-model="decision_model">
                 {recommendedLabel(info.decision_models[0], info.recommended?.decision_model)}
@@ -913,10 +913,10 @@ export function AgentSettings(props: {
                   ? "Not checked since the model or key changed."
                   : `${info.name} needs a key to answer.`}
         </span>
-        {/* My own key failed: todayd's offered, never taken by itself (CRED-5). */}
+        {/* My own key failed: Todayd's offered, never taken by itself (CRED-5). */}
         {busy !== "check" && check?.error && check.instead && (
           <button className={buttonClass} disabled={busy !== null} onClick={() => void source(check.instead!, "todayd", true)}>
-            Use todayd's instead
+            Use Todayd's instead
           </button>
         )}
         <button className={buttonClass} disabled={busy !== null || !info.has_key} onClick={() => void run("check", api.agentCheck)}>
@@ -980,7 +980,7 @@ export function AgentSettings(props: {
       </p>
       {/* For a developer who wants to read them (CRED-8): rare, so small and muted; on a computer, where they are kept. */}
       {!isPhone && props.onKeepPrompts && !info.offers_todayds && (
-        <label className="mt-2 flex items-center gap-1.5 text-xs text-muted" data-agent="keep-prompts" title="Lines of JSON, a part per session: docs/areas/prompts.md in todayd's repo says how to read them">
+        <label className="mt-2 flex items-center gap-1.5 text-xs text-muted" data-agent="keep-prompts" title="Lines of JSON, a part per session: docs/areas/prompts.md in Todayd's repo says how to read them">
           <input type="checkbox" checked={props.keepPrompts ?? false} onChange={(e) => props.onKeepPrompts?.(e.target.checked)} />
           Keep the prompts sent to the models: 7 days, in this journal's .todayd/prompts/, on your computers
         </label>
@@ -1000,7 +1000,7 @@ function Section(props: { children: React.ReactNode }) {
 }
 
 /**
- * A model's line in a picker: "Recommended" with the model it stands for now (CRED-2: todayd's default on todayd's
+ * A model's line in a picker: "Recommended" with the model it stands for now (CRED-2: Todayd's default on Todayd's
  * keys). A pod since 2026-12-01 names it in the label itself, with its cost; an older one sends only "Recommended".
  */
 function recommendedLabel(m: { id: string; label: string }, now: string | undefined): string {

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs a brand-new todayd computer, to try the first start (journals epic,
+# Runs a brand-new Todayd computer, to try the first start (journals epic,
 # JRN-1): an empty home folder in /tmp, so the journals it makes in
 # ~/Journals/ and its config stay out of yours. Each run starts afresh.
 # It needs ./pod/desktop.sh running (the dev server and a built app).

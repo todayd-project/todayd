@@ -1,5 +1,5 @@
-//! A sandbox's meter of todayd's credits (docs/epics/beta-credits.md,
-//! CRED-3): how a pod on todayd's keys draws credits from the control plane
+//! A sandbox's meter of Todayd's credits (docs/epics/beta-credits.md,
+//! CRED-3): how a pod on Todayd's keys draws credits from the control plane
 //! and says what it spent, in a way the person, whose device carries the
 //! session, can't forge.
 //!

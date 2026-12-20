@@ -33,8 +33,8 @@ embed_uid=1001
 # Fixed, so the same files give the same root hash.
 salt="$(printf 'todayd' | sha256sum | cut -d' ' -f1)"
 # The filesystem's id and the seed of its directories' hashes: random
-# unless given. The first 32 digits of sha256("todayd disk") and of
-# sha256("todayd seed").
+# unless given. The first 32 digits of sha256("Todayd disk") and of
+# sha256("Todayd seed").
 disk_id=11a7d678-1027-6871-1ec7-fbe1a815fca8
 disk_seed=84763f9e-7724-0731-e7a8-89031e7089f4
 
@@ -65,7 +65,7 @@ chmod 4750 "$root/usr/sbin/todayd-run-python"
 # API over TLS of its own (only /health is left on the plain port, for the
 # host); the service's own, with the folder it runs in, listening inside
 # the guest only. The control plane named here (as in src-tauri/hosted.json)
-# gives the catalog of credits for todayd's keys: in the image, so a device
+# gives the catalog of credits for Todayd's keys: in the image, so a device
 # can't name another. Only the fields the init reads (`ImageConfig` in
 # pod/aws-nitro/init/src/main.rs), keys in order, nothing for an empty one:
 # what else `docker image inspect` says differs from one Docker to the next,

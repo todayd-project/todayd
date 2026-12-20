@@ -409,7 +409,7 @@ async fn ask_anthropic(http: &reqwest::Client, base: &str, key: &str, model: &st
         #[serde(default)]
         model: Option<String>,
     }
-    let message: Message = serde_json::from_slice(&bytes).map_err(|_| Failure("Anthropic's answer wasn't what todayd expected".into()))?;
+    let message: Message = serde_json::from_slice(&bytes).map_err(|_| Failure("Anthropic's answer wasn't what Todayd expected".into()))?;
     if message.stop_reason.as_deref() == Some("refusal") {
         return Err(Failure("The model declined to answer".into()));
     }
@@ -549,7 +549,7 @@ impl Stream {
             return Ok(Grew::Nothing);
         }
         let Ok(value) = serde_json::from_str::<serde_json::Value>(&data) else {
-            return Err(Failure("Anthropic's answer wasn't what todayd expected".into()));
+            return Err(Failure("Anthropic's answer wasn't what Todayd expected".into()));
         };
         let usage = |v: &serde_json::Value| serde_json::from_value::<Usage>(v.clone()).unwrap_or_default();
         match value["type"].as_str() {
@@ -612,7 +612,7 @@ impl Stream {
             Some("content_block_stop") => {
                 let input = self.block(&value).map(|(i, _)| i).and_then(|i| self.inputs.remove(&i).map(|json| (i, json)));
                 if let Some((i, json)) = input {
-                    let parsed = if json.trim().is_empty() { json!({}) } else { serde_json::from_str(&json).map_err(|_| Failure("Anthropic sent a tool call todayd couldn't read".into()))? };
+                    let parsed = if json.trim().is_empty() { json!({}) } else { serde_json::from_str(&json).map_err(|_| Failure("Anthropic sent a tool call Todayd couldn't read".into()))? };
                     self.blocks[i]["input"] = parsed;
                 }
             }
@@ -674,14 +674,14 @@ const KEY_FAULTS: [(&str, &str); 8] = [
 ];
 
 /// The provider whose key a failure's words say failed (CRED-5: a key of
-/// my own that fails offers todayd's in its place); `None` for any other.
+/// my own that fails offers Todayd's in its place); `None` for any other.
 pub fn key_failed(message: &str) -> Option<&'static str> {
     KEY_FAULTS.iter().find(|(start, _)| message.starts_with(start)).map(|(_, provider)| *provider)
 }
 
 /// The provider whose key a failure's words say was refused or not
 /// allowed (401, 403, Google's 400 for a key): no payment, no limit, no
-/// quota. On todayd's key, one replaced in KMS and the old revoked, so it
+/// quota. On Todayd's key, one replaced in KMS and the old revoked, so it
 /// is released again and the call made once more (CRED-7).
 pub fn key_refused(message: &str) -> Option<&'static str> {
     KEY_FAULTS.iter().filter(|(start, _)| start.contains("refused the key") || start.contains("didn't allow the key")).find(|(start, _)| message.starts_with(start)).map(|(_, provider)| *provider)
@@ -842,8 +842,8 @@ data: {"type":"message_stop"}"#,
         assert_eq!(key_failed(&refused(429, b"").0), Some(ANTHROPIC));
         assert_eq!(key_failed(&refused(529, b"").0), None);
         assert_eq!(key_failed(&super::super::google::refused_for_test(403)), Some(GOOGLE));
-        assert_eq!(key_failed("todayd's credits have run out"), None);
-        // Only a key refused or not allowed is released again on todayd's (CRED-7).
+        assert_eq!(key_failed("Todayd's credits have run out"), None);
+        // Only a key refused or not allowed is released again on Todayd's (CRED-7).
         assert_eq!(key_refused(&refused(401, body).0), Some(ANTHROPIC));
         assert_eq!(key_refused(&refused(403, b"").0), Some(ANTHROPIC));
         assert_eq!(key_refused(&super::super::google::refused_for_test(401)), Some(GOOGLE));

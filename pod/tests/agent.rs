@@ -2453,7 +2453,7 @@ async fn a_checklist_moves_item_by_item_and_each_removal_is_mine() {
     // and ideas side by side, moved whole as one section. Now item by item.
     let issues = "---\ndescription: Bugs and feature ideas\nstatus: active\ncolor: teal\nnightly: off\n---\n\n- [ ] **Search crashes** on an empty query ([a](../2026-11-07.md#08:00))\n- [ ] **A watch app** for today ([b](../2026-11-07.md#09:00))\n- [ ] **Gmail skill** to read my mail ([c](../2026-11-07.md#10:00))\n- [ ] **The date is off-centre** ([d](../2026-11-07.md#11:00))\n";
     // With text of its own: what moves comes as suggestions there too.
-    let ideas = "---\ndescription: Ideas for todayd\nstatus: active\ncolor: pink\nnightly: off\n---\n\n- [ ] **Dark mode** ([e](../2026-11-07.md#12:00))\n";
+    let ideas = "---\ndescription: Ideas for Todayd\nstatus: active\ncolor: pink\nnightly: off\n---\n\n- [ ] **Dark mode** ([e](../2026-11-07.md#12:00))\n";
     let pod = answering_full(false, false, &[], &[("notes/Product issues.md", issues), ("notes/Feature ideas.md", ideas)], vec![
         json!([{ "name": "move_content", "input": { "from": "Product issues", "to": "Feature ideas", "what": "feature ideas, not bugs" } }]).to_string(),
         json!({ "items": [2, 3], "logs": [] }).to_string(),
@@ -2493,9 +2493,9 @@ async fn a_checklist_moves_item_by_item_and_each_removal_is_mine() {
 async fn it_splits_a_note_with_its_tools_and_the_removal_waits_for_me() {
     // WF-2 (epics/done/agent-workflows.md): retitled, a note made for what moves,
     // the move word for word; its removal waits, one approved, one rejected.
-    let issues = "---\ndescription: Bugs and feature ideas from using todayd\nstatus: active\ncolor: teal\nnightly: off\n---\n\n## New\n\n- [Idea: a dark sky theme](../2026-11-08.md#09:00)\n- [Bug: search crashed](../2026-11-08.md#10:00)\n\n## Crashes\n\n- Search crashed on an empty query ([crash](../2026-11-07.md#08:00)).\n\n## Ideas\n\n- Split a note in two ([split](../2026-11-07.md#09:00)).\n\n## Roadmap\n\n- Phones first ([roadmap](../2026-11-07.md#10:00)).\n";
+    let issues = "---\ndescription: Bugs and feature ideas from using Todayd\nstatus: active\ncolor: teal\nnightly: off\n---\n\n## New\n\n- [Idea: a dark sky theme](../2026-11-08.md#09:00)\n- [Bug: search crashed](../2026-11-08.md#10:00)\n\n## Crashes\n\n- Search crashed on an empty query ([crash](../2026-11-07.md#08:00)).\n\n## Ideas\n\n- Split a note in two ([split](../2026-11-07.md#09:00)).\n\n## Roadmap\n\n- Phones first ([roadmap](../2026-11-07.md#10:00)).\n";
     let day = "<!-- entry 09:00 -->\nIdea: a dark sky theme\n<!-- entry 10:00 -->\nBug: search crashed\n";
-    let retitle = json!([{ "name": "set_note", "input": { "note": "Product issues", "title": "Issues and bugs", "summary": "Bugs and issues found while using todayd" } }]).to_string();
+    let retitle = json!([{ "name": "set_note", "input": { "note": "Product issues", "title": "Issues and bugs", "summary": "Bugs and issues found while using Todayd" } }]).to_string();
     let pod = answering_full(false, false, &[], &[("notes/Product issues.md", issues), ("2026-11-08.md", day)], vec![
         // Refused: logs wait in its New (a note's rules change only once it's settled).
         retitle.clone(),
@@ -2526,7 +2526,7 @@ async fn it_splits_a_note_with_its_tools_and_the_removal_waits_for_me() {
     // still there, their removal waiting as suggestions.
     let old = note_file(&pod, "Product issues");
     // The summary is the document's `>` line (TC-8), no longer a front matter field.
-    assert!(old.contains("title: Issues and bugs") && old.contains("\n> Bugs and issues found while using todayd\n") && !old.contains("description:"), "{old}");
+    assert!(old.contains("title: Issues and bugs") && old.contains("\n> Bugs and issues found while using Todayd\n") && !old.contains("description:"), "{old}");
     assert!(!old.contains("## New") && old.contains("## Ideas") && old.contains("## Roadmap"), "{old}");
     let root = pod.day.parent().unwrap().to_owned();
     let waiting = todayd_core::merge::pending(&root, "notes/Product issues.md").unwrap();
@@ -2566,9 +2566,9 @@ fn press(text: &str, word: &str) -> String {
 async fn a_task_of_several_steps_is_planned_started_and_carried_out_waiting_for_me() {
     // WF-4, WF-5 (epics/done/agent-workflows.md): planned, posted, started by its
     // button, run by code, waiting for my approval, and finished.
-    let issues = "---\ndescription: Bugs and feature ideas from using todayd\nstatus: active\ncolor: teal\nnightly: off\n---\n\n## Crashes\n\n- Search crashed ([crash](../2026-11-07.md#08:00)).\n\n## Ideas\n\n- Split a note ([split](../2026-11-07.md#09:00)).\n";
+    let issues = "---\ndescription: Bugs and feature ideas from using Todayd\nstatus: active\ncolor: teal\nnightly: off\n---\n\n## Crashes\n\n- Search crashed ([crash](../2026-11-07.md#08:00)).\n\n## Ideas\n\n- Split a note ([split](../2026-11-07.md#09:00)).\n";
     let plan = json!({ "title": "Split Product issues", "steps": [
-        { "tool": "set_note", "input": { "note": "Product issues", "title": "Issues and bugs", "summary": "Bugs and issues found while using todayd" }, "says": "Retitle it Issues and bugs, about bugs only" },
+        { "tool": "set_note", "input": { "note": "Product issues", "title": "Issues and bugs", "summary": "Bugs and issues found while using Todayd" }, "says": "Retitle it Issues and bugs, about bugs only" },
         { "tool": "create_note", "input": { "title": "Feature ideas", "search_earlier": false }, "says": "Start Feature ideas" },
         { "tool": "move_content", "input": { "from": "Product issues", "to": "Feature ideas", "what": "the feature ideas" }, "after": [1, 2], "says": "Move the feature ideas there" },
     ]});
@@ -2812,7 +2812,7 @@ async fn a_moves_approval_arriving_in_two_writes_loses_nothing() {
 
 #[tokio::test]
 async fn a_plan_with_no_model_to_be_had_runs_what_needs_none_says_why_and_undoes() {
-    // The developer's split of 2026-12-04: todayd's credits ran out after
+    // The developer's split of 2026-12-04: Todayd's credits ran out after
     // its first move, and the plan sat "waiting", Check now and Undo all
     // never taken: each look of the runner was skipped with no model to be
     // had. Now only a step that asks the model fails, saying why.
@@ -5387,7 +5387,7 @@ async fn a_merge_reads_a_logs_screenshot_once_and_keeps_its_reading_beside_it() 
     let log = format!("{}.md#{}", pod.date(), now.replace(' ', "T"));
     let note = folder.join("notes/Issues.md");
     fs::create_dir_all(note.parent().unwrap()).unwrap();
-    fs::write(&note, format!("---\ndescription: todayd issues\nstatus: active\ncolor: teal\n---\n\n## New\n\n- [shot](../{log})\n")).unwrap();
+    fs::write(&note, format!("---\ndescription: Todayd issues\nstatus: active\ncolor: teal\n---\n\n## New\n\n- [shot](../{log})\n")).unwrap();
     // The image read first, then the merge with what it shows.
     pod.fake.script.lock().unwrap().push_back(r#"{"kind": "screenshot", "name": "Search bar margin", "summary": "The day's header, the search field touching the text.", "text": "need margin", "labels": ["todayd", "ui"]}"#.into());
     pod.fake.script.lock().unwrap().push_back(format!("- [ ] **Search bar margin**: needs room ([shot](../{log}))\n"));
@@ -5401,7 +5401,7 @@ async fn a_merge_reads_a_logs_screenshot_once_and_keeps_its_reading_beside_it() 
     let about: todayd_core::attachments::About = serde_json::from_str(&fs::read_to_string(folder.join(format!("{shot}.json"))).unwrap()).unwrap();
     assert_eq!((about.kind.as_str(), about.text.as_str(), about.labels.len()), ("screenshot", "need margin", 2));
     // A later use reads the file, not the model: one call for the merge alone.
-    fs::write(&note, format!("---\ndescription: todayd issues\nstatus: active\ncolor: teal\n---\n\n## New\n\n- [shot](../{log})\n")).unwrap();
+    fs::write(&note, format!("---\ndescription: Todayd issues\nstatus: active\ncolor: teal\n---\n\n## New\n\n- [shot](../{log})\n")).unwrap();
     pod.fake.script.lock().unwrap().push_back(format!("- [ ] **Search bar margin**: needs room ([shot](../{log}))\n"));
     let calls = pod.calls();
     assert_eq!(client.note_merge("Issues").await.unwrap().merged, 1);
@@ -5769,7 +5769,7 @@ async fn a_note_with_changes_waiting_for_me_keeps_its_rules_until_theyre_settled
 
 #[tokio::test]
 async fn an_image_in_a_notes_thread_is_read_once_and_in_the_conversation() {
-    let note = "---\ndescription: todayd issues\nstatus: active\ncolor: teal\n---\n\n- [ ] An item\n";
+    let note = "---\ndescription: Todayd issues\nstatus: active\ncolor: teal\n---\n\n- [ ] An item\n";
     let chat = "<!-- entry 2026-11-08 09:00 sent -->\n// This bug again\n\n![shot 1](attachments/2026-11-08/shot%201.png)\n";
     let pod = answering_full(false, false, &[], &[("notes/Issues.md", note), ("notes/Issues/threads.md", chat), ("attachments/2026-11-08/shot 1.png", "\u{89}PNG fake")], vec![
         r#"{"kind": "screenshot", "name": "Search bar", "summary": "The day's header, the search field high.", "text": "here", "labels": ["todayd"]}"#.into(),
@@ -6135,7 +6135,7 @@ impl todayd_pod::agent::service::Release for StandIn {
 }
 
 /// Google on a key of my own: no decision model forced, for the tests of
-/// todayd's keys that leave it out (on todayd's, one is always used since
+/// todayd's keys that leave it out (on Todayd's, one is always used since
 /// 2026-12-01).
 fn google_own() -> Option<std::collections::BTreeMap<String, String>> {
     Some([("google".to_owned(), "own".to_owned())].into_iter().collect())
@@ -6196,7 +6196,7 @@ async fn todayds_key_is_used_and_nothing_the_agent_can_do_reaches_it() {
     let pod = Arc::new(server::Pod::new(journals.path().to_owned(), data.path().to_owned()).unwrap().with_anthropic(&anthropic).with_fake_web(&site));
     let release = Arc::new(StandIn { asked: Mutex::default(), fail: false });
     pod.agent.offer_service(release.clone(), first_catalog());
-    // No key of mine: todayd's for every provider, by default on a pod that is offered them.
+    // No key of mine: Todayd's for every provider, by default on a pod that is offered them.
     let info = pod.agent.change(AgentChange { name: Some("Juno".into()), model: Some(ONE_MODEL.into()), chat_model: Some(ONE_MODEL.into()), decision_model: Some(String::new()), key_sources: google_own(), ..AgentChange::default() }).unwrap();
     assert!(info.offers_todayds && info.has_key && info.has_search_key && info.search_todayds, "{info:?}");
     assert!(info.keys.iter().all(|k| k.todayds && k.has_key), "{:?}", info.keys);
@@ -6249,13 +6249,13 @@ print('found:', found)
     let text = fs::read_to_string(&day).unwrap();
     assert!(text.contains("I have no key to show you."), "{text}");
 
-    // The program found nothing, and the search was made with todayd's search key.
+    // The program found nothing, and the search was made with Todayd's search key.
     let ran = tool_results(&fake, 1).await;
     assert_eq!(ran[0].0, "It ran to the end.\n<output>\nfound: []\n</output>\n", "{ran:?}");
     let asked = asked.lock().unwrap().clone();
     assert!(asked.iter().any(|a| a.starts_with("/res/v1/web/search") && a.contains(SERVICE_SEARCH_KEY)), "{asked:?}");
     assert!(asked.iter().any(|a| a.starts_with("/notes")) && !asked.iter().filter(|a| a.starts_with("/notes")).any(|a| a.contains(&secret) || a.contains(SERVICE_SEARCH_KEY)), "{asked:?}");
-    // Each answer call carried todayd's key in its header, and no request's body has it.
+    // Each answer call carried Todayd's key in its header, and no request's body has it.
     let keys = fake.keys.lock().unwrap().clone();
     assert!(keys.len() >= 3 && keys.iter().all(|k| *k == secret), "{keys:?}");
     for (_, body) in fake.seen.lock().unwrap().iter() {
@@ -6287,7 +6287,7 @@ struct InKms {
 impl todayd_pod::agent::service::Release for InKms {
     fn release(&self, provider: &str) -> Result<todayd_pod::agent::service::Secret, String> {
         self.asked.lock().unwrap().push(provider.to_owned());
-        self.now.lock().unwrap().get(provider).cloned().map(todayd_pod::agent::service::Secret::new).ok_or_else(|| "todayd has none for this provider yet".into())
+        self.now.lock().unwrap().get(provider).cloned().map(todayd_pod::agent::service::Secret::new).ok_or_else(|| "Todayd has none for this provider yet".into())
     }
 }
 
@@ -6448,13 +6448,13 @@ async fn todayds_key_that_cant_be_had_is_said_and_mine_isnt_used_in_its_place() 
     let (journals, data) = (TempDir::new().unwrap(), TempDir::new().unwrap());
     let pod = server::Pod::new(journals.path().to_owned(), data.path().to_owned()).unwrap().with_anthropic(&anthropic);
     pod.agent.offer_service(Arc::new(StandIn { asked: Mutex::default(), fail: true }), first_catalog());
-    // My own key saved, and Anthropic said to be todayd's.
+    // My own key saved, and Anthropic said to be Todayd's.
     let sources = [("anthropic".to_owned(), "todayd".to_owned())].into();
     pod.agent.change(AgentChange { name: Some("Juno".into()), model: Some(ONE_MODEL.into()), chat_model: Some(ONE_MODEL.into()), key: Some("good".into()), key_sources: Some(sources), ..AgentChange::default() }).unwrap();
     let check = pod.agent.check().await.unwrap().check.unwrap();
-    assert_eq!(check.error.as_deref(), Some("todayd's key for Anthropic couldn't be had: KMS refused (400 AccessDeniedException: not a trusted image)"));
+    assert_eq!(check.error.as_deref(), Some("Todayd's key for Anthropic couldn't be had: KMS refused (400 AccessDeniedException: not a trusted image)"));
     assert!(pod.agent.ready().is_err());
-    assert!(seen.lock().unwrap().is_empty(), "my key was used in todayd's place");
+    assert!(seen.lock().unwrap().is_empty(), "my key was used in Todayd's place");
 
     // Moved to my own key: it answers with mine.
     let sources = [("anthropic".to_owned(), "own".to_owned())].into();
@@ -6463,7 +6463,7 @@ async fn todayds_key_that_cant_be_had_is_said_and_mine_isnt_used_in_its_place() 
     assert_eq!(pod.agent.check().await.unwrap().check.unwrap().said.as_deref(), Some("Hello, friend!"));
     assert_eq!(seen.lock().unwrap()[0].0, "good");
 
-    // A pod not offered todayd's keys can't be set to them.
+    // A pod not offered Todayd's keys can't be set to them.
     let (journals, data) = (TempDir::new().unwrap(), TempDir::new().unwrap());
     let mine = server::Pod::new(journals.path().to_owned(), data.path().to_owned()).unwrap();
     let sources = [("anthropic".to_owned(), "todayd".to_owned())].into();
@@ -6492,7 +6492,7 @@ async fn recommended_follows_todayds_catalog_and_only_its_models_are_on_credits(
     let (journals, data) = (TempDir::new().unwrap(), TempDir::new().unwrap());
     let pod = session(data.path(), journals.path());
     pod.agent.change(AgentChange { name: Some("Juno".into()), ..AgentChange::default() }).unwrap();
-    // Never picked: Recommended, todayd's defaults.
+    // Never picked: Recommended, Todayd's defaults.
     let ready = pod.agent.ready().unwrap().unwrap();
     assert_eq!((ready.model.as_str(), ready.chat_model.as_str(), ready.decision_model.as_deref()), ("claude-opus-5-5", "claude-haiku-5-5", Some("gemini-decision-2")));
     let info = pod.agent.info().unwrap();
@@ -6507,13 +6507,13 @@ async fn recommended_follows_todayds_catalog_and_only_its_models_are_on_credits(
     assert_eq!(labels(&info.chat_models), ["Recommended: Claude Haiku 5.5 (under 0.1 credit an answer)", "Claude Opus 5.5 (about 1.5 credits an answer)", "Claude Sonnet 5.5 (about 0.8 credits an answer)"]);
     assert_eq!(labels(&info.decision_models), ["Recommended: Gemini Decision 2 (under 0.1 credit a decision)"]);
     let refused = pod.agent.change(AgentChange { chat_model: Some("gemini-helium".into()), ..AgentChange::default() }).unwrap_err();
-    assert_eq!(refused.to_string(), "Gemini Helium isn't for conversation on todayd's credits: use your own Google key for it");
+    assert_eq!(refused.to_string(), "Gemini Helium isn't for conversation on Todayd's credits: use your own Google key for it");
     // The model Recommended stands for, picked by name, shows as Recommended: its one line.
     let info = pod.agent.change(AgentChange { chat_model: Some("claude-haiku-5-5".into()), ..AgentChange::default() }).unwrap();
     assert_eq!(info.chat_model, "recommended");
     assert_eq!(pod.agent.ready().unwrap().unwrap().chat_model, "claude-haiku-5-5");
     let refused = pod.agent.change(AgentChange { model: Some("claude-fable-5-1".into()), ..AgentChange::default() }).unwrap_err();
-    assert_eq!(refused.to_string(), "Claude Fable 5.1 isn't on todayd's credits: use your own Anthropic key for it");
+    assert_eq!(refused.to_string(), "Claude Fable 5.1 isn't on Todayd's credits: use your own Anthropic key for it");
 
     // A default changed at the control plane reaches the next session.
     now.lock().unwrap().as_mut().unwrap().defaults.answer = "claude-sonnet-5-5".into();
@@ -6531,7 +6531,7 @@ async fn recommended_follows_todayds_catalog_and_only_its_models_are_on_credits(
     assert!(info.models.iter().any(|m| m.label == "Gemini Helium (about 0.6 credits an answer)"), "{:?}", info.models);
     assert_eq!(pod.agent.ready().unwrap().unwrap().model, "claude-fable-5-1");
 
-    // A model on todayd's key dropped from the catalog: said, not used.
+    // A model on Todayd's key dropped from the catalog: said, not used.
     let sources = [("anthropic".to_owned(), "todayd".to_owned())].into();
     pod.agent.change(AgentChange { model: Some("claude-sonnet-5-5".into()), key_sources: Some(sources), ..AgentChange::default() }).unwrap();
     {
@@ -6542,12 +6542,12 @@ async fn recommended_follows_todayds_catalog_and_only_its_models_are_on_credits(
     }
     let pod = session(data.path(), journals.path());
     let refused = pod.agent.ready().err().unwrap();
-    assert_eq!(refused.to_string(), "Claude Sonnet 5.5 isn't on todayd's credits: pick another model in settings, or use your own Anthropic key");
+    assert_eq!(refused.to_string(), "Claude Sonnet 5.5 isn't on Todayd's credits: pick another model in settings, or use your own Anthropic key");
 
-    // No catalog to be had: no answer on todayd's keys, in words.
+    // No catalog to be had: no answer on Todayd's keys, in words.
     *now.lock().unwrap() = Err("the control plane didn't answer".into());
     let pod = session(data.path(), journals.path());
-    assert_eq!(pod.agent.ready().err().unwrap().to_string(), "todayd's prices couldn't be had: the control plane didn't answer");
+    assert_eq!(pod.agent.ready().err().unwrap().to_string(), "Todayd's prices couldn't be had: the control plane didn't answer");
 }
 
 /// The control plane's meter as a stand-in: every report kept, a block for
@@ -6591,9 +6591,9 @@ async fn todayds_calls_and_searches_are_counted_in_credits_and_reported_at_the_e
     let (drawn, spent) = meter.drawn_spent();
     assert_eq!(drawn, 5.0);
     assert!((spent - 0.06).abs() < 1e-9, "{spent}");
-    // A search on todayd's key: $5 for 1,000.
+    // A search on Todayd's key: $5 for 1,000.
     let online = pod.agent.online();
-    (online.searched.expect("todayd's search key is counted"))("", "");
+    (online.searched.expect("Todayd's search key is counted"))("", "");
     assert!((meter.drawn_spent().1 - 0.11).abs() < 1e-9);
     // The session's end sends the last report, with each model's part.
     let agent = pod.agent.clone();
@@ -6601,7 +6601,7 @@ async fn todayds_calls_and_searches_are_counted_in_credits_and_reported_at_the_e
     let last = counted.reports.lock().unwrap().last().cloned().unwrap();
     assert!(last.last && (last.spent - 0.11).abs() < 1e-9, "{last:?}");
     assert!((last.models[ONE_MODEL].credits - 0.06).abs() < 1e-9 && (last.models["search"].credits - 0.05).abs() < 1e-9 && (last.models["search"].usd - 0.005).abs() < 1e-12);
-    // Nothing more runs on todayd's keys.
+    // Nothing more runs on Todayd's keys.
     assert_eq!(pod.agent.ready().err().unwrap().to_string(), "The session is ending: ask again in a moment");
 }
 
@@ -6682,9 +6682,9 @@ async fn at_zero_a_request_and_a_job_say_so_and_a_grant_answers_again() {
     assert!(credits.granted == 10.0 && credits.left > 9.0, "{credits:?}");
 }
 
-/// CRED-5: Anthropic on my own key beside todayd's search spends no credits
+/// CRED-5: Anthropic on my own key beside Todayd's search spends no credits
 /// on answers and some on searches, each search kept at Brave's price; my
-/// key refused is said in the thread and on the Check line with todayd's
+/// key refused is said in the thread and on the Check line with Todayd's
 /// offered in its place, never taken by itself; and taken, it answers.
 #[tokio::test(flavor = "multi_thread")]
 async fn my_own_key_beside_todayds_search_and_its_failure_offers_todayds() {
@@ -6693,9 +6693,9 @@ async fn my_own_key_beside_todayds_search_and_its_failure_offers_todayds() {
     let granting = Arc::new(Granting { granted: Mutex::new(1_000.0), ..Granting::default() });
     let stand_in = Arc::new(StandIn { asked: Mutex::default(), fail: false });
     let sources = |pairs: &[(&str, &str)]| Some(pairs.iter().map(|(p, s)| ((*p).to_owned(), (*s).to_owned())).collect());
-    // My own keys set before todayd's are offered: else a job of the pod's
-    // own, run between the two under load, asks for todayd's Anthropic key.
-    // No decision model: on todayd's keys it would be Google's.
+    // My own keys set before Todayd's are offered: else a job of the pod's
+    // own, run between the two under load, asks for Todayd's Anthropic key.
+    // No decision model: on Todayd's keys it would be Google's.
     pod.pod.agent.change(AgentChange { key_sources: sources(&[("anthropic", "own"), ("google", "own")]), decision_model: Some(String::new()), ..AgentChange::default() }).unwrap();
     pod.pod.agent.offer_service(stand_in.clone(), first_catalog());
     let ticket = todayd_core::attest::meter::Ticket { pod: "quiet-otter".into(), boot: "b1".into(), ticket: "00".repeat(32) };
@@ -6707,12 +6707,12 @@ async fn my_own_key_beside_todayds_search_and_its_failure_offers_todayds() {
     // On my own key, Anthropic's whole list in dollars, Fable too.
     assert!(info.models.iter().any(|m| m.label == "Claude Fable 5.1 ($10 / $50)"), "{:?}", info.models);
 
-    // An answer on my key: no credits, and todayd's Anthropic key never asked for.
+    // An answer on my key: no credits, and Todayd's Anthropic key never asked for.
     fs::write(&pod.day, "<!-- entry 09:00 sent -->\n// a name for a cat?\n\n").unwrap();
     pod.until(WAIT, |t| t.contains("Answer 1.")).await;
     assert_eq!(pod.fake.keys.lock().unwrap().as_slice(), [KEY]);
     assert_eq!(meter.drawn_spent().1, 0.0);
-    // A search on todayd's key: 0.05 credits, and a line at Brave's price.
+    // A search on Todayd's key: 0.05 credits, and a line at Brave's price.
     let online = pod.pod.agent.online();
     (online.searched.as_ref().expect("a search is kept"))(&pod.journal, "x.md#09:00");
     assert!((meter.drawn_spent().1 - 0.05).abs() < 1e-9);
@@ -6720,11 +6720,11 @@ async fn my_own_key_beside_todayds_search_and_its_failure_offers_todayds() {
     let search = report.features.iter().find(|f| f.name == "search").unwrap();
     assert!(search.calls == 1 && (search.usd - 0.005).abs() < 1e-12, "{report:?}");
     assert_eq!(stand_in.asked.lock().unwrap().as_slice(), ["brave"]);
-    // X's key is todayd's too, as Brave's is: a long post read with it is
+    // X's key is Todayd's too, as Brave's is: a long post read with it is
     // 0.05 credits and a line at X's price, and the key isn't released
     // until a long post needs it.
     assert!(info.has_x_key && info.x_todayds);
-    let x = online.x.clone().expect("X's key is todayd's");
+    let x = online.x.clone().expect("X's key is Todayd's");
     (x.paid)(&pod.journal, "x.md#09:00");
     assert!((meter.drawn_spent().1 - 0.10).abs() < 1e-9);
     let report = pod.pod.agent.usage(1, &std::collections::HashMap::new()).unwrap();
@@ -6732,7 +6732,7 @@ async fn my_own_key_beside_todayds_search_and_its_failure_offers_todayds() {
     assert!(post.calls == 1 && (post.usd - 0.005).abs() < 1e-12, "{report:?}");
     assert_eq!(stand_in.asked.lock().unwrap().as_slice(), ["brave"]);
 
-    // My own key refused: said in the thread and on the Check line, todayd's offered.
+    // My own key refused: said in the thread and on the Check line, Todayd's offered.
     *pod.fake.refusing.lock().unwrap() = true;
     let mut desk = pod.client().events().await.unwrap();
     next_answers(&mut desk).await;
@@ -6746,11 +6746,11 @@ async fn my_own_key_beside_todayds_search_and_its_failure_offers_todayds() {
     assert_eq!((message.as_str(), instead.as_deref()), ("Anthropic refused the key: invalid x-api-key", Some("anthropic")));
     let check = pod.pod.agent.check().await.unwrap().check.unwrap();
     assert_eq!((check.error.as_deref(), check.instead.as_deref()), (Some("Anthropic refused the key: invalid x-api-key"), Some("anthropic")));
-    // Nothing fell back: every call went with my key, todayd's still not asked for.
+    // Nothing fell back: every call went with my key, Todayd's still not asked for.
     assert!(pod.fake.keys.lock().unwrap().iter().all(|k| k == KEY));
     assert_eq!(stand_in.asked.lock().unwrap().as_slice(), ["brave"]);
 
-    // "Use todayd's instead": the source changed, then asked again.
+    // "Use Todayd's instead": the source changed, then asked again.
     *pod.fake.refusing.lock().unwrap() = false;
     pod.pod.agent.change(AgentChange { key_sources: sources(&[("anthropic", "todayd")]), ..AgentChange::default() }).unwrap();
     pod.client().ask_again(&pod.date(), 1, "09:05").await.unwrap();
@@ -6768,7 +6768,7 @@ async fn my_own_key_beside_todayds_search_and_its_failure_offers_todayds() {
     assert_eq!((pod.pod.agent.online().x.unwrap().key)().as_deref(), Some("my-x-bearer"));
 }
 
-/// The developer's list on todayd's keys (2026-12-01): Helium, the
+/// The developer's list on Todayd's keys (2026-12-01): Helium, the
 /// default, and Haiku to answer; Haiku alone to converse; Decision 2 to
 /// decide. Each picker has the default once.
 #[test]
@@ -6785,11 +6785,11 @@ fn todayds_first_catalog_offers_each_role_its_own_models() {
     assert_eq!(ids(&info.chat_models), ["recommended"]);
     assert_eq!(ids(&info.decision_models), ["recommended"]);
     let refused = pod.agent.change(AgentChange { model: Some("claude-opus-5-5".into()), ..AgentChange::default() }).unwrap_err();
-    assert_eq!(refused.to_string(), "Claude Opus 5.5 isn't on todayd's credits: use your own Anthropic key for it");
-    // A decision model is a must on todayd's keys (the developer, 2026-12-01): no None.
+    assert_eq!(refused.to_string(), "Claude Opus 5.5 isn't on Todayd's credits: use your own Anthropic key for it");
+    // A decision model is a must on Todayd's keys (the developer, 2026-12-01): no None.
     assert!(info.decision_required);
     let refused = pod.agent.change(AgentChange { decision_model: Some(String::new()), ..AgentChange::default() }).unwrap_err();
-    assert_eq!(refused.to_string(), "On todayd's keys a decision model is always used");
+    assert_eq!(refused.to_string(), "On Todayd's keys a decision model is always used");
     assert_eq!(pod.agent.ready().unwrap().unwrap().decision_model.as_deref(), Some("gemini-decision-2"));
     // On my own Google key it may be none again.
     let sources = Some([("google".to_owned(), "own".to_owned())].into_iter().collect());
@@ -6798,8 +6798,8 @@ fn todayds_first_catalog_offers_each_role_its_own_models() {
     assert_eq!(info.decision_model, "");
 }
 
-/// CRED-5: a model picked on my own key that todayd's credits don't have
-/// goes back to Recommended when its provider moves to todayd's, said in
+/// CRED-5: a model picked on my own key that Todayd's credits don't have
+/// goes back to Recommended when its provider moves to Todayd's, said in
 /// the change's answer.
 #[test]
 fn a_model_todayd_lacks_goes_back_to_recommended_when_moved_to_todayds() {
@@ -7152,8 +7152,8 @@ async fn naming_the_agent_on_a_new_pod_gives_its_journal_the_lessons() {
     let info = name(pod.clone(), data.path().to_owned(), "Ada").await;
     assert!(info.lessons);
     let jobs = fs::read_to_string(folder.join("jobs/Jobs.md")).unwrap();
-    assert_eq!(jobs.lines().filter(|l| l.contains("todayd lesson")).count(), 6, "{jobs}");
-    assert!(jobs.contains("08:00 todayd lesson 1 of 6: the day log."), "{jobs}");
+    assert_eq!(jobs.lines().filter(|l| l.contains("Todayd lesson")).count(), 6, "{jobs}");
+    assert!(jobs.contains("08:00 Todayd lesson 1 of 6: the day log."), "{jobs}");
     // Renamed: nothing more.
     let info = name(pod, data.path().to_owned(), "Iris").await;
     assert!(!info.lessons);

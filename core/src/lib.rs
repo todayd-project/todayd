@@ -1,4 +1,4 @@
-//! todayd's core, shared by the desktop app and the pod: the day log format,
+//! Todayd's core, shared by the desktop app and the pod: the day log format,
 //! the journal's files, settings, templates, the runner and tools. Nothing
 //! here knows about Tauri or a window; the app and the pod wrap it
 //! (docs/architecture.md, "Shape").

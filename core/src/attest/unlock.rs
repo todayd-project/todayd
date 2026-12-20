@@ -96,7 +96,7 @@ pub struct Unlock {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub time_zone: Option<String>,
     /// The control plane's ticket for this start of the sandbox, which its
-    /// meter of todayd's credits opens with (meter.rs), passed on as the
+    /// meter of Todayd's credits opens with (meter.rs), passed on as the
     /// session's answer gave it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub meter: Option<super::meter::Ticket>,

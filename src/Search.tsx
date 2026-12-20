@@ -787,7 +787,7 @@ export function Search({ focus, onShow, onShowNote, onShowReminder, onShowFact, 
           ref={input}
           value={query}
           onChange={(e) => onType(e.target.value)}
-          placeholder={only ? `Search ${TYPES.find((t) => t.only === only)!.label.toLowerCase()}` : "Search todayd"}
+          placeholder={only ? `Search ${TYPES.find((t) => t.only === only)!.label.toLowerCase()}` : "Search Todayd"}
           aria-label="Search"
           // A phone's keyboard says Search on its Enter, which asks for the answer.
           enterKeyHint="search"
