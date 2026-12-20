@@ -1,6 +1,6 @@
 # todayd
 
-A note-taking app built on plain markdown files: a daily log where today is the focus, notes by subject, and an agent that works in both. The files on disk are the source of truth, and the app never rewrites them in ways you didn't ask for.
+A daily journal with an agent in it, on plain markdown files: a log where today is the focus, notes by subject, and an agent that works in both. The files on disk are the source of truth, and the app never rewrites them in ways you didn't ask for.
 
 The name reads as "today daemon".
 

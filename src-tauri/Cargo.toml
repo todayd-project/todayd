@@ -1,7 +1,7 @@
 [package]
 name = "todayd"
 version.workspace = true
-description = "AI-assisted note-taking on plain markdown files"
+description = "A daily journal with an agent in it, on plain markdown files"
 edition.workspace = true
 license.workspace = true
 
