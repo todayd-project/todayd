@@ -1,6 +1,6 @@
 # todayd
 
-A daily journal with an agent in it, on plain markdown files: a desktop and phone app (Tauri 2, Rust, React, CodeMirror 6). The files on disk are the source of truth; the app must never rewrite them in ways the user didn't ask for.
+An agent that turns quick bursts of thought into a living knowledge base: a daily journal on plain markdown files with an agent in it, as a desktop and phone app (Tauri 2, Rust, React, CodeMirror 6). The files on disk are the source of truth; the app must never rewrite them in ways the user didn't ask for.
 
 The name reads as "today daemon". The theme of the app and its backend services is a good day: having a productive day every day.
 

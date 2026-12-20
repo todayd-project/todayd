@@ -1,7 +1,7 @@
 [package]
 name = "todayd"
 version.workspace = true
-description = "A daily journal with an agent in it, on plain markdown files"
+description = "An agent that turns quick bursts of thought into a living knowledge base"
 edition.workspace = true
 license.workspace = true
 

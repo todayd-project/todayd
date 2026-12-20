@@ -1,6 +1,8 @@
 # todayd
 
-A daily journal with an agent in it, on plain markdown files: a log where today is the focus, notes by subject, and an agent that works in both. The files on disk are the source of truth, and the app never rewrites them in ways you didn't ask for.
+An agent that turns quick bursts of thought into a living knowledge base.
+
+You write your day as it happens, in a daily log on plain markdown files. The agent lives in that log: it answers there, and gathers what you wrote into notes by subject that stay current as you keep writing. The files on disk are the source of truth, and the app never rewrites them in ways you didn't ask for.
 
 The name reads as "today daemon".
 
