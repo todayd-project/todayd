@@ -1752,7 +1752,7 @@ pub fn run() {
             search::search,
             search::search_meaning,
             search::search_answer,
-            search::search_words,
+            search::search_hints,
             search::search_locate,
             search::search_spans,
             search::search_ready,

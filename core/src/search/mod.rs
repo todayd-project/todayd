@@ -14,6 +14,7 @@
 //! by `open`; `catch_up` then builds it from the day files.
 
 mod found;
+mod hints;
 pub mod links;
 pub mod meaning;
 pub mod more;
@@ -59,7 +60,7 @@ use crate::{
 
 /// Changes when what is indexed, or how, changes: an index from another
 /// version is rebuilt.
-const VERSION: &str = "todayd-search 3";
+const VERSION: &str = "todayd-search 4";
 const TOKENIZER: &str = "words";
 /// How fast a match's weight falls with its day's age: halved every this
 /// many days, down to `OLDEST_WEIGHT` (docs/epics/search.md, Design).
@@ -123,6 +124,9 @@ struct Fields {
     ordinal: Field,
     label: Field,
     text: Field,
+    /// The words I wrote in it, whole, without the agent's, addresses and
+    /// code: what the search box suggests (`hints`). Never searched.
+    mine: Field,
     size: Field,
     mtime: Field,
 }
@@ -140,10 +144,14 @@ fn schema() -> (Schema, Fields) {
             TextFieldIndexing::default().set_tokenizer(TOKENIZER).set_index_option(IndexRecordOption::WithFreqs),
         ),
     );
+    let mine = b.add_text_field(
+        "mine",
+        TextOptions::default().set_indexing_options(TextFieldIndexing::default().set_tokenizer(hints::TOKENIZER).set_index_option(IndexRecordOption::Basic)),
+    );
     let size = b.add_u64_field("size", FAST);
     let mtime = b.add_u64_field("mtime", FAST);
     let links = b.add_u64_field("links", FAST);
-    (b.build(), Fields { day, links, kind, ordinal, label, text, size, mtime })
+    (b.build(), Fields { day, links, kind, ordinal, label, text, mine, size, mtime })
 }
 
 fn search_error(e: TantivyError) -> Error {
@@ -266,6 +274,7 @@ impl SearchIndex {
 
     fn with(index: tantivy::Index, root: &Path) -> std::result::Result<Self, Unopened> {
         index.tokenizers().register(TOKENIZER, words::Words);
+        index.tokenizers().register(hints::TOKENIZER, hints::Mine);
         let writer = index.writer_with_num_threads(1, WRITER_MEMORY).map_err(|e| match e {
             TantivyError::LockFailure(..) => Unopened::Busy(Error::new("busy", "The search index is in use by another copy of Todayd")),
             e => Unopened::Unusable(e.to_string()),
@@ -407,10 +416,12 @@ impl SearchIndex {
         let stamp = read.as_ref().map(|(stamp, _)| (*stamp, said));
         if let Some(((size, mtime), bytes)) = read {
             let log = DayLog::parse(&String::from_utf8_lossy(&bytes));
-            let parts = std::iter::once((Kind::Preamble, 0, "", Cow::Borrowed(without_subtitle(&log.preamble))))
-                .chain(log.sections.iter().enumerate().map(|(i, s)| (Kind::Section, i, s.fields.id.as_str(), Cow::Borrowed(s.body.as_str()))))
-                .chain(log.entries.iter().enumerate().map(|(i, e)| (Kind::Entry, i, e.label(), entry_words(e).into())));
-            for (kind, ordinal, label, text) in parts {
+            // Each part with its words, and those of them I wrote (`hints`).
+            let preamble = without_subtitle(&log.preamble);
+            let parts = std::iter::once((Kind::Preamble, 0, "", Cow::Borrowed(preamble), hints::said(preamble)))
+                .chain(log.sections.iter().enumerate().map(|(i, s)| (Kind::Section, i, s.fields.id.as_str(), Cow::Borrowed(s.body.as_str()), hints::section_said(s))))
+                .chain(log.entries.iter().enumerate().map(|(i, e)| (Kind::Entry, i, e.label(), entry_words(e).into(), hints::entry_said(e))));
+            for (kind, ordinal, label, text, mine) in parts {
                 let text: &str = &text;
                 if text.trim().is_empty() {
                     continue;
@@ -428,6 +439,9 @@ impl SearchIndex {
                 doc.add_text(f.text, text);
                 if !noted.is_empty() {
                     doc.add_text(f.text, &noted);
+                }
+                if !mine.trim().is_empty() {
+                    doc.add_text(f.mine, &mine);
                 }
                 writer.add_document(doc).map_err(search_error)?;
             }
@@ -460,40 +474,6 @@ impl SearchIndex {
             self.dirty.store(true, Ordering::SeqCst);
         }
         committed.map(|_| ()).map_err(search_error)
-    }
-
-    /// The index's words that start as `start` does (folded here, as the
-    /// index folds), the most used first, at most `limit`: what the search
-    /// box suggests while a word is typed, with no search run (the
-    /// developer, 2026-12-12: a search at every key was sluggish, and when
-    /// the results would change was a guess). Read from the terms alone,
-    /// no document. Words in letters and digits only: Korean is indexed as
-    /// pairs of syllables, which are no words to show. None for a start
-    /// under two letters, and never `start` itself.
-    pub fn words_starting(&self, start: &str, limit: usize) -> Result<Vec<String>> {
-        let start = words::fold(start.trim());
-        let plain = |word: &str| word.chars().all(|c| c.is_alphanumeric() && c < '\u{1100}');
-        if start.chars().count() < 2 || !plain(&start) || limit == 0 {
-            return Ok(Vec::new());
-        }
-        if self.ready() {
-            self.commit()?;
-        }
-        let searcher = self.reader.searcher();
-        let mut found: HashMap<String, u32> = HashMap::new();
-        for segment in searcher.segment_readers() {
-            let index = segment.inverted_index(self.f.text).map_err(search_error)?;
-            let mut stream = index.terms().range().ge(start.as_bytes()).into_stream()?;
-            while stream.advance() && stream.key().starts_with(start.as_bytes()) {
-                let Ok(word) = std::str::from_utf8(stream.key()) else { continue };
-                if word != start && plain(word) {
-                    *found.entry(word.to_owned()).or_default() += stream.value().doc_freq;
-                }
-            }
-        }
-        let mut found: Vec<(String, u32)> = found.into_iter().collect();
-        found.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-        Ok(found.into_iter().take(limit).map(|(word, _)| word).collect())
     }
 
     /// The best `limit` entries and sections that have every word of

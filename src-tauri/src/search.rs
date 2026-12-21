@@ -159,17 +159,20 @@ pub(crate) fn search_ready(state: State<AppState>, open: State<Search>) -> Resul
     Ok(open_index(&state, &open)?.1.is_some_and(|index| index.ready()))
 }
 
-/// How many words the search box suggests for the one being typed.
+/// How many words the search box suggests.
 const WORDS_SUGGESTED: usize = 6;
 
-/// The index's words that start as the word being typed does, the most
-/// used first: suggested under the search box, no search run.
+/// The words I am likely to type next in the search box, for its text so
+/// far (`SearchIndex::hints`): mine, those that go with the words already
+/// typed first, then those searched before. Suggested under the box, no
+/// search run.
 #[tauri::command(async)]
-pub(crate) fn search_words(state: State<AppState>, open: State<Search>, start: &str) -> Result<Vec<String>> {
-    Ok(match open_index(&state, &open)?.1 {
-        Some(index) => index.words_starting(start, WORDS_SUGGESTED)?,
-        None => Vec::new(),
-    })
+pub(crate) fn search_hints(app: AppHandle, state: State<AppState>, open: State<Search>, typed: &str) -> Result<Vec<String>> {
+    let (journal, index) = open_index(&state, &open)?;
+    let Some(index) = index else { return Ok(Vec::new()) };
+    let today = journal::today(settings::read(journal.root()).day_start);
+    let searched = search::recent::list(&crate::config_dir(&app)?);
+    index.hints(typed, &searched, &today, WORDS_SUGGESTED)
 }
 
 #[derive(Serialize)]

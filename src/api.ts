@@ -1253,8 +1253,12 @@ export const api = {
    * which the page says in the answer's place.
    */
   searchAnswer: (query: string, shown: SearchShown[]) => invoke<string | null>("search_answer", { query, shown }),
-  /** The index's words that start as `start` does, the most used first: suggested while a word is typed, no search run. */
-  searchWords: (start: string) => invoke<string[]>("search_words", { start }),
+  /**
+   * The words I am likely to type next, for the search box's text so far: my own, those that go with the
+   * words already typed first, then those searched before; after a space, before any letter, only the
+   * first kind. Suggested under the box, no search run.
+   */
+  searchHints: (typed: string) => invoke<string[]>("search_hints", { typed }),
   /** This computer's recent searches, the newest first (across journals, not synced). */
   recentSearches: () => invoke<string[]>("recent_searches"),
   /** Remembers a search a result was opened from; resolves with all the recent searches. */

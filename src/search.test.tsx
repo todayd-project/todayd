@@ -27,7 +27,7 @@ const answers: { query: string; shown: SearchShown[]; say: (answer: string | nul
 const meant: { query: string; answer: (results: SearchResults & { meaning: boolean }) => void }[] = [];
 let meaningOn = false;
 /** Whether the index is built, and the app's `search-ready` event. */
-const index = { built: true, ready: () => {}, words: [] as string[] };
+const index = { built: true, ready: () => {}, words: [] as string[], next: [] as string[] };
 /** This computer's recent searches, as the app keeps them (search/recent.rs, simplified). */
 let recent: string[] = [];
 vi.mock("./api", () => ({
@@ -38,7 +38,12 @@ vi.mock("./api", () => ({
         ? new Promise((answer) => meant.push({ query, answer }))
         : Promise.resolve({ ready: true, found: [], when: null, words: query, meaning: false }),
     searchAnswer: (query: string, shown: SearchShown[]) => new Promise<string | null>((say, fail) => answers.push({ query, shown, say, fail: (why = "Could not reach the pod") => fail({ kind: "offline", message: why }) })),
-    searchWords: (start: string) => Promise.resolve(index.words.filter((w) => w.startsWith(start.toLowerCase()) && w !== start.toLowerCase())),
+    // The core's hints, simplified: the words that start as the last one typed (two letters or more); after a space, `next`.
+    searchHints: (typed: string) => {
+      const start = /(\S*)$/.exec(typed)![1].toLowerCase();
+      if (!start) return Promise.resolve(index.next);
+      return Promise.resolve(start.length < 2 ? [] : index.words.filter((w) => w.startsWith(start) && w !== start));
+    },
     searchReady: () => Promise.resolve(index.built),
     recentSearches: () => Promise.resolve(recent),
     recordSearch: (query: string) => Promise.resolve((recent = [query, ...recent.filter((r) => r !== query)])),
@@ -127,6 +132,7 @@ beforeEach(async () => {
   vi.useFakeTimers();
   index.built = true;
   index.words = [];
+  index.next = [];
   asked.length = 0;
   answers.length = 0;
   meant.length = 0;
@@ -257,7 +263,7 @@ describe("the search page", () => {
     expect(closed).toBe(1);
   });
 
-  it("runs no search while I type: the index's words and the searches made before are suggested, and Enter searches", async () => {
+  it("runs no search while I type: the words likely next and the searches made before are suggested, and Enter searches", async () => {
     // The developer, 2026-12-12: a search at every key was sluggish, and when the results would change was a guess.
     index.words = ["dentist", "dental", "dent", "denver"];
     recent = ["dentist friday", "plumber"];
@@ -268,13 +274,19 @@ describe("the search page", () => {
     await type("de");
     await act(async () => vi.advanceTimersByTime(2000));
     expect(asked).toHaveLength(0);
-    // A search made before that starts so, then the words, as the index gave them.
+    // A search made before that starts so, then the words, in the order the core gave them.
     expect(suggested()).toEqual(["dentist friday", "dentist", "dental", "dent", "denver"]);
     expect(document.querySelector("[data-enter-hint]")?.textContent).toBe("Enter to search");
     // A word picked ends the one being typed, and searches nothing: the next word is typed.
+    index.next = ["floss", "plan"];
     await act(async () => document.querySelector<HTMLButtonElement>('[data-word="dental"]')!.click());
     expect(box().value).toBe("dental ");
     expect(asked).toHaveLength(0);
+    // After the space, before any letter: the words that go with it, each added whole when picked.
+    expect(suggested()).toEqual(["dental floss", "dental plan"]);
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-word="floss"]')!.click());
+    expect(box().value).toBe("dental floss ");
+    index.next = [];
     await type("dental floss at den");
     expect(suggested()).toEqual(["dental floss at dentist", "dental floss at dental", "dental floss at dent", "dental floss at denver"]);
     // The arrows pick one, Enter takes it; up from the first is back in what I typed.
@@ -284,7 +296,7 @@ describe("the search page", () => {
     await press("Enter");
     expect(box().value).toBe("dental floss at dentist ");
     expect(asked).toHaveLength(0);
-    // After a space, one letter: no words asked for.
+    // After a space, one letter the core has nothing for: no words.
     await type("dental floss at dentist f");
     expect(suggested()).toEqual([]);
     // Enter searches what is typed.

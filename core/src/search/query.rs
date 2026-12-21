@@ -78,7 +78,7 @@ const PARTICLES: [&str; 24] = [
 /// pronouns, prepositions, the verbs that hold a question together and the
 /// words that ask it. Not searched for beside any other word. Short on
 /// purpose: no word that is also a name or a thing (will, may, us, can).
-const SMALL: [&str; 52] = [
+pub(super) const SMALL: [&str; 52] = [
     "a", "an", "the", "i", "me", "my", "we", "our", "you", "your", "it", "its", "this", "that", "these", "those", "is", "are", "was", "were",
     "be", "been", "am", "do", "does", "did", "have", "has", "had", "of", "to", "in", "on", "at", "for", "with", "from", "by", "about", "as",
     "and", "or", "but", "what", "when", "where", "which", "who", "whose", "why", "how", "s",
@@ -273,7 +273,7 @@ fn typos_for(word: &str) -> u8 {
 /// `word` without its trailing Korean particles (two at most: 회의에서는 →
 /// 회의), when what remains is two syllables or more, or ends in a letter
 /// or digit that isn't Korean.
-fn without_particles(mut word: &str) -> &str {
+pub(super) fn without_particles(mut word: &str) -> &str {
     for _ in 0..2 {
         let Some(rest) = PARTICLES.iter().find_map(|p| word.strip_suffix(p)) else { break };
         let syllables = rest.chars().rev().take_while(|&c| hangul(c)).count();

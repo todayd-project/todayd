@@ -37,6 +37,17 @@ pub(super) fn fold(word: &str) -> String {
 
 /// The words of `text`, with their byte ranges, in order.
 pub fn split(text: &str) -> Vec<Token> {
+    split_as(text, true)
+}
+
+/// The words of `text` as they are written: `split`, but a run of Hangul
+/// is one word (회의에서), not its pairs. What the search box suggests
+/// (`hints`); nothing is searched by these.
+pub(super) fn whole(text: &str) -> Vec<Token> {
+    split_as(text, false)
+}
+
+fn split_as(text: &str, pairs: bool) -> Vec<Token> {
     let chars: Vec<(usize, char)> = text.char_indices().collect();
     let end_of = |k: usize| chars.get(k).map_or(text.len(), |&(at, _)| at);
     let mut tokens = Vec::new();
@@ -64,6 +75,12 @@ pub fn split(text: &str) -> Vec<Token> {
                 let written = &text[chars[from].0..end_of(i)];
                 syllables.push((chars[from].0, end_of(i), written.nfc().collect()));
             }
+            if !pairs {
+                if let (Some(first), Some(last)) = (syllables.first(), syllables.last()) {
+                    push(first.0, last.1, syllables.iter().map(|s| s.2.as_str()).collect());
+                }
+                continue;
+            }
             if let [(from, to, syllable)] = &syllables[..] {
                 push(*from, *to, syllable.clone());
             }
@@ -90,6 +107,16 @@ pub struct Words;
 pub struct WordStream {
     tokens: Vec<Token>,
     at: usize,
+}
+
+impl WordStream {
+    /// A stream of `tokens`, whose positions are their places in it.
+    pub(super) fn of(mut tokens: Vec<Token>) -> Self {
+        for (i, token) in tokens.iter_mut().enumerate() {
+            token.position = i;
+        }
+        WordStream { tokens, at: usize::MAX }
+    }
 }
 
 impl Tokenizer for Words {
@@ -135,6 +162,15 @@ mod tests {
         assert_eq!(words("책 한 권"), ["책", "한", "권"]);
         // A word mixing scripts splits where the script changes.
         assert_eq!(words("tantivy로 KTX를"), ["tantivy", "로", "ktx", "를"]);
+    }
+
+    #[test]
+    fn whole_words_keep_a_hangul_run_together() {
+        let whole = |text: &str| whole(text).into_iter().map(|t| t.text).collect::<Vec<_>>();
+        assert_eq!(whole("회의에서 Search 이야기, 책"), ["회의에서", "search", "이야기", "책"]);
+        assert_eq!(whole("tantivy로"), ["tantivy", "로"]);
+        let pieces: String = "회의록".nfd().collect();
+        assert_eq!(whole(&pieces), ["회의록"]);
     }
 
     #[test]

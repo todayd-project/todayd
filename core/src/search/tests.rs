@@ -238,22 +238,201 @@ fn recency_halves_toward_its_floor() {
     assert!(recency(10_000) - OLDEST_WEIGHT < 1e-6);
 }
 
+/// The hints for `typed`, six at most, with no search made before.
+fn hints(index: &SearchIndex, typed: &str) -> Vec<String> {
+    index.hints(typed, &[], TODAY, 6).unwrap()
+}
+
 #[test]
-fn the_words_that_start_as_typed_are_listed_the_most_used_first() {
+fn hints_are_my_words_that_start_as_typed() {
     let f = fixture();
     write(&f.root, "2026-10-25", "<!-- entry 09:00 -->\nDentist at nine\n<!-- entry 10:00 -->\nthe dentist called, Café Dental\n");
-    write(&f.root, "2026-10-26", "<!-- entry 09:00 -->\na dent in the car, 치과 예약\n");
+    write(&f.root, "2026-10-26", "<!-- entry 09:00 -->\na dent in the car, then the dental plan\n<!-- entry 10:00 -->\ndent fixed\n");
     let index = SearchIndex::open(&f.dir, &f.root).unwrap();
     index.catch_up().unwrap();
-    assert_eq!(index.words_starting("De", 10).unwrap(), ["dentist", "dent", "dental"]);
-    assert_eq!(index.words_starting("den", 1).unwrap(), ["dentist"]);
+    // The most used first; a word written once after those.
+    assert_eq!(hints(&index, "De"), ["dent", "dental", "dentist"]);
+    assert_eq!(index.hints("den", &[], TODAY, 1).unwrap(), ["dent"]);
     // Never the word typed itself; accents folded as the index folds.
-    assert_eq!(index.words_starting("dent", 10).unwrap(), ["dentist", "dental"]);
-    assert_eq!(index.words_starting("CAF", 10).unwrap(), ["cafe"]);
-    // One letter, Korean (indexed as pairs, no words to show), nothing alike: none.
-    assert!(index.words_starting("d", 10).unwrap().is_empty());
-    assert!(index.words_starting("치과", 10).unwrap().is_empty());
-    assert!(index.words_starting("zz", 10).unwrap().is_empty());
+    assert_eq!(hints(&index, "dent"), ["dental", "dentist"]);
+    assert_eq!(hints(&index, "CAF"), ["cafe"]);
+    // One letter, nothing alike, more than a word: none.
+    assert!(hints(&index, "d").is_empty());
+    assert!(hints(&index, "zz").is_empty());
+    assert!(hints(&index, "den,").is_empty());
+    assert!(hints(&index, "x-den").is_empty());
+    // A small word no search looks for is no hint.
+    assert_eq!(hints(&index, "th"), ["then"]);
+}
+
+#[test]
+fn hints_leave_out_what_i_did_not_write() {
+    let f = fixture();
+    let day = "\
+<!-- section markets plugin=stocks filled 07:02 -->
+## Markets
+Portfolio up, portable gains
+<!-- section notes -->
+## Notes
+Port the script, portrait for the wall.
+<!-- entry 09:00 -->
+The porch needs paint https://example.com/portal/porcelain and [the porter](https://example.org/portfolio-page)
+`portmap --all` and the id po7f3a9c21d4 in 2024
+```
+portage emerge
+```
+<!-- reply 09:05 by milo -->
+Porcupines and portmanteaus are unrelated to your porch.
+<!-- reply 09:10 -->
+Fine, the porch then.
+";
+    write(&f.root, "2026-10-26", day);
+    let index = SearchIndex::open(&f.dir, &f.root).unwrap();
+    index.catch_up().unwrap();
+    // Mine: the entry, my reply, my section, a link's words. Not the agent's reply, a tool's section, an address, code or an id.
+    assert_eq!(hints(&index, "po"), ["porch", "port", "porter", "portrait"]);
+    assert!(hints(&index, "20").is_empty());
+    // All of it is still searched.
+    assert_eq!(found(&index, "porcupines").len(), 1);
+    assert_eq!(found(&index, "portfolio").len(), 2);
+}
+
+#[test]
+fn a_hint_used_lately_comes_before_one_used_more_long_ago() {
+    let f = fixture();
+    let mut old = String::new();
+    for hour in 10..14 {
+        old.push_str(&format!("<!-- entry {hour}:00 -->\nthe marathon plan\n"));
+    }
+    write(&f.root, "2024-01-10", &old);
+    write(&f.root, "2026-10-25", "<!-- entry 09:00 -->\nmarmalade on toast\n<!-- entry 10:00 -->\nmore marmalade\n<!-- entry 11:00 -->\nmarmalade again, and a marmelade typo\n");
+    let index = SearchIndex::open(&f.dir, &f.root).unwrap();
+    index.catch_up().unwrap();
+    // Three entries this week outweigh four of years ago (each 0.3 by then).
+    assert_eq!(hints(&index, "mar"), ["marmalade", "marathon", "marmelade"]);
+}
+
+#[test]
+fn a_word_in_more_than_a_fifth_of_the_entries_is_no_hint() {
+    let f = fixture();
+    let mut day = String::new();
+    for i in 0..100 {
+        let word = if i < 30 { "standup" } else if i < 45 { "stapler" } else { "lunch" };
+        day.push_str(&format!("<!-- entry {:02}:{:02} -->\n{word} done\n", 8 + i / 60, i % 60));
+    }
+    write(&f.root, "2026-10-26", &day);
+    let index = SearchIndex::open(&f.dir, &f.root).unwrap();
+    index.catch_up().unwrap();
+    assert_eq!(hints(&index, "sta"), ["stapler"]);
+    assert_eq!(found(&index, "standup").len(), 20);
+}
+
+#[test]
+fn hints_go_with_the_words_already_in_the_box() {
+    let f = fixture();
+    let day = "\
+<!-- entry 09:00 -->
+dentist sent the invoice
+<!-- entry 10:00 -->
+paid the dentist invoice, insurance covers half
+<!-- entry 11:00 -->
+indexing the photos
+<!-- entry 12:00 -->
+indexing again, then more indexing
+<!-- entry 13:00 -->
+indexing done
+<!-- entry 14:00 -->
+interview on Monday, bring the invoice
+";
+    write(&f.root, "2026-10-26", day);
+    let index = SearchIndex::open(&f.dir, &f.root).unwrap();
+    index.catch_up().unwrap();
+    // Alone, by use.
+    assert_eq!(hints(&index, "in"), ["indexing", "invoice", "insurance", "interview"]);
+    // After "dentist": the words of its entries first, then one searched before, then the rest.
+    let searched = ["interview monday".to_owned()];
+    assert_eq!(index.hints("dentist in", &searched, TODAY, 6).unwrap(), ["invoice", "insurance", "interview", "indexing"]);
+    assert_eq!(hints(&index, "Dentist in"), ["invoice", "insurance", "indexing", "interview"]);
+    // After a space, before any letter: only what goes with the box's words, none of them again.
+    assert_eq!(hints(&index, "dentist "), ["invoice", "covers", "half", "insurance", "paid", "sent"]);
+    assert_eq!(hints(&index, "dentist invoice "), ["covers", "half", "insurance", "paid", "sent"]);
+    assert_eq!(hints(&index, "dentist i"), ["invoice", "insurance"]);
+    // The earlier words found nowhere: the word being typed alone.
+    assert_eq!(hints(&index, "plumber in"), ["indexing", "invoice", "insurance", "interview"]);
+    assert!(hints(&index, "plumber ").is_empty());
+    assert!(hints(&index, " ").is_empty());
+}
+
+#[test]
+fn korean_hints_are_whole_words_without_particles() {
+    let f = fixture();
+    write(&f.root, "2026-10-26", "<!-- entry 09:00 -->\n회의에서 search 이야기를 했다\n<!-- entry 10:00 -->\n회의록 정리, 회의는 길었다\n");
+    let index = SearchIndex::open(&f.dir, &f.root).unwrap();
+    index.catch_up().unwrap();
+    assert_eq!(hints(&index, "회"), ["회의", "회의록"]);
+    assert_eq!(hints(&index, "회의"), ["회의록"]);
+    assert_eq!(hints(&index, "이야"), ["이야기"]);
+    // 회의 is in two entries; the others were written once.
+    assert_eq!(hints(&index, "search "), ["회의", "이야기", "했다"]);
+}
+
+#[test]
+fn a_changed_day_changes_the_hints() {
+    let f = fixture();
+    write(&f.root, "2026-10-26", "<!-- entry 09:00 -->\nplumber booked\n");
+    let index = SearchIndex::open(&f.dir, &f.root).unwrap();
+    index.catch_up().unwrap();
+    assert_eq!(hints(&index, "pl"), ["plumber"]);
+    write(&f.root, "2026-10-26", "<!-- entry 09:00 -->\nplasterer booked\n");
+    index.update_day("2026-10-26").unwrap();
+    assert_eq!(hints(&index, "pl"), ["plasterer"]);
+}
+
+/// On a journal ten times the developer's of 2026-11 (8 MB of text): run
+/// by hand, `cargo test -p todayd-core hints_are_quick -- --ignored --nocapture`.
+#[test]
+#[ignore = "builds an 8 MB journal"]
+fn hints_are_quick_on_a_large_journal() {
+    let f = fixture();
+    // Made-up words, some 60,000 of them: a few common, most rare.
+    let syllables = ["ka", "lo", "mi", "ne", "tu", "ra", "so", "vi", "pe", "da", "fu", "gi", "ho", "je", "bu", "zy"];
+    let word = |n: usize| (0..4).map(|k| syllables[(n >> (4 * k)) % 16]).collect::<String>();
+    let mut seed = 7usize;
+    let mut next = || {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        // The square of an even draw: a low number comes up far more often.
+        let r = (seed >> 33) % 8000;
+        r * r / 1000
+    };
+    let mut bytes = 0;
+    let mut day = NaiveDate::from_ymd_opt(2016, 1, 1).unwrap();
+    while bytes < 8_000_000 {
+        let mut text = String::new();
+        for entry in 0..12 {
+            text.push_str(&format!("<!-- entry {:02}:00 -->\n", 8 + entry));
+            for _ in 0..40 {
+                text.push_str(&word(next()));
+                text.push(' ');
+            }
+            text.push('\n');
+        }
+        bytes += text.len();
+        write(&f.root, &day.to_string(), &text);
+        day = day.succ_opt().unwrap();
+    }
+    let index = SearchIndex::open(&f.dir, &f.root).unwrap();
+    index.catch_up().unwrap();
+    let today = day.to_string();
+    // A common word and a rare one.
+    let (first, second) = (word(1), word(900));
+    for typed in ["ka".to_owned(), "kalo".to_owned(), format!("{first} "), format!("{first} k"), format!("{second} "), format!("{first} {second} ")] {
+        let started = Instant::now();
+        let found = index.hints(&typed, &[], &today, 6).unwrap();
+        let took = started.elapsed();
+        println!("{typed:?}: {} hints in {took:?}", found.len());
+        assert!(!found.is_empty(), "{typed:?} has no hints");
+        assert!(took < Duration::from_millis(150), "{typed:?} took {took:?}");
+    }
 }
 
 #[test]

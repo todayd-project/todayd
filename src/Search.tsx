@@ -46,10 +46,10 @@ type Answer = { state: "asking" } | { state: "answered"; text: string } | { stat
  */
 type AskMode = "no" | "auto" | "force";
 
-/** What is suggested under the box while I type: a search made before, or a word of the index to end the one being typed. */
+/** What is suggested under the box while I type: a search made before, or a word of mine to end the one being typed or to come next. */
 type Suggestion = { kind: "recent"; text: string } | { kind: "word"; word: string };
 
-/** The word being typed, the box's last: what the index's words are suggested for. None after a space. */
+/** The word being typed, the box's last: what a word suggested takes the place of. None after a space, where the word comes next. */
 const lastWord = (text: string) => /(\S+)$/.exec(text)?.[1] ?? "";
 
 /** How many results a search shows. */
@@ -239,7 +239,7 @@ export function Search({ focus, onShow, onShowNote, onShowReminder, onShowFact, 
   const [recent, setRecent] = useState<string[]>([]);
   /** The search last remembered, so going through its results remembers it once. */
   const remembered = useRef("");
-  /** The index's words that start as the word being typed does, and the number of the newest ask for them. */
+  /** The words I'm likely to type next (`api.searchHints`), and the number of the newest ask for them. */
   const [wordsLike, setWordsLike] = useState<string[]>([]);
   const wordsAsk = useRef(0);
   /** The query the results are for, for the `search-ready` listener. */
@@ -539,30 +539,34 @@ export function Search({ focus, onShow, onShowNote, onShowReminder, onShowFact, 
   /**
    * Typing runs no search (the developer, 2026-12-12: one at every key was
    * sluggish, and whether the results would change was a guess): under the
-   * box are the searches made before and the index's words that start as
-   * the word being typed does; Enter searches.
+   * box are the searches made before and the words I'm likely to type
+   * next (the developer, 2026-12-21: every word of the index that starts
+   * so predicted nothing); Enter searches.
    */
   function onType(text: string) {
     setQuery(text);
     setSelected(-1);
     // Emptying the box clears the results at once.
     if (!text.trim()) return run(text);
+    hint(text);
+  }
+
+  /** Asks for the words likely to come next in `text`; a later ask's answer wins. */
+  function hint(text: string) {
     const n = ++wordsAsk.current;
-    const start = lastWord(text);
-    if (start.length < 2) return setWordsLike([]);
     api
-      .searchWords(start)
+      .searchHints(text)
       .then((found) => n === wordsAsk.current && setWordsLike(found))
       .catch(() => {});
   }
 
-  /** Ends the word being typed with `word` of the index; no search. */
+  /** Ends the word being typed with `word`, or adds it after a space; no search, and the words that go with it are suggested next. */
   function complete(word: string) {
     const text = `${query.slice(0, query.length - lastWord(query).length)}${word} `;
     setQuery(text);
     setSelected(-1);
     setWordsLike([]);
-    wordsAsk.current++;
+    hint(text);
     input.current?.focus();
   }
 
