@@ -42,7 +42,7 @@ export function roomWord(room: PodRoom | null): string | null {
 
 /**
  * Settings' row under Manage pod, shaped as that row is: the word, then what is taken of what there is, small and
- * muted. The percent, the bar and a line of words come only once it is nearly full.
+ * muted, with the percent. The bar and a line of words come only once it is nearly full.
  */
 export function StorageRow({ room }: { room: PodRoom | null }) {
   if (!room) return null;
@@ -53,8 +53,7 @@ export function StorageRow({ room }: { room: PodRoom | null }) {
       <div className="flex items-center gap-3 py-0.5">
         <span className="shrink-0">Storage</span>
         <span className={`min-w-0 flex-1 truncate text-xs ${warn ? "font-medium text-danger" : "text-muted"}`}>
-          {room.words}
-          {warn && ` · ${room.percent}%`}
+          {room.words} · {room.percent}%
         </span>
       </div>
       {warn && (

@@ -30,8 +30,8 @@ async function shown(room: PodRoom | null) {
 describe("a pod's room", () => {
   it("is a quiet row with what is taken while there is room", async () => {
     const host = await shown(fine);
-    // No percent and no bar until they mean something.
-    expect(host.textContent).toBe("Storage535 MB of 5 GB");
+    // No bar until it means something.
+    expect(host.textContent).toBe("Storage535 MB of 5 GB · 10%");
     expect(host.querySelector("[role=progressbar]")).toBeNull();
     expect(host.querySelector(".text-danger")).toBeNull();
     expect(roomWord(fine)).toBeNull();
