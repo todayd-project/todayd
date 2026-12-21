@@ -405,8 +405,8 @@ describe("the device's pod", () => {
       const row = document.querySelector("[data-pod-room]")!;
       expect(row.getAttribute("data-pod-room")).toBe("nearly");
       expect(row.textContent).toContain("Storage4.6 GB of 5 GB · 92%");
-      // After the journals it is the room of.
-      expect(document.querySelector("[data-pod-journals]")!.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      // Last on the page, after Manage pod.
+      expect(document.querySelector('[data-fold="manage-pod"]')!.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     } finally {
       podRoom = null;
     }

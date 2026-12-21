@@ -30,8 +30,9 @@ async function shown(room: PodRoom | null) {
 describe("a pod's room", () => {
   it("is a quiet row with what is taken while there is room", async () => {
     const host = await shown(fine);
-    expect(host.textContent).toBe("Storage535 MB of 5 GB · 10%");
-    expect(host.querySelector("[role=progressbar]")?.getAttribute("aria-valuenow")).toBe("10");
+    // No percent and no bar until they mean something.
+    expect(host.textContent).toBe("Storage535 MB of 5 GB");
+    expect(host.querySelector("[role=progressbar]")).toBeNull();
     expect(host.querySelector(".text-danger")).toBeNull();
     expect(roomWord(fine)).toBeNull();
   });
@@ -40,7 +41,8 @@ describe("a pod's room", () => {
     const host = await shown(nearly);
     expect(host.querySelector("[data-pod-room]")?.getAttribute("data-pod-room")).toBe("nearly");
     expect(host.textContent).toContain("Nearly full. When it is, new photos and files stay on this device only.");
-    expect(host.querySelector(".text-danger")?.textContent).toContain("4.6 GB of 5 GB");
+    expect(host.querySelector(".text-danger")?.textContent).toBe("4.6 GB of 5 GB · 92%");
+    expect(host.querySelector("[role=progressbar]")?.getAttribute("aria-valuenow")).toBe("92");
     expect(roomWord(nearly)).toBe("Storage 92% full");
   });
 

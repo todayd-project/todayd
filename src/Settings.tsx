@@ -1349,8 +1349,6 @@ export function DevicePodSection({
           );
         })}
       </div>
-      {/* How full the pod is, where it has a limit (a hosted pod): quiet until it is nearly full. */}
-      <StorageRow room={room} />
       {movedTo && (
         <p className="mt-1 text-xs text-muted select-text">
           The files the pod hadn't got are in {movedTo}.{" "}
@@ -1411,6 +1409,9 @@ export function DevicePodSection({
             true,
           )}
       </Fold>
+      {/* How full the pod is, where it has a limit (a hosted pod): one quiet line, shaped as Manage pod's row, until it is
+          nearly full (the developer, 2026-12-21: its bar and percent at 9% made the page heavier than they were worth). */}
+      <StorageRow room={room} />
     </Section>
   );
 }
