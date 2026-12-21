@@ -649,25 +649,25 @@ describe("matches in the opened day", () => {
 });
 
 describe("notes and reminders over and under the days (TOP-7)", () => {
-  const note = (name: string, heading: string, line: number): NoteFound => ({ note: name, title: name, color: "teal", archived: false, heading, line, snippet: [{ text: "ryokan", hit: true }], related: false });
-  const reminder = (text: string): ReminderFound => ({ list: "Default Reminders", line: `- [ ] 2026-11-09 09:00 ${text}`, done: false, label: "Tomorrow 9:00", snippet: [{ text: "ryokan", hit: true }] });
+  const note = (name: string, heading: string, line: number): NoteFound => ({ note: name, title: name, color: "teal", archived: false, heading, line, snippet: [{ text: "resort", hit: true }], related: false });
+  const reminder = (text: string): ReminderFound => ({ list: "Default Reminders", line: `- [ ] 2026-11-09 09:00 ${text}`, done: false, label: "Tomorrow 9:00", snippet: [{ text: "resort", hit: true }] });
   // The groups' headings: not the answer's block over them, nor the results' title.
   const headings = () => [...document.querySelectorAll("p")].filter((p) => !p.closest("[data-search-answer]") && !p.hasAttribute("data-results-title")).map((p) => p.textContent);
   const rows = () => [...document.querySelectorAll("[data-result]")].map((r) => r.textContent);
 
   it("groups them under headings, each cut to its first few with more: notes, open reminders, days, reminders done", async () => {
-    await type("ryokan");
+    await type("resort");
     await press("Enter");
     // As ranked: the best match is an older day.
-    const days = ["2026-11-02", "2026-11-05", "2026-11-01", "2026-11-04", "2026-11-03", "2026-11-06"].map((d) => result(d, "ryokan"));
-    const notes = [note("Kyoto trip", "Ryokans to try", 5), note("Kyoto trip", "Where we stay", 1), note("Kyoto trip", "", 0), note("Old trip", "Ryokan", 1)];
+    const days = ["2026-11-02", "2026-11-05", "2026-11-01", "2026-11-04", "2026-11-03", "2026-11-06"].map((d) => result(d, "resort"));
+    const notes = [note("Kotor trip", "Resorts to try", 5), note("Kotor trip", "Where we stay", 1), note("Kotor trip", "", 0), note("Old trip", "Resort", 1)];
     const done: ReminderFound = { ...reminder("Ask Jane"), done: true, label: "Sun 1 Nov 9:00" };
-    await answer(0, days, true, null, "ryokan", { notes, reminders: [reminder("Book the ryokan"), done] });
+    await answer(0, days, true, null, "resort", { notes, reminders: [reminder("Book the resort"), done] });
     await act(async () => vi.advanceTimersByTime(MEANING_WAIT_MS));
     expect(headings()).toEqual(["Notes", "Reminders", "Days", "Done reminders"]);
     expect(rows()).toHaveLength(3 + 1 + 5 + 1);
-    expect(rows()[0]).toContain("Kyoto trip");
-    expect(rows()[0]).toContain("Ryokans to try");
+    expect(rows()[0]).toContain("Kotor trip");
+    expect(rows()[0]).toContain("Resorts to try");
     // The open reminder over the days, the one done under them.
     expect(rows()[3]).toContain("Tomorrow 9:00");
     expect(rows()[9]).toContain("Sun 1 Nov 9:00");
@@ -683,13 +683,13 @@ describe("notes and reminders over and under the days (TOP-7)", () => {
     // The arrows go through them all, in the order shown.
     await press("ArrowDown");
     await press("Enter");
-    expect(opened).toEqual(["note Kyoto trip 5 ryokan true"]);
+    expect(opened).toEqual(["note Kotor trip 5 resort true"]);
     for (let i = 0; i < 4; i++) await press("ArrowDown");
     await press("Enter");
-    expect(opened.at(-1)).toBe("reminder Default Reminders - [ ] 2026-11-09 09:00 Book the ryokan true");
+    expect(opened.at(-1)).toBe("reminder Default Reminders - [ ] 2026-11-09 09:00 Book the resort true");
     await press("ArrowDown");
     await press("Enter");
-    expect(shown.at(-1)).toEqual(["2026-11-05", "ryokan", true]);
+    expect(shown.at(-1)).toEqual(["2026-11-05", "resort", true]);
     for (let i = 0; i < 6; i++) await press("ArrowDown");
     await press("Enter");
     expect(opened.at(-1)).toBe("reminder Default Reminders - [ ] 2026-11-09 09:00 Ask Jane true");
@@ -706,7 +706,7 @@ describe("notes and reminders over and under the days (TOP-7)", () => {
     await answer(0, [result("2026-12-04", "Riemann")], true, null, "riemann", { notes: [note("Maths", "", 0)], articles });
     await act(async () => vi.advanceTimersByTime(MEANING_WAIT_MS));
     expect(headings()).toEqual(["Notes", "Days", "Articles"]);
-    expect(rows().map((r) => r?.slice(0, 20))).toEqual(["TMathsryokan", "2026-12-0409:00the R", "The cost of answersE", "Riemann for everyone"]);
+    expect(rows().map((r) => r?.slice(0, 20))).toEqual(["TMathsresort", "2026-12-0409:00the R", "The cost of answersE", "Riemann for everyone"]);
     expect(rows()[2]).toContain("Example Review · 11 min");
     expect(rows()[3]).toContain("Primers · 3 min · read");
     // The arrows reach them after the note and the day.
@@ -789,23 +789,23 @@ describe("notes and reminders over and under the days (TOP-7)", () => {
   it("marks a note found by meaning alone as related, and opens it with nothing to mark", async () => {
     await type("hotel");
     await press("Enter");
-    const related = { ...note("Kyoto trip", "Where we stay", 1), snippet: [{ text: "A ryokan in Kyoto", hit: false }], related: true };
+    const related = { ...note("Kotor trip", "Where we stay", 1), snippet: [{ text: "A resort in Kotor", hit: false }], related: true };
     await answer(0, [result("2026-11-01", "hotel")], true, null, "hotel", { notes: [related], reminders: [] });
     await act(async () => vi.advanceTimersByTime(MEANING_WAIT_MS));
     expect(rows()[0]).toContain("related");
     await press("ArrowDown");
     await press("Enter");
-    expect(opened).toEqual(["note Kyoto trip 1  true"]);
+    expect(opened).toEqual(["note Kotor trip 1  true"]);
   });
 
   it("shows a fact I had memorized first, and Enter opens it in its file", async () => {
-    const bullet = "- The ryokan's door code is 4411 ([from](../2026-11-07.md#13:54))";
-    const fact = { line: 3, bullet, snippet: [{ text: "The ", hit: false }, { text: "ryokan", hit: true }, { text: "'s door code is 4411", hit: false }] };
-    await type("ryokan");
+    const bullet = "- The resort's door code is 4411 ([from](../2026-11-07.md#13:45))";
+    const fact = { line: 3, bullet, snippet: [{ text: "The ", hit: false }, { text: "resort", hit: true }, { text: "'s door code is 4411", hit: false }] };
+    await type("resort");
     await press("Enter");
-    await answer(0, [result("2026-11-01", "ryokan")], true, null, "ryokan", { facts: [fact], notes: [note("Kyoto trip", "Where we stay", 1)] });
+    await answer(0, [result("2026-11-01", "resort")], true, null, "resort", { facts: [fact], notes: [note("Kotor trip", "Where we stay", 1)] });
     const rows = [...document.querySelectorAll("[data-result]")].map((row) => row.textContent);
-    expect(rows[0]).toBe("The ryokan's door code is 4411");
+    expect(rows[0]).toBe("The resort's door code is 4411");
     expect(rows).toHaveLength(3);
     await press("ArrowDown");
     await press("Enter");
@@ -813,7 +813,7 @@ describe("notes and reminders over and under the days (TOP-7)", () => {
     // The rows after it keep their places: the second is the note.
     await press("ArrowDown");
     await press("Enter");
-    expect(opened.at(-1)).toBe("note Kyoto trip 1 ryokan true");
+    expect(opened.at(-1)).toBe("note Kotor trip 1 resort true");
   });
 
   it("says the answer over the results on Enter, its links to press, and the way on to today under it", async () => {
@@ -826,13 +826,13 @@ describe("notes and reminders over and under the days (TOP-7)", () => {
     expect(document.querySelector("[data-results-title]")).toBeNull();
     // One Enter: the search, and the answer asked of its results.
     await press("Enter");
-    await answer(0, [result("2026-12-11", "Josephine"), { ...result("2026-12-10", "arrive"), kind: "section", ordinal: 2 }], true, null, "when does josephine arrive", { notes: [note("Kyoto trip", "Flights", 4)] });
+    await answer(0, [result("2026-12-11", "Josephine"), { ...result("2026-12-10", "arrive"), kind: "section", ordinal: 2 }], true, null, "when does josephine arrive", { notes: [note("Kotor trip", "Flights", 4)] });
     await act(async () => vi.advanceTimersByTime(MEANING_WAIT_MS));
     // Which results are shown, the notes first, by where each is: no text.
     expect(answers[0]).toMatchObject({
       query: "when does josephine arrive",
       shown: [
-        { in: "note", note: "Kyoto trip", line: 4 },
+        { in: "note", note: "Kotor trip", line: 4 },
         { in: "day", date: "2026-12-11", kind: "entry", ordinal: 0 },
         { in: "day", date: "2026-12-10", kind: "section", ordinal: 2 },
       ],
@@ -844,25 +844,25 @@ describe("notes and reminders over and under the days (TOP-7)", () => {
     expect(rows()).toHaveLength(3);
     // Asked for: remembered as a search made.
     expect(recent).toEqual(["when does josephine arrive"]);
-    await act(async () => answers[0].say("She lands **Friday, Mar 6 at 10:15** [Dec 11, 22:31](2026-12-11.md#22:31).\nIt is in the trip's note [Kyoto trip](notes/Kyoto%20trip.md)."));
+    await act(async () => answers[0].say("She lands **Friday, Mar 6 at 10:15** [Dec 11, 22:31](2026-12-11.md#22:31).\nIt is in the trip's note [Kotor trip](notes/Kotor%20trip.md)."));
     expect(block()?.getAttribute("data-search-answer")).toBe("answered");
-    expect(block()?.textContent).toBe("AdaShe lands Friday, Mar 6 at 10:15 Dec 11, 22:31.It is in the trip's note Kyoto trip.Go on with Ada on today →");
+    expect(block()?.textContent).toBe("AdaShe lands Friday, Mar 6 at 10:15 Dec 11, 22:31.It is in the trip's note Kotor trip.Go on with Ada on today →");
     expect(block()?.querySelector("strong")?.textContent).toBe("Friday, Mar 6 at 10:15");
     // The results stay under it.
     expect(rows()).toHaveLength(3);
     await act(async () => block()!.querySelectorAll<HTMLButtonElement>("[data-answer-link]")[0].click());
     await act(async () => block()!.querySelectorAll<HTMLButtonElement>("[data-answer-link]")[1].click());
-    expect(opened).toEqual(["link 2026-12-11.md#22:31", "link notes/Kyoto%20trip.md"]);
+    expect(opened).toEqual(["link 2026-12-11.md#22:31", "link notes/Kotor%20trip.md"]);
     await act(async () => document.querySelector<HTMLButtonElement>("[data-ask-today]")!.click());
-    expect(opened.at(-1)).toBe("today when does josephine arrive | She lands **Friday, Mar 6 at 10:15** [Dec 11, 22:31](2026-12-11.md#22:31).\nIt is in the trip's note [Kyoto trip](notes/Kyoto%20trip.md).");
+    expect(opened.at(-1)).toBe("today when does josephine arrive | She lands **Friday, Mar 6 at 10:15** [Dec 11, 22:31](2026-12-11.md#22:31).\nIt is in the trip's note [Kotor trip](notes/Kotor%20trip.md).");
     // Enter again searches and asks again; with a result picked by the arrows it goes into that one.
     await press("Enter");
-    await answer(1, [result("2026-12-11", "Josephine")], true, null, "when does josephine arrive", { notes: [note("Kyoto trip", "Flights", 4)] });
+    await answer(1, [result("2026-12-11", "Josephine")], true, null, "when does josephine arrive", { notes: [note("Kotor trip", "Flights", 4)] });
     expect(answers).toHaveLength(2);
     await press("ArrowDown");
     await press("Enter");
     expect(answers).toHaveLength(2);
-    expect(opened.at(-1)).toBe("note Kyoto trip 4 when does josephine arrive true");
+    expect(opened.at(-1)).toBe("note Kotor trip 4 when does josephine arrive true");
   });
 
   it("always says what came of asking: no answer in the results, or why it couldn't be asked", async () => {
@@ -898,17 +898,17 @@ describe("notes and reminders over and under the days (TOP-7)", () => {
     await press("Enter");
     await answer(0, [result("2026-12-11", "flight")]);
     expect(block()?.getAttribute("data-search-answer")).toBe("asking");
-    await type("kyoto");
+    await type("kotor");
     await press("Enter");
-    await answer(1, [result("2026-12-05", "Kyoto")]);
-    // The answer to "josephine flight" comes now: not shown over the results for "kyoto".
+    await answer(1, [result("2026-12-05", "Kotor")]);
+    // The answer to "josephine flight" comes now: not shown over the results for "kotor".
     await act(async () => answers[0].say("ZZ0092 [Dec 11, 22:40](2026-12-11.md#22:40)"));
     expect(block()?.getAttribute("data-search-answer")).toBe("asking");
     await act(async () => answers[1].say("May 12 [Dec 5, 16:39](2026-12-05.md#16:39)"));
     // A type picked searches again in it and leaves the answer be: the same search.
     await act(async () => [...document.querySelectorAll("button")].find((b) => b.textContent === "Days")!.click());
     expect(asked).toHaveLength(3);
-    await answer(2, [result("2026-12-05", "Kyoto")]);
+    await answer(2, [result("2026-12-05", "Kotor")]);
     expect(answers).toHaveLength(2);
     expect(block()?.getAttribute("data-search-answer")).toBe("answered");
   });
@@ -1068,6 +1068,6 @@ describe("notes and reminders over and under the days (TOP-7)", () => {
     expect(askText("//", "when does josephine arrive", "She lands Sunday [Dec 11, 22:31](2026-12-11.md#22:31).\n\nIt is in the note.\n")).toBe(
       "> Search: when does josephine arrive\n>\n> She lands Sunday [Dec 11, 22:31](2026-12-11.md#22:31).\n>\n> It is in the note.\n\n// ",
     );
-    expect(askText("Ada", "kyoto", "May 12 [Dec 5, 16:39](2026-12-05.md#16:39)")).toBe("> Search: kyoto\n>\n> May 12 [Dec 5, 16:39](2026-12-05.md#16:39)\n\nAda ");
+    expect(askText("Ada", "kotor", "May 12 [Dec 5, 16:39](2026-12-05.md#16:39)")).toBe("> Search: kotor\n>\n> May 12 [Dec 5, 16:39](2026-12-05.md#16:39)\n\nAda ");
   });
 });

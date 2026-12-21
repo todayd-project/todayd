@@ -9,7 +9,7 @@
 //!
 //! ## This winter
 //!
-//! - [Kyoto trip](Kyoto%20trip.md) book by December
+//! - [Kotor trip](Kotor%20trip.md) book by March
 //! - [Trips](Trips.md)
 //! ```
 //!
@@ -35,8 +35,8 @@ pub fn new_file() -> String {
 }
 
 /// The file in `notes/` that link `target`, written in an index, names:
-/// `Kyoto%20trip.md` (the file beside it, what the app writes), or
-/// `../notes/Kyoto%20trip.md` and `notes/Kyoto%20trip.md`; an anchor is
+/// `Kotor%20trip.md` (the file beside it, what the app writes), or
+/// `../notes/Kotor%20trip.md` and `notes/Kotor%20trip.md`; an anchor is
 /// passed over. `None` for anything else (a day, the web, a folder down).
 pub fn name_of(target: &str) -> Option<String> {
     let target = target.trim();
@@ -74,7 +74,7 @@ fn decoded(text: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
-/// File `name` as a link's target from inside `notes/`: `Kyoto%20trip.md`.
+/// File `name` as a link's target from inside `notes/`: `Kotor%20trip.md`.
 pub fn href(name: &str) -> String {
     let mut href = String::new();
     for c in name.chars() {
@@ -301,7 +301,7 @@ pub fn pane(files: &[File]) -> Pane {
 mod tests {
     use super::*;
 
-    const TRAVEL: &str = "---\nkind: index\n---\n\n## This winter\n\n- [Kyoto trip](Kyoto%20trip.md) book by December\nSee [the map](https://example.com) and [Trips](Trips.md)\n\nA line of mine.\n- [Kyoto again](../notes/Kyoto%20trip.md)\n- [A day](../2026-11-08.md#12:40)\n- [Gone](Gone.md)\n";
+    const TRAVEL: &str = "---\nkind: index\n---\n\n## This winter\n\n- [Kotor trip](Kotor%20trip.md) book by March\nSee [the map](https://example.com) and [Trips](Trips.md)\n\nA line of mine.\n- [Kotor again](../notes/Kotor%20trip.md)\n- [A day](../2026-11-08.md#12:40)\n- [Gone](Gone.md)\n";
 
     fn names(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| (*s).to_owned()).collect()
@@ -309,14 +309,14 @@ mod tests {
 
     #[test]
     fn a_link_names_a_file_beside_the_index() {
-        assert_eq!(name_of("Kyoto%20trip.md").as_deref(), Some("Kyoto trip"));
-        assert_eq!(name_of("../notes/Kyoto%20trip.md").as_deref(), Some("Kyoto trip"));
-        assert_eq!(name_of("notes/Kyoto%20trip.md").as_deref(), Some("Kyoto trip"));
-        assert_eq!(name_of("<Kyoto trip.md>").as_deref(), Some("Kyoto trip"));
+        assert_eq!(name_of("Kotor%20trip.md").as_deref(), Some("Kotor trip"));
+        assert_eq!(name_of("../notes/Kotor%20trip.md").as_deref(), Some("Kotor trip"));
+        assert_eq!(name_of("notes/Kotor%20trip.md").as_deref(), Some("Kotor trip"));
+        assert_eq!(name_of("<Kotor trip.md>").as_deref(), Some("Kotor trip"));
         assert_eq!(name_of("./Trips.md#top").as_deref(), Some("Trips"));
         assert_eq!(name_of("%EC%8B%9D%EB%8B%B9.md").as_deref(), Some("식당"));
         // A day, the web, a file a folder down, a file that isn't markdown.
-        for other in ["../2026-11-08.md#12:40", "https://example.com/a.md", "Kyoto%20trip/chat.md", "Kyoto.txt", "", "%FF.md"] {
+        for other in ["../2026-11-08.md#12:40", "https://example.com/a.md", "Kotor%20trip/chat.md", "Kotor.txt", "", "%FF.md"] {
             assert_eq!(name_of(other), None, "{other}");
         }
         assert_eq!(href("Feature ideas (old) #2"), "Feature%20ideas%20%28old%29%20%232.md");
@@ -326,26 +326,26 @@ mod tests {
     #[test]
     fn a_row_is_a_lines_first_link_to_a_notes_file_once() {
         // Words after a link, a link after another, the same file again, a day, a file that may be gone.
-        assert_eq!(rows(TRAVEL), names(&["Kyoto trip", "Trips", "Gone"]));
+        assert_eq!(rows(TRAVEL), names(&["Kotor trip", "Trips", "Gone"]));
         assert_eq!(rows("Just text\n"), names(&[]));
         // Two lines link something else or again, and one a file that isn't there.
-        assert_eq!(unread(TRAVEL, &names(&["Kyoto trip", "Trips"])), 3);
+        assert_eq!(unread(TRAVEL, &names(&["Kotor trip", "Trips"])), 3);
         assert_eq!(unread("---\nkind: index\n---\n\n## Mine\n\n- [Trips](Trips.md)\ntext\n", &names(&["Trips"])), 0);
     }
 
     #[test]
     fn a_row_is_added_at_the_end_and_taken_out_with_nothing_else_changed() {
-        assert_eq!(with_row(&new_file(), "Kyoto trip", "Kyoto [trip]").unwrap(), "---\nkind: index\n---\n\n- [Kyoto trip](Kyoto%20trip.md)\n");
+        assert_eq!(with_row(&new_file(), "Kotor trip", "Kotor [trip]").unwrap(), "---\nkind: index\n---\n\n- [Kotor trip](Kotor%20trip.md)\n");
         assert_eq!(with_row("", "A", "A").unwrap(), "- [A](A.md)\n");
         assert_eq!(with_row("- [A](A.md)", "B", "Bee").unwrap(), "- [A](A.md)\n- [Bee](B.md)\n");
         assert_eq!(with_row(TRAVEL, "Trips", "Trips"), None);
-        let added = with_row(TRAVEL, "Osaka", "Osaka").unwrap();
-        assert_eq!(added, format!("{TRAVEL}- [Osaka](Osaka.md)\n"));
+        let added = with_row(TRAVEL, "Ostia", "Ostia").unwrap();
+        assert_eq!(added, format!("{TRAVEL}- [Ostia](Ostia.md)\n"));
 
         // Both its lines go; the heading, my line and the others stay.
-        let out = without_row(TRAVEL, "Kyoto trip").unwrap();
+        let out = without_row(TRAVEL, "Kotor trip").unwrap();
         assert_eq!(out, "---\nkind: index\n---\n\n## This winter\n\nSee [the map](https://example.com) and [Trips](Trips.md)\n\nA line of mine.\n- [A day](../2026-11-08.md#12:40)\n- [Gone](Gone.md)\n");
-        assert_eq!(without_row(TRAVEL, "Osaka"), None);
+        assert_eq!(without_row(TRAVEL, "Ostia"), None);
     }
 
     #[test]
@@ -383,10 +383,10 @@ mod tests {
 
         let files = [
             index(TOP, &["Travel", "Solo"]),
-            index("Travel", &["Kyoto", "Trips"]),
-            index("Trips", &["Osaka", "Travel"]),
-            note("Kyoto"),
-            note("Osaka"),
+            index("Travel", &["Kotor", "Trips"]),
+            index("Trips", &["Ostia", "Travel"]),
+            note("Kotor"),
+            note("Ostia"),
             note("Solo"),
             note("Loose"),
             // Linked by an index nothing leads to: under it, not beside it.
@@ -407,12 +407,12 @@ mod tests {
     fn an_index_counts_the_notes_waiting_below_it_once() {
         let files = [
             index(TOP, &["Travel", "Work"]),
-            // Kyoto is in both, Trips links back up.
-            index("Travel", &["Kyoto", "Trips"]),
-            index("Trips", &["Kyoto", "Osaka", "Travel"]),
+            // Kotor is in both, Trips links back up.
+            index("Travel", &["Kotor", "Trips"]),
+            index("Trips", &["Kotor", "Ostia", "Travel"]),
             index("Work", &["Plain", "Shelved"]),
-            waiting("Kyoto", "2026-11-12"),
-            waiting("Osaka", "2026-11-03"),
+            waiting("Kotor", "2026-11-12"),
+            waiting("Ostia", "2026-11-03"),
             note("Plain"),
             File { archived: true, ..waiting("Shelved", "2026-10-01") },
         ];

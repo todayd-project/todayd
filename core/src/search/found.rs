@@ -184,8 +184,8 @@ impl<'a> Part<'a> {
     /// The snippet, from the few lines around where the query's words
     /// come closest together (`Query::nearest`: the first match, for one
     /// word) below a section's heading (the heading itself if the match is
-    /// only there), and in those lines from there: "argon krypton" shows
-    /// the line that says so, not an earlier one with "argon" alone.
+    /// only there), and in those lines from there: "basalt granite" shows
+    /// the line that says so, not an earlier one with "basalt" alone.
     fn snippet(&self, query: &Query) -> Vec<Piece> {
         let lines: Vec<&str> = self.text.split('\n').collect();
         let below = if self.heading.is_empty() { 0 } else { 1 };
@@ -571,13 +571,13 @@ dentist again
     #[test]
     fn a_snippet_shows_where_the_words_stand_together() {
         // An earlier line has one of the words, and so does the start of the long line that has both.
-        let long = format!("Argon {}and then Argon Krypton came out.", "filler ".repeat(60));
-        let text = format!("## Gases\n\nArgon was the fast one.\n\nMore on that.\n\nAnd more.\n\n{long}\n");
-        let snippet = text_of(&snippet_of(&text, true, &Query::parse("argon krypton")));
-        assert!(snippet.contains("and then [Argon] [Krypton] came out."), "{snippet}");
+        let long = format!("Basalt {}and then Basalt Granite came out.", "filler ".repeat(60));
+        let text = format!("## Rocks\n\nBasalt was the fast one.\n\nMore on that.\n\nAnd more.\n\n{long}\n");
+        let snippet = text_of(&snippet_of(&text, true, &Query::parse("basalt granite")));
+        assert!(snippet.contains("and then [Basalt] [Granite] came out."), "{snippet}");
         assert!(snippet.starts_with('…') && !snippet.contains("fast one"), "{snippet}");
         // One word: the first match, as before.
-        assert_eq!(text_of(&snippet_of(&text, true, &Query::parse("fast"))), "Argon was the [fast] one. More on that.…");
+        assert_eq!(text_of(&snippet_of(&text, true, &Query::parse("fast"))), "Basalt was the [fast] one. More on that.…");
     }
 
     #[test]

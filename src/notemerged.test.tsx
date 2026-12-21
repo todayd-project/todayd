@@ -25,8 +25,8 @@ async function line(props: Parameters<typeof NoteMerged>[0]) {
 describe("a merge's line", () => {
   it("names the one log merged, a link to it, and Undo says it undoes the merge", async () => {
     const opened: string[] = [];
-    const { text, button, host, root } = await line({ merged: 1, log: { label: "Osaka in late December", target: "2026-11-07.md#20:11" }, onOpenLog: (t) => opened.push(t), onUndo: () => {} });
-    expect(text).toContain("Merged \u201cOsaka in late December\u201d into the document.");
+    const { text, button, host, root } = await line({ merged: 1, log: { label: "Ostia in late May", target: "2026-11-07.md#20:11" }, onOpenLog: (t) => opened.push(t), onUndo: () => {} });
+    expect(text).toContain("Merged \u201cOstia in late May\u201d into the document.");
     expect(button).toBe("Undo the merge");
     await act(async () => (host.querySelector("[title='Open the log in its day']") as HTMLElement).click());
     expect(opened).toEqual(["2026-11-07.md#20:11"]);

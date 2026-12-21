@@ -1845,7 +1845,7 @@ impl Agent {
                 report.stopped_usd += used.usd;
             }
             // A line from before 2026-11-30 says "topic" (`topic-edit`, an item
-            // `topics/Kyoto trip`) and counts with the notes' lines. To delete
+            // `topics/Kotor trip`) and counts with the notes' lines. To delete
             // after 2026-12-30: the app asks for 30 days at most.
             let used = Used { what: if used.what.starts_with("topic") { used.what.replacen("topic", "note", 1) } else { used.what }, item: if used.item.starts_with("topics/") { used.item.replacen("topics/", "notes/", 1) } else { used.item }, ..used };
             // A section's run counts as sections, whichever section.

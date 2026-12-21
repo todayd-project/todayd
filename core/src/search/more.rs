@@ -894,38 +894,38 @@ mod tests {
         assert!(facts(journal(&[]).path(), &Query::parse("garage "), true, 10).is_empty());
     }
 
-    const KYOTO: &str = "---\ndescription: Our family trip to Kyoto and Nikko, February 16 to 21\nstatus: active\ncolor: teal\n---\n\n## New\n\n- [A ryokan near Arashiyama](../2026-11-08.md#12:40)\n\n## Where we stay\n\nA ryokan in Kyoto, Sakura Inn Kyoto ([booking](../2026-11-07.md#13:54)), then the Harbor in Osaka.\n\n## Ryokans to try\n\n- Tsukikage, on the river\n";
+    const KOTOR: &str = "---\ndescription: Our family trip to Kotor and Nikko, February 16 to 21\nstatus: active\ncolor: teal\n---\n\n## New\n\n- [A resort near Perast](../2026-11-08.md#12:40)\n\n## Where we stay\n\nA resort in Kotor, Olive Inn Kotor ([booking](../2026-11-07.md#13:45)), then the Harbor in Ostia.\n\n## Resorts to try\n\n- Lovcenac, on the river\n";
 
     #[test]
     fn a_notes_sections_are_found_the_heading_first_and_without_links() {
-        let dir = journal(&[("notes/Kyoto trip.md", KYOTO), ("notes/Origami.md", "---\ndescription: Origami 4.5\nstatus: archived\n---\n\n## Ryokan\n\nA ryokan theme.\n")]);
-        let found = notes(dir.path(), &Query::parse("ryokan"), 10);
+        let dir = journal(&[("notes/Kotor trip.md", KOTOR), ("notes/Origami.md", "---\ndescription: Origami 4.5\nstatus: archived\n---\n\n## Resort\n\nA resort theme.\n")]);
+        let found = notes(dir.path(), &Query::parse("resort"), 10);
         let shown: Vec<(&str, &str, usize, bool)> = found.iter().map(|f| (f.note.as_str(), f.heading.as_str(), f.line, f.archived)).collect();
         // Lines as the page's editor has the document.
-        let doc = notes::document(KYOTO);
-        assert_eq!(doc.lines().nth(found[0].line - 1), Some("## Ryokans to try"), "{doc}");
+        let doc = notes::document(KOTOR);
+        assert_eq!(doc.lines().nth(found[0].line - 1), Some("## Resorts to try"), "{doc}");
         assert_eq!(doc.lines().nth(found[1].line - 1), Some("## Where we stay"), "{doc}");
         // The heading's match first; New isn't searched; archived last.
-        assert_eq!(shown, [("Kyoto trip", "Ryokans to try", 5, false), ("Kyoto trip", "Where we stay", 1, false), ("Origami", "Ryokan", 1, true)]);
-        assert_eq!(text(&found[1].snippet), "A [ryokan] in Kyoto, Sakura Inn Kyoto (booking), then the Harbor in Osaka.");
+        assert_eq!(shown, [("Kotor trip", "Resorts to try", 5, false), ("Kotor trip", "Where we stay", 1, false), ("Origami", "Resort", 1, true)]);
+        assert_eq!(text(&found[1].snippet), "A [resort] in Kotor, Olive Inn Kotor (booking), then the Harbor in Ostia.");
         // The title and summary (an old description until one is written) find the note itself, first.
-        let osaka = notes(dir.path(), &Query::parse("nikko"), 10);
-        assert_eq!((osaka[0].heading.as_str(), osaka[0].line), ("", 0));
-        assert_eq!(text(&osaka[0].snippet), "Our family trip to Kyoto and [Nikko], February 16 to 21");
+        let ostia = notes(dir.path(), &Query::parse("nikko"), 10);
+        assert_eq!((ostia[0].heading.as_str(), ostia[0].line), ("", 0));
+        assert_eq!(text(&ostia[0].snippet), "Our family trip to Kotor and [Nikko], February 16 to 21");
         // A note the query names comes before one whose summary has more of the word.
-        let named = journal(&[("notes/Kyoto trip.md", KYOTO), ("notes/Japan.md", "---\ndescription: Kyoto in winter, Kyoto in spring, Kyoto again\nstatus: active\n---\n\n## Kyoto\n\nKyoto, Kyoto.\n")]);
-        let kyoto = notes(named.path(), &Query::parse("kyoto"), 10);
-        assert_eq!(kyoto.iter().map(|f| (f.note.as_str(), f.line)).collect::<Vec<_>>()[..2], [("Kyoto trip", 0), ("Japan", 0)]);
+        let named = journal(&[("notes/Kotor trip.md", KOTOR), ("notes/Jadran.md", "---\ndescription: Kotor in winter, Kotor in spring, Kotor again\nstatus: active\n---\n\n## Kotor\n\nKotor, Kotor.\n")]);
+        let kotor = notes(named.path(), &Query::parse("kotor"), 10);
+        assert_eq!(kotor.iter().map(|f| (f.note.as_str(), f.line)).collect::<Vec<_>>()[..2], [("Kotor trip", 0), ("Jadran", 0)]);
         // And stays first when a section is found by meaning too.
-        let meant = [NoteHit { note: "Japan".into(), line: 1, heading: "Kyoto".into(), score: 0.9 }, NoteHit { note: "Japan".into(), line: 0, heading: String::new(), score: 0.8 }];
-        let mixed = with_meaning(named.path(), kyoto, &meant, &Query::parse("kyoto"), 10, 3);
-        assert_eq!((mixed[0].note.as_str(), mixed[0].line), ("Kyoto trip", 0));
+        let meant = [NoteHit { note: "Jadran".into(), line: 1, heading: "Kotor".into(), score: 0.9 }, NoteHit { note: "Jadran".into(), line: 0, heading: String::new(), score: 0.8 }];
+        let mixed = with_meaning(named.path(), kotor, &meant, &Query::parse("kotor"), 10, 3);
+        assert_eq!((mixed[0].note.as_str(), mixed[0].line), ("Kotor trip", 0));
         // Every word, as the index: a typo, a word's start.
-        assert_eq!(notes(dir.path(), &Query::parse("tsukikage rive"), 10).len(), 1);
-        assert!(notes(dir.path(), &Query::parse("ryokan paris"), 10).is_empty());
+        assert_eq!(notes(dir.path(), &Query::parse("lovcenac rive"), 10).len(), 1);
+        assert!(notes(dir.path(), &Query::parse("resort paris"), 10).is_empty());
         // Read whole for the agent.
-        assert_eq!(section_text(KYOTO, 5), "## Ryokans to try\n\n- Tsukikage, on the river");
-        assert_eq!(section_text(KYOTO, 0), "Our family trip to Kyoto and Nikko, February 16 to 21");
+        assert_eq!(section_text(KOTOR, 5), "## Resorts to try\n\n- Lovcenac, on the river");
+        assert_eq!(section_text(KOTOR, 0), "Our family trip to Kotor and Nikko, February 16 to 21");
     }
 
     #[test]
@@ -965,15 +965,15 @@ mod tests {
     fn a_section_with_the_words_together_comes_before_one_with_more_of_them_apart() {
         let file = |text: &str| format!("---\nstatus: active\n---\n\n{text}");
         let dir = journal(&[
-            ("notes/Gases.md", &file("## Prices\n\nArgon is cheap. Argon is fast. Argon again, and Argon.\n\nThe lab's [Argon Krypton](../2026-12-01.md#09:00) costs more.\n\n## History\n\nArgon, Argon, Argon, Argon, Argon. Much later, Krypton.\n")),
-            ("notes/Lab.md", &file("## Orders\n\nWe ordered Argon Krypton today.\n")),
+            ("notes/Rocks.md", &file("## Prices\n\nBasalt is cheap. Basalt is fast. Basalt again, and Basalt.\n\nThe lab's [Basalt Granite](../2026-12-01.md#09:00) costs more.\n\n## History\n\nBasalt, Basalt, Basalt, Basalt, Basalt. Much later, Granite.\n")),
+            ("notes/Lab.md", &file("## Orders\n\nWe ordered Basalt Granite today.\n")),
         ]);
-        let found = notes(dir.path(), &Query::parse("argon krypton"), 10);
+        let found = notes(dir.path(), &Query::parse("basalt granite"), 10);
         // History says the words most often, but nowhere together: last.
-        assert_eq!(found.iter().map(|f| (f.note.as_str(), f.heading.as_str())).collect::<Vec<_>>(), [("Gases", "Prices"), ("Lab", "Orders"), ("Gases", "History")]);
+        assert_eq!(found.iter().map(|f| (f.note.as_str(), f.heading.as_str())).collect::<Vec<_>>(), [("Rocks", "Prices"), ("Lab", "Orders"), ("Rocks", "History")]);
         // And the section is shown by the line that has them together, a link's words too.
         let shown = text(&found[0].snippet);
-        assert!(shown.contains("The lab's [Argon] [Krypton] costs more."), "{shown}");
+        assert!(shown.contains("The lab's [Basalt] [Granite] costs more."), "{shown}");
     }
 
     #[test]
@@ -1007,20 +1007,20 @@ mod tests {
 
     #[test]
     fn notes_found_by_meaning_mix_with_those_by_words() {
-        let moved = KYOTO.replace("## Ryokans to try", "## Budget\n\nNone yet.\n\n## Ryokans to try");
-        let dir = journal(&[("notes/Kyoto trip.md", &moved), ("notes/Origami.md", "---\ndescription: Origami 4.5\nstatus: archived\n---\n\n## Themes\n\nA ryokan theme.\n")]);
+        let moved = KOTOR.replace("## Resorts to try", "## Budget\n\nNone yet.\n\n## Resorts to try");
+        let dir = journal(&[("notes/Kotor trip.md", &moved), ("notes/Origami.md", "---\ndescription: Origami 4.5\nstatus: archived\n---\n\n## Themes\n\nA resort theme.\n")]);
         let hit = |note: &str, line, heading: &str| NoteHit { note: note.into(), line, heading: heading.into(), score: 0.5 };
-        let query = Query::parse("ryokan");
+        let query = Query::parse("resort");
         let words = notes(dir.path(), &query, 10);
         // The pod's lines are a little off: found by heading near the line.
-        let meant = [hit("Kyoto trip", 1, "Where we stay"), hit("Kyoto trip", 5, "Ryokans to try"), hit("Kyoto trip", 0, ""), hit("Gone", 1, "Plans"), hit("Kyoto trip", 9, "No such heading")];
+        let meant = [hit("Kotor trip", 1, "Where we stay"), hit("Kotor trip", 5, "Resorts to try"), hit("Kotor trip", 0, ""), hit("Gone", 1, "Plans"), hit("Kotor trip", 9, "No such heading")];
         let mixed = with_meaning(dir.path(), words, &meant, &query, 10, 3);
         let shown: Vec<(&str, usize, bool, bool)> = mixed.iter().map(|f| (f.note.as_str(), f.line, f.related, f.archived)).collect();
         // Found both ways first; by meaning alone after, its words not marked;
         // the archived last; one gone or not found here left out.
-        assert_eq!(shown, [("Kyoto trip", 9, false, false), ("Kyoto trip", 1, false, false), ("Kyoto trip", 0, true, false), ("Origami", 1, false, true)]);
+        assert_eq!(shown, [("Kotor trip", 9, false, false), ("Kotor trip", 1, false, false), ("Kotor trip", 0, true, false), ("Origami", 1, false, true)]);
         assert!(mixed[2].snippet.iter().all(|p| !p.hit));
-        assert_eq!(text(&mixed[2].snippet), "Our family trip to Kyoto and Nikko, February 16 to 21");
+        assert_eq!(text(&mixed[2].snippet), "Our family trip to Kotor and Nikko, February 16 to 21");
         // At most `related` by meaning alone.
         let only = with_meaning(dir.path(), Vec::new(), &meant, &Query::parse("stay"), 10, 1);
         assert_eq!(only.iter().map(|f| (f.line, f.heading.as_str(), f.related)).collect::<Vec<_>>(), [(1, "Where we stay", true)]);
@@ -1028,13 +1028,13 @@ mod tests {
 
     #[test]
     fn reminders_are_found_by_words_or_by_the_time_said() {
-        let list = "- [ ] 2026-11-09 09:00 Book the ryokan in Kyoto\n- [x] 2026-11-01 09:00 Ask Jane about the ryokan\n- [ ] 2026-11-08 18:00 Call mom\n";
+        let list = "- [ ] 2026-11-09 09:00 Book the resort in Kotor\n- [x] 2026-11-01 09:00 Ask Jane about the resort\n- [ ] 2026-11-08 18:00 Call mom\n";
         let dir = journal(&[("reminders/Default Reminders.md", list)]);
         let now = NaiveDate::from_ymd_opt(2026, 11, 8).unwrap().and_hms_opt(12, 0, 0).unwrap();
-        let found = reminders(dir.path(), &Query::parse("ryokan"), now, false, 10);
+        let found = reminders(dir.path(), &Query::parse("resort"), now, false, 10);
         let shown: Vec<(&str, bool, &str)> = found.iter().map(|f| (f.line.as_str(), f.done, f.label.as_str())).collect();
-        assert_eq!(shown, [("- [ ] 2026-11-09 09:00 Book the ryokan in Kyoto", false, "Tomorrow 9:00"), ("- [x] 2026-11-01 09:00 Ask Jane about the ryokan", true, "Sun 1 Nov 9:00")]);
-        assert_eq!(text(&found[0].snippet), "Book the [ryokan] in Kyoto");
+        assert_eq!(shown, [("- [ ] 2026-11-09 09:00 Book the resort in Kotor", false, "Tomorrow 9:00"), ("- [x] 2026-11-01 09:00 Ask Jane about the resort", true, "Sun 1 Nov 9:00")]);
+        assert_eq!(text(&found[0].snippet), "Book the [resort] in Kotor");
         let today = Query::with_dates("today", now.date(), chrono::Weekday::Mon);
         assert_eq!(reminders(dir.path(), &today, now, false, 10).iter().map(|f| f.line.as_str()).collect::<Vec<_>>(), ["- [ ] 2026-11-08 18:00 Call mom"]);
     }

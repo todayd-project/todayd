@@ -37,12 +37,12 @@ const { NoteList, NoteFiled, titleMatches, firstNoteShown, otherWays } = await i
 const note = (name: string, more: Partial<Note> = {}): Note => ({ name, title: name, summary: "", status: "active", color: null, new: 0, ...more });
 const index = (name: string, rows: string[], more: Partial<NoteIndex> = {}): NoteIndex => ({ name, title: name, rows, waiting: 0, unread: 0, review: false, ...more });
 
-const notes = [note("Kyoto trip", { new: 2 }), note("Osaka"), note("Budget"), note("올해 가고 싶은 식당"), note("Loose"), note("Old trip", { status: "archived" })];
+const notes = [note("Kotor trip", { new: 2 }), note("Ostia"), note("Budget"), note("올해 가고 싶은 식당"), note("Loose"), note("Old trip", { status: "archived" })];
 const pane: NotesPane = {
   indexes: [
     index("index", ["Travel", "Budget", "Old trip", "Gone"]),
-    index("Travel", ["Trips", "Kyoto trip", "올해 가고 싶은 식당"], { waiting: 1, oldest: "2020-01-01" }),
-    index("Trips", ["Kyoto trip", "Osaka", "Travel"], { waiting: 1, review: true }),
+    index("Travel", ["Trips", "Kotor trip", "올해 가고 싶은 식당"], { waiting: 1, oldest: "2020-01-01" }),
+    index("Trips", ["Kotor trip", "Ostia", "Travel"], { waiting: 1, review: true }),
     index("Shelf", []),
   ],
   unsorted: ["Loose", "Shelf"],
@@ -115,10 +115,10 @@ describe("the pane is the top index (TI-1)", () => {
   });
 
   it("shows a journal with no top index as Unsorted alone, and files it all at a press", async () => {
-    await show({ pane: { indexes: [], unsorted: ["Budget", "Kyoto trip"] } });
-    expect(rows()).toEqual(["Budget", "Kyoto trip"]);
+    await show({ pane: { indexes: [], unsorted: ["Budget", "Kotor trip"] } });
+    expect(rows()).toEqual(["Budget", "Kotor trip"]);
     await click([...host.querySelectorAll("button")].find((b) => b.textContent === "Add all")!);
-    expect(calls).toEqual(["file Budget index", "file Kyoto trip index", "changed"]);
+    expect(calls).toEqual(["file Budget index", "file Kotor trip index", "changed"]);
   });
 });
 
@@ -127,11 +127,11 @@ describe("an index, and drilling into it (TI-2)", () => {
     await show();
     await click(rowOf("Travel"));
     expect(trail).toEqual(["Travel"]);
-    expect(rows()).toEqual(["Trips", "Kyoto trip", "올해 가고 싶은 식당"]);
+    expect(rows()).toEqual(["Trips", "Kotor trip", "올해 가고 싶은 식당"]);
     expect(host.textContent).not.toContain("Unsorted");
     await click(rowOf("Trips"));
     // Trips links Travel back: its row is there, and going in starts the way over.
-    expect(rows()).toEqual(["Kyoto trip", "Osaka", "Travel"]);
+    expect(rows()).toEqual(["Kotor trip", "Ostia", "Travel"]);
     await click(rowOf("Travel"));
     expect(trail).toEqual(["Travel"]);
     await click(rowOf("Trips"));
@@ -151,8 +151,8 @@ describe("an index, and drilling into it (TI-2)", () => {
   it("opens a note from an index and stays on that index", async () => {
     trail = ["Travel"];
     await show();
-    await click(rowOf("Kyoto trip"));
-    expect(opened).toEqual(["Kyoto trip"]);
+    await click(rowOf("Kotor trip"));
+    expect(opened).toEqual(["Kotor trip"]);
     expect(trail).toEqual(["Travel"]);
     expect(rows()[0]).toBe("Trips");
   });
@@ -162,7 +162,7 @@ describe("an index, and drilling into it (TI-2)", () => {
     // Epic proposals: a log in New is no debt. Until it, a dot on the index (in the warning colour for a stale log).
     expect(rowOf("Travel").querySelector("[aria-label*=waiting]")).toBeNull();
     await click(rowOf("Travel"));
-    const count = rowOf("Kyoto trip").querySelector('[aria-label="2 logs proposed, not merged"]')!;
+    const count = rowOf("Kotor trip").querySelector('[aria-label="2 logs proposed, not merged"]')!;
     expect(count.textContent).toBe("2");
     expect(count.className).toContain("text-muted");
   });
@@ -190,16 +190,16 @@ describe("an index, and drilling into it (TI-2)", () => {
         name().dispatchEvent(new Event("input", { bubbles: true }));
       });
     expect(document.querySelector('[role="dialog"]')!.getAttribute("aria-label")).toBe("New index");
-    await typeName("Japan");
+    await typeName("Jadran");
     await click([...document.querySelectorAll("button")].find((b) => b.textContent === "Create")!);
-    expect(calls).toEqual(["index Japan in Travel", "changed"]);
+    expect(calls).toEqual(["index Jadran in Travel", "changed"]);
     calls.length = 0;
     await click(host.querySelector('[aria-label="Make a note"]')!);
     expect(host.querySelector('[aria-label="Make a note"]')!.getAttribute("title")).toBe("New note in Travel");
-    await typeName("Nara");
+    await typeName("Budva");
     await click([...document.querySelectorAll("button")].find((b) => b.textContent === "Create")!);
     await act(async () => {});
-    expect(calls).toEqual(["file Nara Travel", "made Nara"]);
+    expect(calls).toEqual(["file Budva Travel", "made Budva"]);
   });
 });
 
@@ -207,8 +207,8 @@ describe("where else a row is filed", () => {
   const alsoOf = (title: string) => rowOf(title).querySelector<HTMLElement>("[data-also-in]");
 
   it("gives every other index holding it, by the shortest way down from the top", () => {
-    expect(otherWays(pane, "Kyoto trip", "Travel")).toEqual([{ index: "Trips", way: ["Travel", "Trips"] }]);
-    expect(otherWays(pane, "Kyoto trip", "Trips")).toEqual([{ index: "Travel", way: ["Travel"] }]);
+    expect(otherWays(pane, "Kotor trip", "Travel")).toEqual([{ index: "Trips", way: ["Travel", "Trips"] }]);
+    expect(otherWays(pane, "Kotor trip", "Trips")).toEqual([{ index: "Travel", way: ["Travel"] }]);
     expect(otherWays(pane, "Travel", "Trips")).toEqual([{ index: "index", way: ["Top"] }]);
     expect(otherWays(pane, "Budget", "index")).toEqual([]);
     // An index the top doesn't lead to is named alone.
@@ -223,19 +223,19 @@ describe("where else a row is filed", () => {
     await click(rowOf("Travel"));
     expect(alsoOf("올해 가고 싶은 식당")).toBeNull();
     expect(host.querySelector("[data-also]")).toBeNull();
-    await click(alsoOf("Kyoto trip")!);
+    await click(alsoOf("Kotor trip")!);
     expect(opened).toEqual([]);
     expect(host.querySelector("[data-also]")!.textContent).toBe("Also in Travel › Trips");
-    expect(alsoOf("Kyoto trip")!.getAttribute("aria-expanded")).toBe("true");
+    expect(alsoOf("Kotor trip")!.getAttribute("aria-expanded")).toBe("true");
     // A second click folds it.
-    await click(alsoOf("Kyoto trip")!);
+    await click(alsoOf("Kotor trip")!);
     expect(host.querySelector("[data-also]")).toBeNull();
   });
 
   it("shows the other index in the pane at a click on its way, the line closing", async () => {
     await show();
     await click(rowOf("Travel"));
-    await click(alsoOf("Kyoto trip")!);
+    await click(alsoOf("Kotor trip")!);
     await click(host.querySelector("[data-also] button")!);
     expect(trail).toEqual(["Travel", "Trips"]);
     expect(host.querySelector("[data-also]")).toBeNull();
@@ -248,16 +248,16 @@ describe("where else a row is filed", () => {
 
   it("has no mark on the filter's rows, which say their indexes already", async () => {
     await show();
-    await type("kyoto");
-    expect(alsoOf("Kyoto trip")).toBeNull();
+    await type("kotor");
+    expect(alsoOf("Kotor trip")).toBeNull();
   });
 });
 
 describe("a note by its name (TI-6)", () => {
   it("matches every word, in any case and order", () => {
-    expect(titleMatches("Kyoto trip", "kyo")).toBe(true);
-    expect(titleMatches("Kyoto trip", "TRIP kyoto")).toBe(true);
-    expect(titleMatches("Kyoto trip", "kyoto osaka")).toBe(false);
+    expect(titleMatches("Kotor trip", "kot")).toBe(true);
+    expect(titleMatches("Kotor trip", "TRIP kotor")).toBe(true);
+    expect(titleMatches("Kotor trip", "kotor ostia")).toBe(false);
     expect(titleMatches("올해 가고 싶은 식당", "식당")).toBe(true);
   });
 
@@ -266,12 +266,12 @@ describe("a note by its name (TI-6)", () => {
     await show();
     await type("tri");
     // The index first, then the notes, the archived last; each says the indexes it is in.
-    expect(rows()).toEqual(["Trips", "Kyoto trip", "Old trip"]);
-    expect(rowOf("Kyoto trip").textContent).toContain("Travel, Trips");
+    expect(rows()).toEqual(["Trips", "Kotor trip", "Old trip"]);
+    expect(rowOf("Kotor trip").textContent).toContain("Travel, Trips");
     expect(rowOf("Old trip").className).toContain("opacity-60");
     // One three levels down, one in Unsorted, a Korean title by part of it.
-    await type("osaka");
-    expect(rows()).toEqual(["Osaka"]);
+    await type("ostia");
+    expect(rows()).toEqual(["Ostia"]);
     await type("loo");
     expect(rows()).toEqual(["Loose"]);
     await type("식당");
@@ -281,20 +281,20 @@ describe("a note by its name (TI-6)", () => {
     expect(host.querySelector("[data-found]")!.textContent).toBe("No note by that name.");
     // Emptied: the index it showed before.
     await type("");
-    expect(rows()).toEqual(["Trips", "Kyoto trip", "올해 가고 싶은 식당"]);
+    expect(rows()).toEqual(["Trips", "Kotor trip", "올해 가고 싶은 식당"]);
   });
 
   it("opens the first match at Enter, an index by drilling in, and clears at Escape", async () => {
     await show();
     const key = (input: HTMLInputElement, k: string) => act(async () => void input.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true })));
-    await key(await type("kyo"), "Enter");
-    expect(opened).toEqual(["Kyoto trip"]);
+    await key(await type("kot"), "Enter");
+    expect(opened).toEqual(["Kotor trip"]);
     const input = await type("trips");
     await key(input, "Enter");
     expect(trail).toEqual(["Trips"]);
     expect(input.value).toBe("");
     await key(await type("bud"), "Escape");
-    expect(rows()).toEqual(["Kyoto trip", "Osaka", "Travel"]);
+    expect(rows()).toEqual(["Kotor trip", "Ostia", "Travel"]);
   });
 });
 
@@ -303,7 +303,7 @@ describe("filing a note from its header (TI-3)", () => {
   const boxes = () => [...host.querySelectorAll<HTMLInputElement>('[role="group"] input')].map((b) => `${b.parentElement!.textContent}${b.checked ? " ✓" : ""}`);
 
   it("says the indexes it is in and adds it to one or takes it out", async () => {
-    await filed("Kyoto trip");
+    await filed("Kotor trip");
     expect(host.textContent).toBe("In Travel · Trips");
     await click(host.querySelector("[data-filed] button")!);
     // As the pane has them: Trips under Travel, a step in; Shelf, which nothing leads to, last.
@@ -312,7 +312,7 @@ describe("filing a note from its header (TI-3)", () => {
     const box = (title: string) => [...host.querySelectorAll<HTMLInputElement>('[role="group"] input')].find((b) => b.parentElement!.textContent === title)!;
     await click(box("Top"));
     await click(box("Travel"));
-    expect(calls).toEqual(["file Kyoto trip index", "changed", "take Kyoto trip Travel", "changed"]);
+    expect(calls).toEqual(["file Kotor trip index", "changed", "take Kotor trip Travel", "changed"]);
   });
 
   it("makes a new index at the top from the list's end, with the note in it", async () => {
@@ -393,8 +393,8 @@ describe("the note a click on the Notes tab opens", () => {
     // The top index: its first row is an index, so the first note after it.
     expect(firstNoteShown(notes, pane, [])).toBe("Budget");
     // Drilled in: that index's first note.
-    expect(firstNoteShown(notes, pane, ["Travel"])).toBe("Kyoto trip");
-    expect(firstNoteShown(notes, pane, ["Travel", "Trips"])).toBe("Kyoto trip");
+    expect(firstNoteShown(notes, pane, ["Travel"])).toBe("Kotor trip");
+    expect(firstNoteShown(notes, pane, ["Travel", "Trips"])).toBe("Kotor trip");
     // An index that is gone from the trail: the top one again.
     expect(firstNoteShown(notes, pane, ["Deleted"])).toBe("Budget");
   });
@@ -406,10 +406,10 @@ describe("the note a click on the Notes tab opens", () => {
   });
 
   it("is Recent's first at the top index while Recent is unfolded, an archived one passed over", () => {
-    expect(firstNoteShown(notes, pane, [], ["Old trip", "Kyoto trip", "Budget"])).toBe("Kyoto trip");
+    expect(firstNoteShown(notes, pane, [], ["Old trip", "Kotor trip", "Budget"])).toBe("Kotor trip");
     // Folded, Recent passes none: the index's first again.
     expect(firstNoteShown(notes, pane, [], [])).toBe("Budget");
     // Drilled into an index, Recent isn't shown: that index's first.
-    expect(firstNoteShown(notes, pane, ["Travel"], ["Budget"])).toBe("Kyoto trip");
+    expect(firstNoteShown(notes, pane, ["Travel"], ["Budget"])).toBe("Kotor trip");
   });
 });

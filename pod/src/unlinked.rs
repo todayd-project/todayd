@@ -257,10 +257,10 @@ mod tests {
         put(&f, "2026-11-04.md", "no image\n");
         assert_eq!(at(&f, 0).found, vec![SHOT.to_owned()]);
         // Linked from a note on day 20.
-        put(&f, "notes/Kyoto.md", "![](attachments/2026-11-04/shot%201.png)\n");
+        put(&f, "notes/Kotor.md", "![](attachments/2026-11-04/shot%201.png)\n");
         assert_eq!(at(&f, 20), Swept::default());
         // And not again from day 25: 30 days from there, not from day 0.
-        put(&f, "notes/Kyoto.md", "words\n");
+        put(&f, "notes/Kotor.md", "words\n");
         assert_eq!(at(&f, 25).found, vec![SHOT.to_owned()]);
         assert_eq!(at(&f, 54).waiting, 1);
         assert_eq!(at(&f, 55).gone, vec![SHOT.to_owned()]);

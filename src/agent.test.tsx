@@ -161,9 +161,9 @@ describe("naming the agent", () => {
       };
       expect(demos().length).toBe(4);
       // The first post isn't there at once: it is typed.
-      expect(demos()[0].textContent).not.toContain("Kyoto");
+      expect(demos()[0].textContent).not.toContain("Kotor");
       await play();
-      expect(demos()[0].textContent).toContain("Thinking about **Kyoto** this spring- see the cherry blossoms- stay near the old town- a day trip to Nara");
+      expect(demos()[0].textContent).toContain("Thinking about **Kotor** this spring- see the cherry blossoms- stay near the old town- a day trip to Budva");
       // A page's demo waits for its page: the reply isn't typed before Next.
       expect(demos()[1].textContent).not.toContain("forecast");
       await click("Next");
@@ -173,16 +173,16 @@ describe("naming the agent", () => {
       await play();
       // Its own name in the question and over the answer, in the same thread.
       // The thread goes on from the pages before: the post and the reply whole, then the question.
-      expect(demos()[2].textContent).toContain("- a day trip to Nara14:40Checked the forecast");
+      expect(demos()[2].textContent).toContain("- a day trip to Budva14:40Checked the forecast");
       expect(demos()[2].textContent).toContain("iris, what shouldn't we miss in 4 days?");
-      expect(demos()[2].textContent).toContain("Iris14:41The Philosopher's Path for the blossoms");
+      expect(demos()[2].textContent).toContain("Iris14:41The Ladder of Kotor for the blossoms");
       expect(demos()[2].getAttribute("aria-label")).toContain("Iris answers");
       // The story's end: asked to keep it, the agent makes the thread a note, each line from a post above.
       await click("Next");
       expect(demos()[3].querySelector("[data-demo=note]")).toBeNull();
       await play();
       expect(demos()[3].textContent).toContain("Yes. And keep all of this in a note.");
-      expect(demos()[3].querySelector("[data-demo=note]")!.textContent).toBe("Kyoto tripa noteWhen the week of March 28, 4 nightsStay near the old townSee the Philosopher's Path, Fushimi Inari, Nishiki marketDay trip Nara");
+      expect(demos()[3].querySelector("[data-demo=note]")!.textContent).toBe("Kotor tripa noteWhen the week of March 28, 4 nightsStay near the old townSee the Ladder of Kotor, St John's fortress, the old marketDay trip Budva");
     } finally {
       vi.useRealTimers();
     }

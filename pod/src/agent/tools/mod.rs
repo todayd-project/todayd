@@ -146,7 +146,7 @@ pub trait Checked: Send + fmt::Debug {
     fn on_agent(&self) -> Option<AgentCall> {
         None
     }
-    /// What it changes, as a journal path (`notes/Kyoto.md`): a workflow
+    /// What it changes, as a journal path (`notes/Kotor.md`): a workflow
     /// checks it hasn't changed under a step before the step runs.
     fn item(&self) -> Option<String> {
         None
@@ -1289,10 +1289,10 @@ mod tests {
     fn a_plan_handed_in_says_what_each_step_does() {
         let mut planning = bounds(&["notes", "workflows"]);
         planning.reads_only = true;
-        let step = |says: &str| json!({ "tool": "set_note", "input": { "note": "Kyoto" }, "says": says });
-        let refused = check("submit_plan", &json!({ "title": "x", "steps": [step("Retitle Kyoto"), step(" ")] }), &planning).unwrap_err();
+        let step = |says: &str| json!({ "tool": "set_note", "input": { "note": "Kotor" }, "says": says });
+        let refused = check("submit_plan", &json!({ "title": "x", "steps": [step("Retitle Kotor"), step(" ")] }), &planning).unwrap_err();
         assert!(refused.contains("step 2 has none"), "{refused}");
-        assert!(check("submit_plan", &json!({ "title": "x", "steps": [step("Retitle Kyoto")] }), &planning).is_ok());
+        assert!(check("submit_plan", &json!({ "title": "x", "steps": [step("Retitle Kotor")] }), &planning).is_ok());
         assert!(planning.plan.lock().unwrap().is_some());
     }
 

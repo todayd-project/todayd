@@ -33,12 +33,12 @@ describe("a note's New", () => {
     const dismissed: string[] = [];
     const read: string[] = [];
     const merged: MergeHow[] = [];
-    const items = [log("Ryokan near Arashiyama", "2026-11-08.md#12:40"), { ...log("JR pass", "2026-11-09.md#08:00"), line: "adds which JR pass covers Kyoto" }];
+    const items = [log("Resort near Perast", "2026-11-08.md#12:40"), { ...log("Bus pass", "2026-11-09.md#08:00"), line: "adds which Bus pass covers Kotor" }];
     const readLog = async (target: string) => {
       read.push(target);
-      return target.includes("#08:00") ? [message(true, "JR pass: 7 days or 14?"), message(false, "Seven covers Kyoto and Nikko.")] : [message(true, "Ryokan near Arashiyama, two nights")];
+      return target.includes("#08:00") ? [message(true, "Bus pass: 7 days or 14?"), message(false, "Seven covers Kotor and Nikko.")] : [message(true, "Resort near Perast, two nights")];
     };
-    const plans = { plans: { "2026-11-08.md#12:40": "add the ryokan under Stay" } };
+    const plans = { plans: { "2026-11-08.md#12:40": "add the resort under Stay" } };
     const show = (merging = false) =>
       act(async () => root.render(<NoteNew items={items} plans={plans} readLog={readLog} agentName="Juno" today="2026-11-09" merging={merging} onOpen={(t) => opened.push(t)} onDismiss={(t) => dismissed.push(t)} onMerge={(how) => merged.push(how)} />));
     await show();
@@ -50,16 +50,16 @@ describe("a note's New", () => {
     expect(host.querySelector("input")).toBeNull();
     expect([...host.querySelectorAll("button")].filter((b) => b.textContent!.startsWith("Merge")).map((b) => b.textContent)).toEqual(["Merge all"]);
     // Its day in one word, then the agent's line where it gave one (the log's words in its tooltip), else the log's words.
-    expect(rows()[0].textContent).toBe("yesterdayRyokan near Arashiyama");
-    expect(rows()[1].textContent).toBe("todayadds which JR pass covers Kyoto");
-    expect(rows()[1].querySelector("span.truncate")!.getAttribute("title")).toBe("JR pass");
+    expect(rows()[0].textContent).toBe("yesterdayResort near Perast");
+    expect(rows()[1].textContent).toBe("todayadds which Bus pass covers Kotor");
+    expect(rows()[1].querySelector("span.truncate")!.getAttribute("title")).toBe("Bus pass");
     // A click unfolds it: its thread, who said what once the agent has a say, then a line for how and Merge.
     await act(async () => rows()[1].click());
     const opened_ = () => host.querySelector<HTMLElement>("[data-log-open]");
     const how = () => host.querySelector<HTMLInputElement>("[data-log-how]");
     expect(read).toEqual(["2026-11-09.md#08:00"]);
-    expect(opened_()!.textContent).toContain("MeJR pass: 7 days or 14?");
-    expect(opened_()!.textContent).toContain("JunoSeven covers Kyoto and Nikko.");
+    expect(opened_()!.textContent).toContain("MeBus pass: 7 days or 14?");
+    expect(opened_()!.textContent).toContain("JunoSeven covers Kotor and Nikko.");
     expect(how()!.placeholder).toBe("How should it go in? (optional)");
     await act(async () => button(opened_()!, "Open in its day").click());
     expect(opened).toEqual(["2026-11-09.md#08:00"]);
@@ -81,7 +81,7 @@ describe("a note's New", () => {
     await act(async () => rows()[0].click());
     expect(host.querySelectorAll("[data-log-open]").length).toBe(1);
     // The plan is the merge's, said apart from the thread: "Juno would …" under Juno's own posts read as one more of them.
-    expect(host.querySelector("[data-log-plan]")!.textContent).toBe("Merge planAdd the ryokan under Stay.");
+    expect(host.querySelector("[data-log-plan]")!.textContent).toBe("Merge planAdd the resort under Stay.");
     expect(how()!.placeholder).toBe("Or say how it should go in instead (optional)");
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(how()!, " one line, under Hotels ");
@@ -98,7 +98,7 @@ describe("a note's New", () => {
     await act(async () => button(host, "Merge all").click());
     expect(merged[2]).toEqual({ only: ["2026-11-08.md#12:40", "2026-11-09.md#08:00"], notes: {} });
     // The X takes a log out.
-    await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Take JR pass out of the note"]')!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Take Bus pass out of the note"]')!.click());
     expect(dismissed).toEqual(["2026-11-09.md#08:00"]);
     // Off a pod a row unfolds to its thread alone; nothing with nothing kept.
     await act(async () => root.render(<NoteNew items={items} onOpen={() => {}} onDismiss={() => {}} />));
@@ -136,11 +136,11 @@ describe("a note's New", () => {
     const root = createRoot(host);
     const did: string[] = [];
     const merged: MergeHow[] = [];
-    const items = [log("JR pass", "2026-11-09.md#08:00")];
+    const items = [log("Bus pass", "2026-11-09.md#08:00")];
     const proposed = [
-      { thread: "2026-11-10.md#21:08", note: "Kyoto trip", words: "when is the signup due?", line: "adds the registration dates", proposed: "2026-11-11 00:05" },
+      { thread: "2026-11-10.md#21:08", note: "Kotor trip", words: "when is the signup due?", line: "adds the registration dates", proposed: "2026-11-11 00:05" },
       // Kept meanwhile: shown once, as kept.
-      { thread: "2026-11-09.md#08:00", note: "Kyoto trip", words: "JR pass", line: "adds the pass", proposed: "2026-11-11 00:05" },
+      { thread: "2026-11-09.md#08:00", note: "Kotor trip", words: "Bus pass", line: "adds the pass", proposed: "2026-11-11 00:05" },
     ];
     const show = (pod = true) =>
       act(async () => root.render(<NoteNew items={items} proposed={proposed} agentName="Juno" today="2026-11-11" onOpen={() => {}} onDismiss={(t) => did.push(`dismiss ${t}`)} onMerge={pod ? (how) => merged.push(how) : undefined} onDrop={pod ? (t) => did.push(`drop ${t}`) : undefined} />));
@@ -148,7 +148,7 @@ describe("a note's New", () => {
     expect(host.textContent).toContain("New · 2");
     const rows = () => [...host.querySelectorAll<HTMLButtonElement>("[data-log-row]")];
     // No mark on the agent's: a row as mine is.
-    expect(rows().map((r) => r.textContent)).toEqual(["Nov 9JR pass", "yesterdayadds the registration dates"]);
+    expect(rows().map((r) => r.textContent)).toEqual(["Nov 9Bus pass", "yesterdayadds the registration dates"]);
     // "Merge all" takes both; opened, the agent's has Merge and nothing else.
     await act(async () => button(host, "Merge all").click());
     expect(merged).toEqual([{ only: ["2026-11-09.md#08:00", "2026-11-10.md#21:08"], notes: {} }]);
@@ -159,7 +159,7 @@ describe("a note's New", () => {
     expect(merged[1]).toEqual({ only: ["2026-11-10.md#21:08"], notes: {} });
     // The same X on both: the agent's is dropped as a wrong match, mine taken out of the note.
     await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Take when is the signup due? out of the note"]')!.click());
-    await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Take JR pass out of the note"]')!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Take Bus pass out of the note"]')!.click());
     expect(did).toEqual(["drop 2026-11-10.md#21:08", "dismiss 2026-11-09.md#08:00"]);
     // Off a pod, which alone answers the agent's: shown, with nothing to press.
     await show(false);
@@ -211,21 +211,21 @@ describe("a note's New", () => {
     const skipped: string[] = [];
     const dismissed: string[] = [];
     const merged: MergeHow[] = [];
-    const items = [log("JR pass", "2026-11-09.md#08:00"), log("Ryokan booking", "2026-11-07.md#13:54", { updated: true })];
-    const readLog = async () => [message(true, "Ryokan booking"), message(true, "Booked for the 27th")];
-    const plans = { plans: {}, merged: { "2026-11-07.md#13:54": 1 } };
+    const items = [log("Bus pass", "2026-11-09.md#08:00"), log("Resort booking", "2026-11-07.md#13:45", { updated: true })];
+    const readLog = async () => [message(true, "Resort booking"), message(true, "Booked for the 27th")];
+    const plans = { plans: {}, merged: { "2026-11-07.md#13:45": 1 } };
     await act(async () => root.render(<NoteNew items={items} plans={plans} readLog={readLog} onOpen={() => {}} onDismiss={(t) => dismissed.push(t)} onSkip={(t) => skipped.push(t)} onMerge={(how) => merged.push(how)} />));
     expect(host.textContent).toContain("1 new · 1 update");
-    const update = host.querySelector<HTMLElement>('[data-log="2026-11-07.md#13:54"]')!;
-    expect(update.querySelector("[data-log-row]")!.textContent).toContain("Ryokan bookingupdate");
+    const update = host.querySelector<HTMLElement>('[data-log="2026-11-07.md#13:45"]')!;
+    expect(update.querySelector("[data-log-row]")!.textContent).toContain("Resort bookingupdate");
     // Unfolded: only the posts since it was merged.
     await act(async () => update.querySelector<HTMLButtonElement>("[data-log-row]")!.click());
     expect(update.textContent).toContain("New since it was merged:");
     expect(update.querySelector("[data-log-thread]")!.textContent).toBe("Booked for the 27th");
     await act(async () => button(update, "Refresh").click());
-    expect(merged).toEqual([{ only: ["2026-11-07.md#13:54"], notes: {} }]);
-    await act(async () => update.querySelector<HTMLButtonElement>('button[aria-label="Skip the update to Ryokan booking"]')!.click());
-    expect([skipped, dismissed]).toEqual([["2026-11-07.md#13:54"], []]);
+    expect(merged).toEqual([{ only: ["2026-11-07.md#13:45"], notes: {} }]);
+    await act(async () => update.querySelector<HTMLButtonElement>('button[aria-label="Skip the update to Resort booking"]')!.click());
+    expect([skipped, dismissed]).toEqual([["2026-11-07.md#13:45"], []]);
     root.unmount();
   });
 

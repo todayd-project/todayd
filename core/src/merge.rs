@@ -640,14 +640,14 @@ mod tests {
     fn a_top_index_made_on_two_devices_is_one_file_with_both_rows() {
         assert!(merges_without_base("notes/index.md"));
         assert!(!merges_without_base("notes/Travel.md"));
-        let (here, there) = ("---\nkind: index\n---\n\n- [Kyoto trip](Kyoto%20trip.md)\n", "---\nkind: index\n---\n\n- [Budget](Budget.md)\n- [Kyoto trip](Kyoto%20trip.md)\n");
+        let (here, there) = ("---\nkind: index\n---\n\n- [Kotor trip](Kotor%20trip.md)\n", "---\nkind: index\n---\n\n- [Budget](Budget.md)\n- [Kotor trip](Kotor%20trip.md)\n");
         let merged = merge("notes/index.md", "", here, there);
         assert!(merged.conflicts.is_empty(), "{:?}", merged.conflicts);
         assert!(merged.text.starts_with("---\nkind: index\n---\n\n- ") && merged.text.matches("kind: index").count() == 1, "{}", merged.text);
         // Both devices' rows, one linked by both drawn once.
         let mut rows = crate::indexes::rows(&merged.text);
         rows.sort();
-        assert_eq!(rows, ["Budget", "Kyoto trip"]);
+        assert_eq!(rows, ["Budget", "Kotor trip"]);
         assert!(crate::notes::meta(&merged.text).index);
     }
 

@@ -589,7 +589,7 @@ impl Tool for AddToNote {
     }
 
     fn description(&self) -> &'static str {
-        "Puts a log into one of my notes' New, where it waits to be merged into the document: the thread I asked in (\"add this to Kyoto\"), or the log at `log` (its link, 2026-11-07.md#13:52). `plan` says how you would fold it into the document: its card shows it (\"would …\") for me to correct before I merge, and the merge follows it. Written at once."
+        "Puts a log into one of my notes' New, where it waits to be merged into the document: the thread I asked in (\"add this to Kotor\"), or the log at `log` (its link, 2026-11-07.md#13:52). `plan` says how you would fold it into the document: its card shows it (\"would …\") for me to correct before I merge, and the merge follows it. Written at once."
     }
 
     fn input(&self) -> Value {
@@ -870,7 +870,7 @@ impl Tool for MoveContent {
     }
 
     fn description(&self) -> &'static str {
-        "Moves what is about something (`what`, in my words: \"the feature ideas\", \"Osaka\") from one of my notes' document to another's, item by item, word for word with their links. Both notes must be settled (nothing in New, nothing waiting for my approval): merge first. Into an empty document they land at once; into one with text, as suggestions there. Their removal from the first note waits for me as suggestions on its page; a removal I reject leaves that section in both notes. Make the other note first if there's none (create_note, search_earlier false)."
+        "Moves what is about something (`what`, in my words: \"the feature ideas\", \"Ostia\") from one of my notes' document to another's, item by item, word for word with their links. Both notes must be settled (nothing in New, nothing waiting for my approval): merge first. Into an empty document they land at once; into one with text, as suggestions there. Their removal from the first note waits for me as suggestions on its page; a removal I reject leaves that section in both notes. Make the other note first if there's none (create_note, search_earlier false)."
     }
 
     fn input(&self) -> Value {
@@ -1003,7 +1003,7 @@ mod tests {
     fn a_page_link_is_titled_and_opens_by_the_files_name() {
         let text = "---\ntitle: Issues and bugs\n---\n\nBody\n";
         assert_eq!(page_link("Feature ideas, issues (old)", text), "[Issues and bugs](notes/Feature%20ideas,%20issues%20%28old%29.md)");
-        assert_eq!(page_link("Kyoto trip", "Body\n"), "[Kyoto trip](notes/Kyoto%20trip.md)");
+        assert_eq!(page_link("Kotor trip", "Body\n"), "[Kotor trip](notes/Kotor%20trip.md)");
     }
 
     #[test]

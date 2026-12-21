@@ -47,7 +47,7 @@ pub enum Kind {
 pub struct Link {
     pub kind: Kind,
     /// Where it points, from the journal's root, `%20` decoded, its anchor
-    /// kept: `2026-12-03.md#01:01`, `2026-12-03.md`, `notes/Kyoto trip.md`,
+    /// kept: `2026-12-03.md#01:01`, `2026-12-03.md`, `notes/Kotor trip.md`,
     /// `notes/B.md#Plan`; a web page's address as written.
     pub target: String,
     /// Its words, on one line.
@@ -596,7 +596,7 @@ mod tests {
         // From a note without `../`, as merges once wrote them.
         assert_eq!(kinds("notes/A.md", "[w](2026-12-03.md#01:01)\n"), vec![(Kind::Log, "2026-12-03.md#01:01".into())]);
         // A day's note and the day's own section.
-        assert_eq!(kinds("2026-12-04.md", "[kyoto](notes/Kyoto.md) and [w](2026-12-04.md#weekly)\n"), vec![(Kind::Note, "notes/Kyoto.md".into()), (Kind::Log, "2026-12-04.md#weekly".into())]);
+        assert_eq!(kinds("2026-12-04.md", "[kotor](notes/Kotor.md) and [w](2026-12-04.md#weekly)\n"), vec![(Kind::Note, "notes/Kotor.md".into()), (Kind::Log, "2026-12-04.md#weekly".into())]);
     }
 
     #[test]
@@ -607,8 +607,8 @@ mod tests {
 
     #[test]
     fn a_note_with_a_space_and_a_heading() {
-        assert_eq!(kinds("notes/A.md", "[trip](Kyoto%20trip.md) and [plan](B.md#The%20plan)\n"), vec![(Kind::Note, "notes/Kyoto trip.md".into()), (Kind::Note, "notes/B.md#The%20plan".into())]);
-        assert_eq!(kinds("2026-12-03.md", "[trip](<notes/Kyoto trip.md>)\n"), vec![(Kind::Note, "notes/Kyoto trip.md".into())]);
+        assert_eq!(kinds("notes/A.md", "[trip](Kotor%20trip.md) and [plan](B.md#The%20plan)\n"), vec![(Kind::Note, "notes/Kotor trip.md".into()), (Kind::Note, "notes/B.md#The%20plan".into())]);
+        assert_eq!(kinds("2026-12-03.md", "[trip](<notes/Kotor trip.md>)\n"), vec![(Kind::Note, "notes/Kotor trip.md".into())]);
         assert_eq!(kinds("notes/A.md", "[up](../notes/B.md)\n"), vec![(Kind::Note, "notes/B.md".into())]);
         let link = &parse("notes/A.md", "[plan](B.md#The%20plan)\n")[0];
         assert_eq!((link.file(), link.note(), link.words.as_str()), ("notes/B.md", Some("B"), "plan"));
@@ -647,7 +647,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
         fs::create_dir(root.join("notes")).unwrap();
-        let notes = ["A", "B", "Kyoto trip", "Index"];
+        let notes = ["A", "B", "Kotor trip", "Index"];
         let days = ["2026-12-01", "2026-12-02", "2026-12-03"];
         let mut dice = Dice(0x5eed);
         let shared = Shared::default();

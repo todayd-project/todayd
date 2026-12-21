@@ -36,7 +36,7 @@ const recent = (name: string, why: RecentNote["why"], days: number, threads: str
   proposals: threads.map((t, i) => ({ thread: `${day(1)}.md#${t}`, note: name, words: `Thread ${t}`, line: i === 0 ? "adds how long the starter rests" : "", proposed: `${day(0)} 00:05` })),
 });
 
-const names = ["Sourdough", "Issues and bugs", "Hiking trails", "Feature ideas", "Kyoto trip", "Garden Ideas", "Old one", "Older still", "Checked late", "Kept late"];
+const names = ["Sourdough", "Issues and bugs", "Hiking trails", "Feature ideas", "Kotor trip", "Garden Ideas", "Old one", "Older still", "Checked late", "Kept late"];
 const notes = names.map(note);
 const pane: NotesPane = { indexes: [{ name: "index", title: "index", rows: ["Folder", ...names], waiting: 0, unread: 0, review: false }, { name: "Folder", title: "Folder", rows: [], waiting: 0, unread: 0, review: false }], unsorted: [] };
 const list: RecentNote[] = [
@@ -45,7 +45,7 @@ const list: RecentNote[] = [
   recent("Hiking trails", "comment", 1),
   // Two logs I put there with →N: counted as the agent's are.
   { ...recent("Feature ideas", "log", 1), new: 2 },
-  recent("Kyoto trip", "changed", 40),
+  recent("Kotor trip", "changed", 40),
   recent("Garden Ideas", "changed", 41),
   recent("Old one", "changed", 50),
   recent("Older still", "changed", 60),
@@ -109,14 +109,14 @@ afterEach(() => {
 describe("Recent, over the top index", () => {
   it("lists six notes as given, by their titles, and those to check past them", async () => {
     await show();
-    expect(rowsOf().map((r) => r.dataset.recentRow)).toEqual(["Sourdough", "Issues and bugs", "Hiking trails", "Feature ideas", "Kyoto trip", "Garden Ideas", "Checked late", "Kept late"]);
+    expect(rowsOf().map((r) => r.dataset.recentRow)).toEqual(["Sourdough", "Issues and bugs", "Hiking trails", "Feature ideas", "Kotor trip", "Garden Ideas", "Checked late", "Kept late"]);
     // The number its page says in "New · 2": the agent's suggestions and the logs I kept alike.
     expect([row("Sourdough").textContent, row("Feature ideas").textContent, row("Checked late").textContent]).toEqual(["Sourdough2 new", "Feature ideas2 new", "Checked late1 new"]);
     // The others have their day alone: what happened on it is the tooltip, not words to read down the list.
     expect([row("Issues and bugs").textContent, row("Hiking trails").textContent]).toEqual(["Issues and bugstoday", "Hiking trailsyesterday"]);
-    expect(row("Kyoto trip").textContent).toMatch(/^Kyoto trip[A-Z][a-z]{2} \d{1,2}$/);
+    expect(row("Kotor trip").textContent).toMatch(/^Kotor trip[A-Z][a-z]{2} \d{1,2}$/);
     expect([row("Issues and bugs").title, row("Hiking trails").title]).toEqual(["edited today", "comment yesterday"]);
-    expect(row("Kyoto trip").title).toMatch(/^edited [A-Z][a-z]{2} \d{1,2}$/);
+    expect(row("Kotor trip").title).toMatch(/^edited [A-Z][a-z]{2} \d{1,2}$/);
     // No icon for the indexes it is in: Recent isn't one.
     expect(row("Sourdough").querySelector("[data-also-in]")).toBeNull();
     // The open note's row is marked, as in the list under it; a click opens a note.

@@ -31,7 +31,7 @@ async function open() {
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
   let closed = 0;
-  await act(async () => root.render(<NoteHistory name="Kyoto" title="Kyoto trip" agentName="Merry" onClose={() => closed++} />));
+  await act(async () => root.render(<NoteHistory name="Kotor" title="Kotor trip" agentName="Merry" onClose={() => closed++} />));
   await act(async () => {});
   const panel = () => document.querySelector("[role=dialog]") as HTMLElement;
   return { root, panel, closed: () => closed };
@@ -40,7 +40,7 @@ async function open() {
 describe("a note's history", () => {
   it("shows the newest earlier version, says who wrote each, and steps to an older one with what is gone marked", async () => {
     const { root, panel } = await open();
-    expect(panel().getAttribute("aria-label")).toBe("History of Kyoto trip");
+    expect(panel().getAttribute("aria-label")).toBe("History of Kotor trip");
     const options = [...panel().querySelectorAll("option")].map((o) => o.textContent);
     expect(options).toHaveLength(2);
     expect(options[0]).toMatch(/· by Merry$/);
@@ -70,7 +70,7 @@ describe("a note's history", () => {
   it("opens at the note as it was before a thread's change, and names where a version came from", async () => {
     history = {
       versions: [
-        { rev: 30, at: 1_794_000_000, agent: false, from: { kind: "thread", label: "Should the ryokan go under Stay?", target: "notes/Kyoto/threads.md#2026-11-30T12:31" } } as (typeof versions)[0],
+        { rev: 30, at: 1_794_000_000, agent: false, from: { kind: "thread", label: "Should the resort go under Stay?", target: "notes/Kotor/threads.md#2026-11-30T12:31" } } as (typeof versions)[0],
         { rev: 20, at: 1_793_990_000, agent: false },
       ],
       days: 30,
@@ -81,7 +81,7 @@ describe("a note's history", () => {
     const opened: string[] = [];
     let closed = 0;
     // The thread's link carries the file's rev from before its change (25): the newest version up to it is rev 20.
-    await act(async () => root.render(<NoteHistory name="Kyoto" title="Kyoto trip" before={25} onOpen={(t) => opened.push(t)} onClose={() => closed++} />));
+    await act(async () => root.render(<NoteHistory name="Kotor" title="Kotor trip" before={25} onOpen={(t) => opened.push(t)} onClose={() => closed++} />));
     await act(async () => {});
     const panel = document.querySelectorAll("[role=dialog]");
     const dialog = panel[panel.length - 1] as HTMLElement;
@@ -92,9 +92,9 @@ describe("a note's history", () => {
     await act(async () => (dialog.querySelector("[aria-label=Newer]") as HTMLElement).click());
     await act(async () => {});
     const from = dialog.querySelector("[data-from]") as HTMLElement;
-    expect(from.textContent).toBe("From a thread on this note: Should the ryokan go under Stay?");
+    expect(from.textContent).toBe("From a thread on this note: Should the resort go under Stay?");
     await act(async () => from.querySelector("button")!.click());
-    expect(opened).toEqual(["notes/Kyoto/threads.md#2026-11-30T12:31"]);
+    expect(opened).toEqual(["notes/Kotor/threads.md#2026-11-30T12:31"]);
     expect(closed).toBe(1);
     root.unmount();
     history = { versions, days: 30 };

@@ -54,7 +54,7 @@ function openDay(doc = DAY, readOnly = false): EditorView {
 }
 
 function openNote(doc: string): EditorView {
-  const state = EditorState.create({ doc, extensions: [imageDir.of("notes/"), linkHome.of({ note: "Kyoto trip", title: "Kyoto" }), pasteFromRoot] });
+  const state = EditorState.create({ doc, extensions: [imageDir.of("notes/"), linkHome.of({ note: "Kotor trip", title: "Kotor" }), pasteFromRoot] });
   const view = new EditorView({ state, parent: document.body });
   views.push(view);
   return view;
@@ -75,11 +75,11 @@ describe("a link copied", () => {
   });
 
   it("of a note, or its section under the cursor, from the journal's root", async () => {
-    const doc = "Intro\n\n## Where to stay\n\nA ryokan.\n";
+    const doc = "Intro\n\n## Where to stay\n\nA resort.\n";
     const view = openNote(doc);
-    expect(await linkAt(view.state, 0)).toBe("[Kyoto](notes/Kyoto%20trip.md)");
-    expect(await linkAt(view.state, doc.indexOf("A ryokan"))).toBe("[Kyoto › Where to stay](notes/Kyoto%20trip.md#where-to-stay)");
-    expect(noteLink("Kyoto trip", "Kyoto [2026]")).toBe("[Kyoto 2026](notes/Kyoto%20trip.md)");
+    expect(await linkAt(view.state, 0)).toBe("[Kotor](notes/Kotor%20trip.md)");
+    expect(await linkAt(view.state, doc.indexOf("A resort"))).toBe("[Kotor › Where to stay](notes/Kotor%20trip.md#where-to-stay)");
+    expect(noteLink("Kotor trip", "Kotor [2026]")).toBe("[Kotor 2026](notes/Kotor%20trip.md)");
   });
 
   it("is named in the right-click menu by what it links", () => {
@@ -112,8 +112,8 @@ describe("a link copied", () => {
 describe("a heading's anchor", () => {
   it("is GitHub's: lowercased, words joined by -, marks left out, any script kept", () => {
     expect(slug("Where to stay?")).toBe("where-to-stay");
-    expect(slug("  Day 2: Nara & Uji ")).toBe("day-2-nara--uji");
-    expect(slug("교토 식당")).toBe("교토-식당");
+    expect(slug("  Day 2: Budva & Risan ")).toBe("day-2-budva--risan");
+    expect(slug("코토르 식당")).toBe("코토르-식당");
   });
 
   it("is the nearest heading above", () => {
@@ -124,25 +124,25 @@ describe("a heading's anchor", () => {
   });
 
   it("opens the note at its section", () => {
-    expect(journalFileOf("notes/Kyoto%20trip.md#where-to-stay")).toEqual({ kind: "note", name: "Kyoto trip", anchor: "where-to-stay" });
-    expect(journalFileOf("Kyoto%20trip.md#stay", true)).toEqual({ kind: "note", name: "Kyoto trip", anchor: "stay" });
-    expect(journalFileOf("notes/Kyoto.md")).toEqual({ kind: "note", name: "Kyoto" });
+    expect(journalFileOf("notes/Kotor%20trip.md#where-to-stay")).toEqual({ kind: "note", name: "Kotor trip", anchor: "where-to-stay" });
+    expect(journalFileOf("Kotor%20trip.md#stay", true)).toEqual({ kind: "note", name: "Kotor trip", anchor: "stay" });
+    expect(journalFileOf("notes/Kotor.md")).toEqual({ kind: "note", name: "Kotor" });
     // A thread under a note (docs/epics/note-threads.md), and the note's History before a change.
-    expect(journalFileOf("notes/Kyoto%20trip/threads.md#2026-11-30T12:31")).toEqual({ kind: "note", name: "Kyoto trip", thread: "2026-11-30 12:31" });
-    expect(journalFileOf("notes/Kyoto/threads.md")).toEqual({ kind: "note", name: "Kyoto" });
-    expect(journalFileOf("todayd:history/Kyoto%20trip/412")).toEqual({ kind: "history", name: "Kyoto trip", rev: 412 });
-    expect(journalFileOf("todayd:history/Kyoto/latest")).toBeNull();
+    expect(journalFileOf("notes/Kotor%20trip/threads.md#2026-11-30T12:31")).toEqual({ kind: "note", name: "Kotor trip", thread: "2026-11-30 12:31" });
+    expect(journalFileOf("notes/Kotor/threads.md")).toEqual({ kind: "note", name: "Kotor" });
+    expect(journalFileOf("todayd:history/Kotor%20trip/412")).toEqual({ kind: "history", name: "Kotor trip", rev: 412 });
+    expect(journalFileOf("todayd:history/Kotor/latest")).toBeNull();
   });
 });
 
 describe("a link pasted into a note", () => {
   it("is written from notes/: a day up and over, a note beside it", () => {
-    const pasted = "See [the dentist](2026-11-02.md#09:00-2), [Kyoto](notes/Kyoto.md#stay) and ![x](attachments/2026-11-02/a.png).";
-    expect(fromRootLinks(pasted, "notes/")).toBe("See [the dentist](../2026-11-02.md#09:00-2), [Kyoto](Kyoto.md#stay) and ![x](../attachments/2026-11-02/a.png).");
+    const pasted = "See [the dentist](2026-11-02.md#09:00-2), [Kotor](notes/Kotor.md#stay) and ![x](attachments/2026-11-02/a.png).";
+    expect(fromRootLinks(pasted, "notes/")).toBe("See [the dentist](../2026-11-02.md#09:00-2), [Kotor](Kotor.md#stay) and ![x](../attachments/2026-11-02/a.png).");
   });
 
   it("leaves the web, links written from notes/ already, and a day's own paste alone", () => {
-    const text = "[w](https://x.com/2026-11-02.md) [d](../2026-11-02.md) [t](Kyoto.md)";
+    const text = "[w](https://x.com/2026-11-02.md) [d](../2026-11-02.md) [t](Kotor.md)";
     expect(fromRootLinks(text, "notes/")).toBe(text);
     expect(fromRootLinks("[d](2026-11-02.md)", "")).toBe("[d](2026-11-02.md)");
   });

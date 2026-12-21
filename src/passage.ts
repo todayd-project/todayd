@@ -4,7 +4,7 @@
 // passage by its first and last words, after the section's anchor, as the
 // web's text fragments do:
 //
-//   notes/Kyoto%20trip.md#where-to-eat:~:text=Ramen%20near,the%20station.
+//   notes/Kotor%20trip.md#where-to-eat:~:text=Ramen%20near,the%20station.
 //   https://example.com/essay#:~:text=When%20a%20town,better%20people%3F
 //
 // Opened, the note or the article goes to those words; where they are no

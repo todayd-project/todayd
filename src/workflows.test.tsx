@@ -16,25 +16,25 @@ let answer = false;
 
 const waiting: WorkflowSummary = {
   id: "w1",
-  title: "Kyoto and Nikko",
-  asked: "retitle kyoto, start osaka",
+  title: "Kotor and Nikko",
+  asked: "retitle kotor, start ostia",
   status: "waiting",
   orphaned: false,
   gone: "",
   from: { label: "the 12:28 thread on 2026-11-09", target: "2026-11-09.md#12:28" },
   steps: [
-    { says: "Retitle Kyoto trip", state: "done", result: "", waits: [] },
-    { says: "Start Osaka", state: "done", result: "", waits: [] },
-    { says: "Say where the ryokan is", state: "waits_for_me", result: "", waits: [{ title: "Kyoto and Nikko", target: "notes/Kyoto%20trip.md", left: 2 }] },
+    { says: "Retitle Kotor trip", state: "done", result: "", waits: [] },
+    { says: "Start Ostia", state: "done", result: "", waits: [] },
+    { says: "Say where the resort is", state: "waits_for_me", result: "", waits: [{ title: "Kotor and Nikko", target: "notes/Kotor%20trip.md", left: 2 }] },
   ],
   note: "",
   made: "",
   ended: null,
   actions: ["wf-check", "wf-cancel"],
-  undoes: ["withdraws 2 suggestions waiting on Kyoto and Nikko", "deletes the note Osaka", "puts back Kyoto and Nikko's title"],
+  undoes: ["withdraws 2 suggestions waiting on Kotor and Nikko", "deletes the note Ostia", "puts back Kotor and Nikko's title"],
 };
 const orphan: WorkflowSummary = { ...waiting, id: "w2", title: "Budget limits", status: "paused", orphaned: true, gone: "Thread deleted", from: null, steps: [{ says: "Add Limits", state: "to_do", result: "", waits: [] }], actions: ["wf-resume", "wf-keep", "wf-cancel"], undoes: [], note: "" };
-const finished: WorkflowSummary = { ...waiting, id: "w0", title: "Blue Kyoto", status: "finished", actions: [], undoes: [], steps: [{ says: "Make Kyoto blue", state: "done", result: "", waits: [] }] };
+const finished: WorkflowSummary = { ...waiting, id: "w0", title: "Blue Kotor", status: "finished", actions: [], undoes: [], steps: [{ says: "Make Kotor blue", state: "done", result: "", waits: [] }] };
 const all: All = { active: [waiting, orphan], done: [finished] };
 
 vi.mock("./api", () => ({ api: { workflows: () => Promise.resolve(all), workflowAct: (id: string, word: string) => (pressed.push([id, word]), Promise.resolve("ok")) } }));
@@ -58,16 +58,16 @@ describe("the workflows' view", () => {
     expect(journalFileOf("todayd:skill/weekly-review")).toEqual({ kind: "skill", name: "weekly-review" });
     expect(journalFileOf("skills/research.md")).toEqual({ kind: "skill", name: "research" });
     expect(journalFileOf("todayd:skill/../x")).toBeNull();
-    expect(journalFileOf("notes/Kyoto%20trip.md")).toEqual({ kind: "note", name: "Kyoto trip" });
+    expect(journalFileOf("notes/Kotor%20trip.md")).toEqual({ kind: "note", name: "Kotor trip" });
     // In a file of `notes/` (a note's document, an index), a bare link is the file beside it (note indexes); a date stays a day.
-    expect(journalFileOf("Kyoto%20trip.md")).toBeNull();
-    expect(journalFileOf("Kyoto%20trip.md", true)).toEqual({ kind: "note", name: "Kyoto trip" });
+    expect(journalFileOf("Kotor%20trip.md")).toBeNull();
+    expect(journalFileOf("Kotor%20trip.md", true)).toEqual({ kind: "note", name: "Kotor trip" });
     // Its section kept (Copy link opens a note at it).
     expect(journalFileOf("./Trips.md#top", true)).toEqual({ kind: "note", name: "Trips", anchor: "top" });
-    expect(journalFileOf("../notes/Kyoto%20trip.md", true)).toEqual({ kind: "note", name: "Kyoto trip" });
+    expect(journalFileOf("../notes/Kotor%20trip.md", true)).toEqual({ kind: "note", name: "Kotor trip" });
     expect(journalFileOf("2026-11-08.md", true)).toBeNull();
     expect(journalFileOf("https://example.com/a.md", true)).toBeNull();
-    expect(journalFileOf("Kyoto%20trip/chat.md", true)).toBeNull();
+    expect(journalFileOf("Kotor%20trip/chat.md", true)).toBeNull();
   });
 
   it("shows each workflow with what waits for me, where it came from, and its buttons", async () => {
@@ -77,13 +77,13 @@ describe("the workflows' view", () => {
     const root = createRoot(host);
     await act(async () => root.render(<Workflows onLink={(t, from) => links.push([t, from])} onClose={() => closed++} />));
     const one = host.querySelector('[data-workflow="w1"]')!.textContent!;
-    expect(one).toContain("You asked: “retitle kyoto, start osaka”");
+    expect(one).toContain("You asked: “retitle kotor, start ostia”");
     expect(one).toContain("waiting for you");
-    expect(one).toContain("✓1. Retitle Kyoto trip");
-    expect(one).toContain("3. Say where the ryokan is · 2 changes to approve on Kyoto and Nikko");
+    expect(one).toContain("✓1. Retitle Kotor trip");
+    expect(one).toContain("3. Say where the resort is · 2 changes to approve on Kotor and Nikko");
     // Gone, said under the title, not at the end of what I asked.
     expect(host.querySelector('[data-workflow="w2"] div + p')!.textContent).toBe("Thread deleted");
-    expect(host.querySelector('[data-workflow="w2"]')!.textContent).toContain("You asked: “retitle kyoto, start osaka”○1.");
+    expect(host.querySelector('[data-workflow="w2"]')!.textContent).toContain("You asked: “retitle kotor, start ostia”○1.");
     expect([...host.querySelectorAll('[data-workflow="w2"] button')].map((b) => b.textContent)).toEqual(["Resume", "End here", "Undo all"]);
     // Finished ones, folded, without buttons.
     expect(host.querySelector("details summary")!.textContent).toBe("Finished in the last 30 days (1)");
@@ -95,9 +95,9 @@ describe("the workflows' view", () => {
     expect(links).toEqual([["2026-11-09.md#12:28", undefined]]);
     expect(closed).toBe(1);
     // A note it waits on: opened with where the plan was asked for, the way back from its page.
-    const waits = [...host.querySelectorAll('[data-workflow="w1"] a')].find((a) => a.textContent === "Kyoto and Nikko") as HTMLAnchorElement;
+    const waits = [...host.querySelectorAll('[data-workflow="w1"] a')].find((a) => a.textContent === "Kotor and Nikko") as HTMLAnchorElement;
     await act(async () => waits.click());
-    expect(links[1]).toEqual(["notes/Kyoto%20trip.md", "2026-11-09.md#12:28"]);
+    expect(links[1]).toEqual(["notes/Kotor%20trip.md", "2026-11-09.md#12:28"]);
 
     // Resume goes to the pod at once.
     await act(async () => button(host, "w2", "Resume").click());
@@ -106,8 +106,8 @@ describe("the workflows' view", () => {
     // Undo all asks first, saying what it will undo; kept, nothing is sent.
     answer = false;
     await act(async () => button(host, "w1", "Undo all").click());
-    expect(questions[0].title).toBe("Undo all of “Kyoto and Nikko”?");
-    expect(questions[0].message).toBe("This will:\n• Withdraws 2 suggestions waiting on Kyoto and Nikko\n• Deletes the note Osaka\n• Puts back Kyoto and Nikko's title");
+    expect(questions[0].title).toBe("Undo all of “Kotor and Nikko”?");
+    expect(questions[0].message).toBe("This will:\n• Withdraws 2 suggestions waiting on Kotor and Nikko\n• Deletes the note Ostia\n• Puts back Kotor and Nikko's title");
     expect(pressed).toHaveLength(1);
     answer = true;
     await act(async () => button(host, "w1", "Undo all").click());

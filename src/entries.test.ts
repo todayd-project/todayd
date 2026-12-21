@@ -455,18 +455,18 @@ describe("a day's subtitle line", () => {
 describe("note dots (TOP-2)", () => {
   it("draws a T in each colour of the notes an entry is in, which opens it", () => {
     const opened: string[] = [];
-    const view = open("<!-- entry 07:00 -->\nryokan\n<!-- reply 07:05 -->\nbooked\n<!-- entry 08:00 -->\nlunch\n", false, (name) => opened.push(name));
-    view.dispatch({ effects: setNoteDots.of({ "07:00": [{ note: "Kyoto trip", color: "teal" }, { note: "Money", color: null }], "07:05": [{ note: "Wrong", color: "red" }] }) });
+    const view = open("<!-- entry 07:00 -->\nresort\n<!-- reply 07:05 -->\nbooked\n<!-- entry 08:00 -->\nlunch\n", false, (name) => opened.push(name));
+    view.dispatch({ effects: setNoteDots.of({ "07:00": [{ note: "Kotor trip", color: "teal" }, { note: "Money", color: null }], "07:05": [{ note: "Wrong", color: "red" }] }) });
     const headers = [...view.dom.querySelectorAll(".cm-entry-header")];
     const dots = (i: number) => [...headers[i].querySelectorAll<HTMLButtonElement>(".cm-note-dot")];
-    expect(dots(0).map((d) => d.title)).toEqual(["Kyoto trip", "Money"]);
+    expect(dots(0).map((d) => d.title)).toEqual(["Kotor trip", "Money"]);
     expect(dots(0).map((d) => d.textContent)).toEqual(["N", "N"]);
     expect(dots(0)[0].style.color).toBe("var(--color-section-teal)");
     // A reply has none: the thread is in the note by its entry.
     expect(dots(1)).toEqual([]);
     expect(dots(2)).toEqual([]);
     dots(0)[0].click();
-    expect(opened).toEqual(["Kyoto trip"]);
+    expect(opened).toEqual(["Kotor trip"]);
   });
 
   it("shows its menu when held or right-clicked, and a held one doesn't open the note", () => {
@@ -474,24 +474,24 @@ describe("note dots (TOP-2)", () => {
     try {
       const opened: string[] = [];
       const menus: string[] = [];
-      const doc = "<!-- entry 07:00 -->\nryokan\n";
+      const doc = "<!-- entry 07:00 -->\nresort\n";
       const state = EditorState.create({ doc, extensions: [entries, openNoteFacet.of((n) => opened.push(n)), noteDotMenuFacet.of((note, created) => menus.push(`${note} ${created}`))] });
       const view = new EditorView({ state, parent: document.body });
       views.push(view);
-      view.dispatch({ effects: setNoteDots.of({ "07:00": [{ note: "Kyoto trip", color: "teal" }] }) });
+      view.dispatch({ effects: setNoteDots.of({ "07:00": [{ note: "Kotor trip", color: "teal" }] }) });
       const dot = () => view.dom.querySelector<HTMLButtonElement>(".cm-note-dot")!;
       dot().dispatchEvent(new Event("pointerdown"));
       vi.advanceTimersByTime(600);
       dot().dispatchEvent(new Event("pointerup"));
       dot().click();
-      expect(menus).toEqual(["Kyoto trip 07:00"]);
+      expect(menus).toEqual(["Kotor trip 07:00"]);
       expect(opened).toEqual([]);
       // A quick tap opens it.
       dot().dispatchEvent(new Event("pointerdown"));
       vi.advanceTimersByTime(100);
       dot().dispatchEvent(new Event("pointerup"));
       dot().click();
-      expect(opened).toEqual(["Kyoto trip"]);
+      expect(opened).toEqual(["Kotor trip"]);
       // A right-click shows the menu.
       dot().dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
       expect(menus).toHaveLength(2);
@@ -628,7 +628,7 @@ describe("the pages an answer read", () => {
 
 describe("a note's chat (TOP-5)", () => {
   it("takes new entries whatever the day, each marker with its date", () => {
-    const key = "notes/Kyoto trip/chat";
+    const key = "notes/Kotor trip/chat";
     const state = EditorState.create({ doc: "", extensions: [history(), entries, dayLog({ date: key, today: true, dayStart: () => 0 })] });
     const view = new EditorView({ state, parent: document.body });
     views.push(view);

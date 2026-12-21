@@ -367,7 +367,7 @@ mod language_tests {
         assert_eq!(language_of("Home Explore Notifications 남산도서관은 평일에 열람실 좌석이 넉넉하고 경치가 좋다"), "Korean");
         assert_eq!(language_of("这篇文章说人工智能正在改变软件开发"), "English");
         // An English line naming a Korean person stays English.
-        assert_eq!(language_of("지수 posted photos of the Kyoto ryokan and the dinner plan."), "English");
+        assert_eq!(language_of("지수 posted photos of the Kotor resort and the dinner plan."), "English");
     }
 
     #[test]

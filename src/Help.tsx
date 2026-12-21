@@ -71,7 +71,7 @@ const MARKDOWN: [typed: string, shows: ReactNode, how?: string][] = [
   ["> quoted", <span className="border-l-2 border-line pl-2 text-muted">quoted</span>, "Quote button"],
   ["[text](https://…)", <span className={link}>text</span>, "Ctrl+K"],
   ["[the dentist](2026-10-12.md#09:12)", <span className={link}>the dentist</span>, "A day, at its 09:12 entry"],
-  ["[Kyoto](Kyoto%20trip.md)", <span className={link}>Kyoto</span>, "A note"],
+  ["[Kotor](Kotor%20trip.md)", <span className={link}>Kotor</span>, "A note"],
   ["![photo](attachments/…/photo.jpg)", <span className="text-muted">the picture</span>, "Paste or drop an image"],
   [
     "| a | b |\n|---|---|\n| 1 | 2 |",

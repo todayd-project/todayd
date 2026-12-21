@@ -913,20 +913,20 @@ Reminder: dentist appointment
         vectors.search_notes(&q, 10).into_iter().map(|h| (h.note, h.line, h.heading)).collect()
     }
 
-    const KYOTO: &str = "---\ndescription: Our family trip in December\nstatus: active\n---\n\n## New\n\n- [tsukikage river walk](../2026-11-08.md#12:40)\n\n## Where we stay\n\nSakura Inn Kyoto, then the Harbor.\n\n## Ryokans to try\n\n- Tsukikage, on the river\n";
+    const KOTOR: &str = "---\ndescription: Our family trip in May\nstatus: active\n---\n\n## New\n\n- [lovcenac river walk](../2026-11-08.md#12:40)\n\n## Where we stay\n\nOlive Inn Kotor, then the Harbor.\n\n## Resorts to try\n\n- Lovcenac, on the river\n";
 
     #[test]
     fn notes_are_embedded_a_section_at_a_time_and_found_by_meaning() {
         let journal = tempfile::tempdir().unwrap();
         let cache = tempfile::tempdir().unwrap();
         fs::create_dir(journal.path().join("notes")).unwrap();
-        fs::write(journal.path().join("notes/Kyoto trip.md"), KYOTO).unwrap();
+        fs::write(journal.path().join("notes/Kotor trip.md"), KOTOR).unwrap();
         fs::write(journal.path().join("notes/notes.txt"), "not a note").unwrap();
         let vectors = Vectors::open(cache.path(), journal.path(), gemma()).unwrap();
         // The name and description, and two sections; not New.
         assert_eq!(embed_notes(&vectors), 3);
-        assert_eq!(query_notes(&vectors, "tsukikage river"), [("Kyoto trip".to_owned(), 5, "Ryokans to try".to_owned())]);
-        assert_eq!(query_notes(&vectors, "family december")[0].1, 0, "the description");
+        assert_eq!(query_notes(&vectors, "lovcenac river"), [("Kotor trip".to_owned(), 5, "Resorts to try".to_owned())]);
+        assert_eq!(query_notes(&vectors, "family may")[0].1, 0, "the description");
         assert!(query_notes(&vectors, "kimchi stew").is_empty());
         // Notes don't count as days, nor hold back the days' `complete`.
         assert_eq!(vectors.counts(), (0, 0));
@@ -934,16 +934,16 @@ Reminder: dentist appointment
         // Opened again: kept; a changed section alone is embedded again.
         let vectors = Vectors::open(cache.path(), journal.path(), gemma()).unwrap();
         assert!(vectors.changed_notes().unwrap().is_empty());
-        assert_eq!(query_notes(&vectors, "tsukikage river").len(), 1);
+        assert_eq!(query_notes(&vectors, "lovcenac river").len(), 1);
         std::thread::sleep(std::time::Duration::from_millis(5));
-        fs::write(journal.path().join("notes/Kyoto trip.md"), KYOTO.replace("the Harbor", "the Harbor in Osaka")).unwrap();
+        fs::write(journal.path().join("notes/Kotor trip.md"), KOTOR.replace("the Harbor", "the Harbor in Ostia")).unwrap();
         assert_eq!(embed_notes(&vectors), 1);
 
         // A note gone takes its vectors with it.
-        fs::remove_file(journal.path().join("notes/Kyoto trip.md")).unwrap();
+        fs::remove_file(journal.path().join("notes/Kotor trip.md")).unwrap();
         embed_notes(&vectors);
-        assert!(query_notes(&vectors, "tsukikage river").is_empty());
-        assert!(!cache.path().join("embeddinggemma-300m_1/notes/Kyoto trip.vec").exists());
+        assert!(query_notes(&vectors, "lovcenac river").is_empty());
+        assert!(!cache.path().join("embeddinggemma-300m_1/notes/Kotor trip.vec").exists());
     }
 
     #[test]

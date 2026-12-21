@@ -1395,7 +1395,7 @@ async fn a_tool_turned_off_goes_and_a_skill_that_needs_it_waits() {
         json!([{ "name": "start_workflow", "input": { "task": "split the note" } }, { "name": "read_skill", "input": { "name": "workflows" } }]).to_string(),
         "That skill is turned off.".into(),
     ]);
-    fs::write(&pod.day, "<!-- entry 09:00 sent -->\n// split my Kyoto note in two\n\n").unwrap();
+    fs::write(&pod.day, "<!-- entry 09:00 sent -->\n// split my Kotor note in two\n\n").unwrap();
     pod.until(WAIT, |t| t.contains("by a1")).await;
     assert_eq!(tools_offered(&pod.fake, 0), ["read_skill", "read_day", "list_days", "search_journal", "propose_edit", "propose_delete", "view_image", "set_subtitle", "set_addendum", "delete_addendum", "web_search", "fetch_page", "list_articles", "read_article", "keep_article", "research", "run_python", "add_entry", "reply_in_thread", "save_image", "read_calendar", "draft_event", "read_markets", "list_reminders", "add_reminder", "change_reminder", "list_jobs", "add_job", "change_job", "remember", "list_notes", "read_note", "create_note", "set_note", "add_to_note", "remove_from_note", "merge_note", "edit_note", "move_content", "list_indexes", "file_in_index", "create_index", "read_template", "propose_template_change", "propose_skill_change", "list_upload", "read_upload", "run_calls"]);
     let (_, first) = pod.fake.seen.lock().unwrap()[0].clone();
@@ -1415,7 +1415,7 @@ async fn a_tool_turned_off_goes_and_a_skill_that_needs_it_waits() {
     let research = info.skills.iter().find(|s| s.name == "research").unwrap();
     assert_eq!((research.on, research.needs.as_deref()), (true, Some("Search the web")));
     assert!(info.skills.iter().find(|s| s.name == "yesterday").unwrap().needs.is_none());
-    fs::write(&pod.day, format!("{}<!-- entry 09:10 sent -->\n// look into ryokans in Kyoto\n\n", pod.read())).unwrap();
+    fs::write(&pod.day, format!("{}<!-- entry 09:10 sent -->\n// look into resorts in Kotor\n\n", pod.read())).unwrap();
     pod.until(WAIT, |t| t.matches("by a1").count() == 2).await;
     let offered = tools_offered(&pod.fake, 2);
     assert!(!offered.iter().any(|t| t == "web_search" || t == "fetch_page") && offered.contains(&"run_python".to_owned()), "{offered:?}");
@@ -2170,21 +2170,21 @@ async fn it_keeps_my_reminders_when_asked() {
 async fn it_knows_my_notes_starts_one_and_adds_a_thread_when_asked() {
     // Its Sources lists what its document links, as the pod keeps it (`file_sources`). It links a log, a
     // note and a page, another note links it, and a log is proposed in its New (epic links, LINK-2).
-    let kyoto = "---\ndescription: Our family trip to Kyoto, February 16 to 21\nstatus: active\ncolor: teal\n---\n\n## New\n\n- [ramen](../2026-11-08.md#20:00): adds a dinner place\n\n## Where we stay\n\nSakura Inn Kyoto ([booking](../2026-11-07.md#13:54)), [its site](https://kadensho.example). See [Packing](Packing.md).\n";
-    let packing = "---\nstatus: active\n---\n\nFor [the trip](Kyoto%20trip.md#Where%20we%20stay): a coat.\n";
-    let pod = answering_full(false, false, &[], &[("notes/Kyoto trip.md", kyoto), ("notes/Packing.md", packing), ("2026-11-07.md", "<!-- entry 13:54 -->\nBooked Sakura Inn Kyoto\n")], vec![
-        json!([{ "name": "list_notes", "input": {} }, { "name": "read_note", "input": { "note": "kyoto trip" } }, { "name": "read_note", "input": { "note": "Osaka" } }, { "name": "set_note", "input": { "note": "Packing", "archived": true } }]).to_string(),
+    let kotor = "---\ndescription: Our family trip to Kotor, February 16 to 21\nstatus: active\ncolor: teal\n---\n\n## New\n\n- [ramen](../2026-11-08.md#20:00): adds a dinner place\n\n## Where we stay\n\nOlive Inn Kotor ([booking](../2026-11-07.md#13:45)), [its site](https://kadensho.example). See [Packing](Packing.md).\n";
+    let packing = "---\nstatus: active\n---\n\nFor [the trip](Kotor%20trip.md#Where%20we%20stay): a coat.\n";
+    let pod = answering_full(false, false, &[], &[("notes/Kotor trip.md", kotor), ("notes/Packing.md", packing), ("2026-11-07.md", "<!-- entry 13:45 -->\nBooked Olive Inn Kotor\n")], vec![
+        json!([{ "name": "list_notes", "input": {} }, { "name": "read_note", "input": { "note": "kotor trip" } }, { "name": "read_note", "input": { "note": "Ostia" } }, { "name": "set_note", "input": { "note": "Packing", "archived": true } }]).to_string(),
         json!([
-            { "name": "add_to_note", "input": { "note": "kyoto TRIP", "plan": "I would add the ryokan near Arashiyama as a new line under Where we stay." } },
-            { "name": "add_to_note", "input": { "note": "Kyoto trip" } },
+            { "name": "add_to_note", "input": { "note": "kotor TRIP", "plan": "I would add the resort near Perast as a new line under Where we stay." } },
+            { "name": "add_to_note", "input": { "note": "Kotor trip" } },
             { "name": "add_to_note", "input": { "note": "../secrets" } },
             { "name": "create_note", "input": { "title": "Origami 4.5", "add_this": true } },
             { "name": "create_note", "input": { "title": "a/b" } },
-            { "name": "add_to_note", "input": { "note": "Kyoto trip", "log": "2026-11-07.md#13:54" } },
-            { "name": "create_note", "input": { "title": "Ryokans", "text": "- One near Arashiyama" } },
+            { "name": "add_to_note", "input": { "note": "Kotor trip", "log": "2026-11-07.md#13:45" } },
+            { "name": "create_note", "input": { "title": "Resorts", "text": "- One near Perast" } },
         ])
         .to_string(),
-        "Added it to Kyoto trip, and started Origami 4.5.".into(),
+        "Added it to Kotor trip, and started Origami 4.5.".into(),
     ])
     .await;
     without_workflows(&pod).await;
@@ -2192,50 +2192,50 @@ async fn it_knows_my_notes_starts_one_and_adds_a_thread_when_asked() {
     // Written now, so the router leaves it be while it is answered: it
     // routes a thread only once it has been quiet for 2 minutes.
     let at = chrono::Local::now().format("%H:%M").to_string();
-    fs::write(&pod.day, format!("<!-- entry {at} -->\nA ryokan near Arashiyama\n<!-- reply {at} sent -->\n// add this to kyoto, and start a note on origami 4.5\n")).unwrap();
+    fs::write(&pod.day, format!("<!-- entry {at} -->\nA resort near Perast\n<!-- reply {at} sent -->\n// add this to kotor, and start a note on origami 4.5\n")).unwrap();
     let text = pod.until(WAIT, |t| t.contains("by a1")).await;
     assert!(text.contains(&format!("<!-- reply {at} done -->")), "{text}");
     let read = tool_results(&pod.fake, 1).await;
     // The list: its summary (an old description until one is written), and no headings of its document.
     // The logs it links and what links it counted from the link index; the proposal is no link.
-    assert!(read[0].0.contains("- Kyoto trip, 1 log proposed in New (1 log, linked from 1, changed ") && read[0].0.contains("): Our family trip to Kyoto, February 16 to 21\n"), "{read:?}");
+    assert!(read[0].0.contains("- Kotor trip, 1 log proposed in New (1 log, linked from 1, changed ") && read[0].0.contains("): Our family trip to Kotor, February 16 to 21\n"), "{read:?}");
     // Its links as a day's own; the name found whatever its case.
-    assert!(read[1].0.contains("<note title=\"Kyoto trip\" file=\"Kyoto trip\"") && read[1].0.contains("([booking](2026-11-07.md#13:54))"), "{read:?}");
+    assert!(read[1].0.contains("<note title=\"Kotor trip\" file=\"Kotor trip\"") && read[1].0.contains("([booking](2026-11-07.md#13:45))"), "{read:?}");
     // Each in its place: the proposal, the document's links, and the note linking it (at a heading).
     assert!(read[1].0.contains("<proposed>\n- [ramen](2026-11-08.md#20:00): adds a dinner place\n</proposed>\n<document>"), "{read:?}");
-    assert!(read[1].0.ends_with("</document>\n<sources>\n- log: [booking](2026-11-07.md#13:54)\n- page: [its site](https://kadensho.example)\n- note: [Packing](notes/Packing.md)\n</sources>\n<linked_from>\n- note: [Packing](notes/Packing.md)\n</linked_from>\n</note>"), "{read:?}");
-    assert!(read[2].0.contains("There is no note called Osaka: the notes are Kyoto trip, Packing"), "{read:?}");
+    assert!(read[1].0.ends_with("</document>\n<sources>\n- log: [booking](2026-11-07.md#13:45)\n- page: [its site](https://kadensho.example)\n- note: [Packing](notes/Packing.md)\n</sources>\n<linked_from>\n- note: [Packing](notes/Packing.md)\n</linked_from>\n</note>"), "{read:?}");
+    assert!(read[2].0.contains("There is no note called Ostia: the notes are Kotor trip, Packing"), "{read:?}");
     // Archived, it says what links it, for me to know (LINK-9).
     assert!(read[3].0.contains("Archived:") && read[3].0.contains("Linked from 1 note: tell me so."), "{read:?}");
     let wrote = tool_results(&pod.fake, 2).await;
-    assert!(!wrote[0].1 && wrote[0].0.contains("Added it to Kyoto trip's New"), "{wrote:?}");
+    assert!(!wrote[0].1 && wrote[0].0.contains("Added it to Kotor trip's New"), "{wrote:?}");
     // Again: it is proposed there already, the one row (epic links, LINK-4); a log its document links is there.
-    assert!(wrote[1].0.contains("is proposed in Kyoto trip's New already"), "{wrote:?}");
-    assert!(wrote[5].0.contains("That log is in Kyoto trip's document already"), "{wrote:?}");
+    assert!(wrote[1].0.contains("is proposed in Kotor trip's New already"), "{wrote:?}");
+    assert!(wrote[5].0.contains("That log is in Kotor trip's document already"), "{wrote:?}");
     assert!(wrote[2].0.contains("There is no note called ../secrets"), "{wrote:?}");
     assert!(!wrote[3].1 && wrote[3].0.contains("Made the note Origami 4.5") && wrote[3].0.contains("Added this thread to Origami 4.5's New"), "{wrote:?}");
     // A title a file's name can't hold is cleaned, not refused (one create tool, as a note brought in was named).
     assert!(!wrote[4].1 && wrote[4].0.contains("Made the note a b"), "{wrote:?}");
     let notes = pod.day.parent().unwrap().join("notes");
-    let line = format!("- [A ryokan near Arashiyama](../{date}.md#{at})");
-    let kyoto_now = fs::read_to_string(notes.join("Kyoto trip.md")).unwrap();
-    assert!(kyoto_now.contains(&format!("## New\n\n- [ramen](../2026-11-08.md#20:00): adds a dinner place\n{line}\n")) && kyoto_now.contains("## Where we stay"), "{kyoto_now}");
+    let line = format!("- [A resort near Perast](../{date}.md#{at})");
+    let kotor_now = fs::read_to_string(notes.join("Kotor trip.md")).unwrap();
+    assert!(kotor_now.contains(&format!("## New\n\n- [ramen](../2026-11-08.md#20:00): adds a dinner place\n{line}\n")) && kotor_now.contains("## Where we stay"), "{kotor_now}");
     // How it would go in, said as it was added: the line on the log's card, as the router's is (the developer,
     // 2026-11-24: a log the agent added had none). Kept without its "I would" and full stop.
-    let plans = pod.client().note_plans("Kyoto trip").await.unwrap().plans;
-    assert_eq!(plans, [(format!("{date}.md#{at}"), "add the ryokan near Arashiyama as a new line under Where we stay".to_owned())].into());
+    let plans = pod.client().note_plans("Kotor trip").await.unwrap().plans;
+    assert_eq!(plans, [(format!("{date}.md#{at}"), "add the resort near Perast as a new line under Where we stay".to_owned())].into());
     let origami = fs::read_to_string(notes.join("Origami 4.5.md")).unwrap();
     // Made by its name alone (TC-4).
     assert!(!origami.contains("description:") && origami.contains("status: active") && origami.contains(&line), "{origami}");
     // The router knows they went in by hand: dismissed later, they stay out.
     let routed = fs::read_to_string(pod._dirs.1.path().join("journals").join(&pod.journal).join("notes-routed.json")).unwrap();
-    assert!(routed.contains("Kyoto trip") && routed.contains("Origami 4.5"), "{routed}");
+    assert!(routed.contains("Kotor trip") && routed.contains("Origami 4.5"), "{routed}");
     // A note made with its text was written from this thread, which its text doesn't link: kept as what changed
     // it, so the night's matching doesn't propose the thread to it (the developer, 2026-12-20). A note made
     // empty took nothing from the thread.
-    assert!(wrote[6].0.contains("Made the note Ryokans"), "{wrote:?}");
+    assert!(wrote[6].0.contains("Made the note Resorts"), "{wrote:?}");
     let data = pod._dirs.1.path().join("journals").join(&pod.journal).join("notes");
-    let changes: Value = serde_json::from_slice(&fs::read(data.join("Ryokans").join("changes.json")).unwrap()).unwrap();
+    let changes: Value = serde_json::from_slice(&fs::read(data.join("Resorts").join("changes.json")).unwrap()).unwrap();
     assert!(changes[0]["kind"] == "day" && changes[0]["key"] == date.as_str() && changes[0]["entry"].as_str().is_some_and(|e| e.ends_with(&at)) && changes[0]["at"].as_u64() > Some(0), "{changes}");
     assert!(!data.join("a b").join("changes.json").exists());
     assert!(!pod.day.with_file_name("secrets.md").exists());
@@ -2270,23 +2270,23 @@ fn settle_suggestions(root: &std::path::Path, note: &str, keep: impl Fn(&str) ->
 
 #[tokio::test]
 async fn a_second_change_to_my_notes_in_one_answer_goes_to_a_workflow() {
-    // The developer's Kyoto split, 2026-11-09: done call by call, it stopped
+    // The developer's Kotor split, 2026-11-09: done call by call, it stopped
     // half way with no plan to see and nothing to cancel.
-    let kyoto = "---\ndescription: Our family trip to Kyoto and Nikko\nstatus: active\ncolor: teal\nnightly: off\n---\n\n## Where we stay\n\nA ryokan.\n";
-    let pod = answering_full(false, false, &[], &[("notes/Kyoto and Nikko.md", kyoto)], vec![
-        json!([{ "name": "set_note", "input": { "note": "Kyoto and Nikko", "title": "Kyoto" } }, { "name": "create_note", "input": { "title": "Osaka" } }, { "name": "add_reminder", "input": { "when": "2099-01-01 09:00", "text": "Book Osaka" } }]).to_string(),
+    let kotor = "---\ndescription: Our family trip to Kotor and Nikko\nstatus: active\ncolor: teal\nnightly: off\n---\n\n## Where we stay\n\nA resort.\n";
+    let pod = answering_full(false, false, &[], &[("notes/Kotor and Nikko.md", kotor)], vec![
+        json!([{ "name": "set_note", "input": { "note": "Kotor and Nikko", "title": "Kotor" } }, { "name": "create_note", "input": { "title": "Ostia" } }, { "name": "add_reminder", "input": { "when": "2099-01-01 09:00", "text": "Book Ostia" } }]).to_string(),
         "Done.".into(),
     ])
     .await;
     let at = chrono::Local::now().format("%H:%M").to_string();
-    fs::write(&pod.day, format!("<!-- entry {at} sent -->\n// split kyoto and nikko, and remind me to book osaka\n")).unwrap();
+    fs::write(&pod.day, format!("<!-- entry {at} sent -->\n// split kotor and nikko, and remind me to book ostia\n")).unwrap();
     pod.until(WAIT, |t| t.contains("by a1")).await;
     let results = tool_results(&pod.fake, 1).await;
     assert!(!results[0].1, "{results:?}");
     assert!(results[1].1 && results[1].0.contains("goes to start_workflow"), "{results:?}");
     // A reminder stands alone: not a change a workflow keeps.
     assert!(!results[2].1, "{results:?}");
-    assert!(note_file(&pod, "Osaka").is_empty());
+    assert!(note_file(&pod, "Ostia").is_empty());
     // And the prompt says so before anything changes.
     assert!(pod.fake.seen.lock().unwrap()[0].1["system"].to_string().contains("count the changes my request needs"));
 }
@@ -2296,17 +2296,17 @@ async fn a_few_changes_to_one_note_in_one_answer_are_made_without_a_workflow() {
     // The developer, 2026-11-26: "merge this into that note", an add and a
     // merge, came back as a plan of one step to start. Up to three changes to
     // one note are the role's own; the fourth is a workflow's.
-    let kyoto = "---\ndescription: Our family trip to Kyoto\nstatus: active\ncolor: teal\nnightly: off\n---\n\n## Where we stay\n\nA ryokan.\n";
+    let kotor = "---\ndescription: Our family trip to Kotor\nstatus: active\ncolor: teal\nnightly: off\n---\n\n## Where we stay\n\nA resort.\n";
     let colors = ["blue", "pink", "amber", "green"];
-    let calls: Vec<Value> = colors.iter().map(|c| json!({ "name": "set_note", "input": { "note": "Kyoto trip", "color": c } })).collect();
-    let pod = answering_full(false, false, &[], &[("notes/Kyoto trip.md", kyoto)], vec![Value::Array(calls).to_string(), "Done.".into()]).await;
+    let calls: Vec<Value> = colors.iter().map(|c| json!({ "name": "set_note", "input": { "note": "Kotor trip", "color": c } })).collect();
+    let pod = answering_full(false, false, &[], &[("notes/Kotor trip.md", kotor)], vec![Value::Array(calls).to_string(), "Done.".into()]).await;
     let at = chrono::Local::now().format("%H:%M").to_string();
-    fs::write(&pod.day, format!("<!-- entry {at} sent -->\n// try kyoto in a few colors\n")).unwrap();
+    fs::write(&pod.day, format!("<!-- entry {at} sent -->\n// try kotor in a few colors\n")).unwrap();
     pod.until(WAIT, |t| t.contains("by a1")).await;
     let results = tool_results(&pod.fake, 1).await;
     assert!(!results[0].1 && !results[1].1 && !results[2].1, "{results:?}");
     assert!(results[3].1 && results[3].0.contains("goes to start_workflow"), "{results:?}");
-    assert!(note_file(&pod, "Kyoto trip").contains("color: amber"));
+    assert!(note_file(&pod, "Kotor trip").contains("color: amber"));
 }
 
 /// `list_notes` by index (the developer, 2026-11-30: a job picking a note
@@ -2317,16 +2317,16 @@ async fn a_few_changes_to_one_note_in_one_answer_are_made_without_a_workflow() {
 async fn the_notes_of_one_index_are_listed_alone() {
     let note = "---\nstatus: active\ncolor: teal\n---\n\n> What it is for.\n\n## Plan\n";
     let top = "---\nkind: index\n---\n\n- [Travel](Travel.md)\n- [Codes](Codes.md)\n";
-    let travel = "---\nkind: index\n---\n\n- [Kyoto trip](Kyoto%20trip.md)\n- [Japan](Japan.md)\n";
-    let japan = "---\nkind: index\n---\n\n- [Osaka](Osaka.md)\n- [Travel](Travel.md)\n";
+    let travel = "---\nkind: index\n---\n\n- [Kotor trip](Kotor%20trip.md)\n- [Jadran](Jadran.md)\n";
+    let jadran = "---\nkind: index\n---\n\n- [Ostia](Ostia.md)\n- [Travel](Travel.md)\n";
     let codes = "---\nkind: index\n---\n\n- [Door code](Door%20code.md)\n";
-    let files = [("notes/Kyoto trip.md", note), ("notes/Osaka.md", note), ("notes/Door code.md", note), ("notes/Loose.md", note), ("notes/index.md", top), ("notes/Travel.md", travel), ("notes/Japan.md", japan), ("notes/Codes.md", codes)];
+    let files = [("notes/Kotor trip.md", note), ("notes/Ostia.md", note), ("notes/Door code.md", note), ("notes/Loose.md", note), ("notes/index.md", top), ("notes/Travel.md", travel), ("notes/Jadran.md", jadran), ("notes/Codes.md", codes)];
     let pod = answering_full(false, false, &[], &files, vec![
         json!([
             { "name": "list_notes", "input": {} },
             { "name": "list_notes", "input": { "index": "travel" } },
             { "name": "list_notes", "input": { "index": "Trips" } },
-            { "name": "list_notes", "input": { "index": "Kyoto trip" } },
+            { "name": "list_notes", "input": { "index": "Kotor trip" } },
         ])
         .to_string(),
         "Done.".into(),
@@ -2339,14 +2339,14 @@ async fn the_notes_of_one_index_are_listed_alone() {
     // Every note, after the indexes and how many notes each holds, an index under another counted in it.
     assert!(results[0].0.starts_with("Indexes, each with how many notes it holds (pass one as `index` for only its notes): "), "{results:?}");
     let groups = results[0].0.lines().next().unwrap();
-    assert!(groups.contains("Travel (2)") && groups.contains("Japan (2)") && groups.contains("Codes (1)"), "{groups}");
+    assert!(groups.contains("Travel (2)") && groups.contains("Jadran (2)") && groups.contains("Codes (1)"), "{groups}");
     assert_eq!(results[0].0.lines().filter(|l| l.starts_with("- ")).count(), 4, "{results:?}");
     // One index: its notes and those of the index under it, a line each, with no headings.
     let listed: Vec<&str> = results[1].0.lines().collect();
-    assert!(listed.len() == 2 && listed[0].starts_with("- Kyoto trip (") && listed[0].ends_with(": What it is for.") && listed[1].starts_with("- Osaka ("), "{results:?}");
+    assert!(listed.len() == 2 && listed[0].starts_with("- Kotor trip (") && listed[0].ends_with(": What it is for.") && listed[1].starts_with("- Ostia ("), "{results:?}");
     // No such index, and a note taken for one: the indexes there are.
     assert!(results[2].0.starts_with("There is no index called Trips: the indexes are ") && results[2].0.contains("Travel"), "{results:?}");
-    assert!(results[3].0.starts_with("There is no index called Kyoto trip"), "{results:?}");
+    assert!(results[3].0.starts_with("There is no index called Kotor trip"), "{results:?}");
 }
 
 #[tokio::test]
@@ -2355,18 +2355,18 @@ async fn the_agent_files_notes_in_indexes_when_asked() {
     // agent does at my word, several filings in one answer.
     let note = "---\nstatus: active\ncolor: teal\n---\n\n## Plan\n";
     let top = "---\nkind: index\n---\n\n- [Travel](Travel.md)\n";
-    let travel = "---\nkind: index\n---\n\n## This winter\n\n- [Kyoto trip](Kyoto%20trip.md) book by December\nmine\n";
-    let pod = answering_full(false, false, &[], &[("notes/Kyoto trip.md", note), ("notes/Osaka.md", note), ("notes/index.md", top), ("notes/Travel.md", travel)], vec![
+    let travel = "---\nkind: index\n---\n\n## This winter\n\n- [Kotor trip](Kotor%20trip.md) book by March\nmine\n";
+    let pod = answering_full(false, false, &[], &[("notes/Kotor trip.md", note), ("notes/Ostia.md", note), ("notes/index.md", top), ("notes/Travel.md", travel)], vec![
         json!([
             { "name": "list_indexes", "input": {} },
             { "name": "create_index", "input": { "title": "Trips", "within": "travel" } },
-            { "name": "file_in_index", "input": { "item": "Kyoto trip", "index": "Trips" } },
-            { "name": "file_in_index", "input": { "item": "kyoto trip", "index": "Travel", "remove": true } },
-            { "name": "file_in_index", "input": { "item": "Osaka", "index": "Trips" } },
-            { "name": "file_in_index", "input": { "item": "Osaka", "index": "Trips" } },
-            { "name": "file_in_index", "input": { "item": "Osaka", "index": "top" } },
-            { "name": "file_in_index", "input": { "item": "Osaka", "index": "Kyoto trip" } },
-            { "name": "file_in_index", "input": { "item": "Nara", "index": "Trips" } },
+            { "name": "file_in_index", "input": { "item": "Kotor trip", "index": "Trips" } },
+            { "name": "file_in_index", "input": { "item": "kotor trip", "index": "Travel", "remove": true } },
+            { "name": "file_in_index", "input": { "item": "Ostia", "index": "Trips" } },
+            { "name": "file_in_index", "input": { "item": "Ostia", "index": "Trips" } },
+            { "name": "file_in_index", "input": { "item": "Ostia", "index": "top" } },
+            { "name": "file_in_index", "input": { "item": "Ostia", "index": "Kotor trip" } },
+            { "name": "file_in_index", "input": { "item": "Budva", "index": "Trips" } },
             { "name": "file_in_index", "input": { "item": "Trips", "index": "Trips" } },
         ])
         .to_string(),
@@ -2377,27 +2377,27 @@ async fn the_agent_files_notes_in_indexes_when_asked() {
     fs::write(&pod.day, format!("<!-- entry {at} sent -->\n// make an index Trips under Travel and move the two trips into it\n")).unwrap();
     pod.until(WAIT, |t| t.contains("by a1")).await;
     let results = tool_results(&pod.fake, 1).await;
-    // What is filed where, as it was: the top, Travel with Kyoto, and Osaka in none.
-    assert!(!results[0].1 && results[0].0.contains("The top of the Notes pane (index: top):\n- Travel (index)") && results[0].0.contains("Travel (index):\n- Kyoto trip") && results[0].0.contains("Unsorted (reached from no index):\n- Osaka"), "{results:?}");
+    // What is filed where, as it was: the top, Travel with Kotor, and Ostia in none.
+    assert!(!results[0].1 && results[0].0.contains("The top of the Notes pane (index: top):\n- Travel (index)") && results[0].0.contains("Travel (index):\n- Kotor trip") && results[0].0.contains("Unsorted (reached from no index):\n- Ostia"), "{results:?}");
     assert!(results[1].0.contains("Made the index Trips, in Travel") && results[1].0.contains("[Trips](notes/Trips.md) and [Travel](notes/Travel.md)"), "{results:?}");
     // Filed at the top: the top has no link of its own.
-    assert!(results[6].0.ends_with("as is: [Osaka](notes/Osaka.md)."), "{results:?}");
-    assert!(results[2].0.contains("Filed Kyoto trip in Trips. It is in Travel and Trips now.") && results[2].0.contains("as is: [Kyoto trip](notes/Kyoto%20trip.md) and [Trips](notes/Trips.md)."), "{results:?}");
-    assert!(results[3].0.contains("Took Kyoto trip out of Travel. It is in Trips now."), "{results:?}");
-    assert!(results[4].0.contains("Filed Osaka in Trips."), "{results:?}");
+    assert!(results[6].0.ends_with("as is: [Ostia](notes/Ostia.md)."), "{results:?}");
+    assert!(results[2].0.contains("Filed Kotor trip in Trips. It is in Travel and Trips now.") && results[2].0.contains("as is: [Kotor trip](notes/Kotor%20trip.md) and [Trips](notes/Trips.md)."), "{results:?}");
+    assert!(results[3].0.contains("Took Kotor trip out of Travel. It is in Trips now."), "{results:?}");
+    assert!(results[4].0.contains("Filed Ostia in Trips."), "{results:?}");
     // There already: said, and the file not written again.
-    assert!(results[5].0.contains("Osaka is in Trips already"), "{results:?}");
-    assert!(results[6].0.contains("Filed Osaka in the top of the Notes pane. It is in Trips and the top of the pane now."), "{results:?}");
-    assert!(results[7].0.contains("Kyoto trip is no index"), "{results:?}");
-    assert!(results[8].0.contains("no note or index called Nara"), "{results:?}");
+    assert!(results[5].0.contains("Ostia is in Trips already"), "{results:?}");
+    assert!(results[6].0.contains("Filed Ostia in the top of the Notes pane. It is in Trips and the top of the pane now."), "{results:?}");
+    assert!(results[7].0.contains("Kotor trip is no index"), "{results:?}");
+    assert!(results[8].0.contains("no note or index called Budva"), "{results:?}");
     assert!(results[9].0.contains("doesn't go in itself"), "{results:?}");
     assert!(results.iter().all(|r| !r.1), "{results:?}");
     // The lines of mine in Travel are kept; only the row is gone and the new index linked.
     assert_eq!(note_file(&pod, "Travel"), "---\nkind: index\n---\n\n## This winter\n\nmine\n- [Trips](Trips.md)\n");
-    assert_eq!(note_file(&pod, "Trips"), "---\nkind: index\n---\n\n- [Kyoto trip](Kyoto%20trip.md)\n- [Osaka](Osaka.md)\n");
-    assert_eq!(note_file(&pod, "index"), format!("{top}- [Osaka](Osaka.md)\n"));
+    assert_eq!(note_file(&pod, "Trips"), "---\nkind: index\n---\n\n- [Kotor trip](Kotor%20trip.md)\n- [Ostia](Ostia.md)\n");
+    assert_eq!(note_file(&pod, "index"), format!("{top}- [Ostia](Ostia.md)\n"));
     // An index is no note to the agent's list, nor a note's file changed by filing.
-    assert_eq!(note_file(&pod, "Kyoto trip"), note);
+    assert_eq!(note_file(&pod, "Kotor trip"), note);
 }
 
 #[tokio::test]
@@ -2431,9 +2431,9 @@ async fn an_index_is_found_by_its_title_though_a_note_has_that_name() {
 
 #[tokio::test]
 async fn an_index_is_never_routed_to_or_merged() {
-    let kyoto = "---\nstatus: active\nupdated: 2999-12-31\ncolor: teal\n---\n\n## Plan\n";
-    let index = "---\nkind: index\n---\n\n- [Kyoto trip](Kyoto%20trip.md)\n";
-    let pod = answering_full(false, false, &[], &[("notes/Kyoto trip.md", kyoto), ("notes/Travel.md", index)], vec!["{\"notes\": [\"Travel\"]}".into()]).await;
+    let kotor = "---\nstatus: active\nupdated: 2999-12-31\ncolor: teal\n---\n\n## Plan\n";
+    let index = "---\nkind: index\n---\n\n- [Kotor trip](Kotor%20trip.md)\n";
+    let pod = answering_full(false, false, &[], &[("notes/Kotor trip.md", kotor), ("notes/Travel.md", index)], vec!["{\"notes\": [\"Travel\"]}".into()]).await;
     let now = chrono::Local::now().format("%Y-%m-%d %H:%M").to_string();
     fs::write(&pod.day, format!("<!-- entry {now} -->\nA trip to plan\n")).unwrap();
     let target = format!("{}.md#{}", pod.date(), now.replace(' ', "T"));
@@ -2442,7 +2442,7 @@ async fn an_index_is_never_routed_to_or_merged() {
     let routed = client.note_route(&target).await.unwrap();
     assert!(routed.added.is_empty(), "{:?}", routed.added);
     let asked = pod.fake.seen.lock().unwrap()[0].1["messages"].to_string();
-    assert!(asked.contains("Kyoto trip") && !asked.contains("Travel"), "{asked}");
+    assert!(asked.contains("Kotor trip") && !asked.contains("Travel"), "{asked}");
     assert_eq!(note_file(&pod, "Travel"), index);
     assert!(client.note_merge("Travel").await.unwrap_err().message.contains("index"));
 }
@@ -2617,23 +2617,23 @@ async fn a_task_of_several_steps_is_planned_started_and_carried_out_waiting_for_
     assert!(!data.join("active.json").exists() && fs::read_dir(data.join("done")).unwrap().count() == 1);
 }
 
-/// A pod with Kyoto trip and a plan for it waiting for Start: retitle it,
-/// start Osaka, and a change to Kyoto's document (which waits for me), with
+/// A pod with Kotor trip and a plan for it waiting for Start: retitle it,
+/// start Ostia, and a change to Kotor's document (which waits for me), with
 /// `more` scripted after.
-async fn kyoto_plan(more: Vec<String>) -> (Answering, String) {
-    let kyoto = "---\ndescription: Our family trip to Kyoto\nstatus: active\ncolor: teal\nnightly: off\n---\n\n## Where we stay\n\nA ryokan.\n";
-    let plan = json!({ "title": "Kyoto and Nikko", "steps": [
-        { "tool": "set_note", "input": { "note": "Kyoto trip", "title": "Kyoto and Nikko" }, "says": "Retitle Kyoto trip" },
-        { "tool": "create_note", "input": { "title": "Osaka" }, "says": "Start Osaka" },
-        { "tool": "add_reminder", "input": { "when": "2099-12-01 09:00", "text": "Book the Osaka hotel" }, "says": "Remind me to book the Osaka hotel" },
-        { "tool": "edit_note", "input": { "note": "Kyoto trip", "change": "say the ryokan is in Arashiyama" }, "after": [1], "says": "Say where the ryokan is" },
+async fn kotor_plan(more: Vec<String>) -> (Answering, String) {
+    let kotor = "---\ndescription: Our family trip to Kotor\nstatus: active\ncolor: teal\nnightly: off\n---\n\n## Where we stay\n\nA resort.\n";
+    let plan = json!({ "title": "Kotor and Nikko", "steps": [
+        { "tool": "set_note", "input": { "note": "Kotor trip", "title": "Kotor and Nikko" }, "says": "Retitle Kotor trip" },
+        { "tool": "create_note", "input": { "title": "Ostia" }, "says": "Start Ostia" },
+        { "tool": "add_reminder", "input": { "when": "2099-12-01 09:00", "text": "Book the Ostia hotel" }, "says": "Remind me to book the Ostia hotel" },
+        { "tool": "edit_note", "input": { "note": "Kotor trip", "change": "say the resort is in Perast" }, "after": [1], "says": "Say where the resort is" },
     ]});
     // The reply ends with the plan made: no answer of its own is asked for.
-    let mut script = vec![json!([{ "name": "start_workflow", "input": { "task": "retitle kyoto, start osaka, say where the ryokan is" } }]).to_string(), plan.to_string()];
+    let mut script = vec![json!([{ "name": "start_workflow", "input": { "task": "retitle kotor, start ostia, say where the resort is" } }]).to_string(), plan.to_string()];
     script.extend(more);
-    let pod = answering_full(false, false, &[], &[("notes/Kyoto trip.md", kyoto)], script).await;
+    let pod = answering_full(false, false, &[], &[("notes/Kotor trip.md", kotor)], script).await;
     let at = chrono::Local::now().format("%H:%M").to_string();
-    fs::write(&pod.day, format!("<!-- entry {at} sent -->\n// retitle kyoto, start osaka, say where the ryokan is\n")).unwrap();
+    fs::write(&pod.day, format!("<!-- entry {at} sent -->\n// retitle kotor, start ostia, say where the resort is\n")).unwrap();
     pod.until(WAIT, |t| t.contains(" workflow planned")).await;
     (pod, at)
 }
@@ -2641,23 +2641,23 @@ async fn kyoto_plan(more: Vec<String>) -> (Answering, String) {
 #[tokio::test]
 async fn a_workflow_cancelled_puts_back_what_it_did_last_first() {
     // WF-6: Cancel undoes each step done, its waiting suggestions withdrawn.
-    let (pod, _) = kyoto_plan(vec!["## Where we stay\n\nA ryokan in Arashiyama.\n".into()]).await;
+    let (pod, _) = kotor_plan(vec!["## Where we stay\n\nA resort in Perast.\n".into()]).await;
     fs::write(&pod.day, press(&pod.read(), "wf-start")).unwrap();
     let text = pod.until(WAIT, |t| t.contains(" workflow waiting")).await;
-    assert!(text.contains("○ 4. Say where the ryokan is ⟵ waits for you"), "{text}");
+    assert!(text.contains("○ 4. Say where the resort is ⟵ waits for you"), "{text}");
     let root = pod.day.parent().unwrap().to_owned();
-    assert_eq!(todayd_core::merge::pending(&root, "notes/Kyoto trip.md").unwrap().len(), 1);
-    assert!(note_file(&pod, "Kyoto trip").contains("title: Kyoto and Nikko") && !note_file(&pod, "Osaka").is_empty());
+    assert_eq!(todayd_core::merge::pending(&root, "notes/Kotor trip.md").unwrap().len(), 1);
+    assert!(note_file(&pod, "Kotor trip").contains("title: Kotor and Nikko") && !note_file(&pod, "Ostia").is_empty());
     let reminders = pod.day.parent().unwrap().join("reminders/Default Reminders.md");
-    assert!(fs::read_to_string(&reminders).unwrap().contains("Book the Osaka hotel"));
+    assert!(fs::read_to_string(&reminders).unwrap().contains("Book the Ostia hotel"));
 
     fs::write(&pod.day, press(&text, "wf-cancel")).unwrap();
     let text = pod.until(WAIT, |t| t.contains(" workflow finished")).await;
-    assert!(text.contains("Cancelled:") && text.contains("○ ~~1. Retitle Kyoto trip~~ (undone)"), "{text}");
-    assert!(!note_file(&pod, "Kyoto trip").contains("title:"), "{}", note_file(&pod, "Kyoto trip"));
-    assert!(note_file(&pod, "Osaka").is_empty(), "Osaka, which it made, is gone");
-    assert!(!fs::read_to_string(&reminders).unwrap_or_default().contains("Book the Osaka hotel"), "the reminder it added is taken out");
-    assert!(todayd_core::merge::pending(&root, "notes/Kyoto trip.md").unwrap().is_empty());
+    assert!(text.contains("Cancelled:") && text.contains("○ ~~1. Retitle Kotor trip~~ (undone)"), "{text}");
+    assert!(!note_file(&pod, "Kotor trip").contains("title:"), "{}", note_file(&pod, "Kotor trip"));
+    assert!(note_file(&pod, "Ostia").is_empty(), "Ostia, which it made, is gone");
+    assert!(!fs::read_to_string(&reminders).unwrap_or_default().contains("Book the Ostia hotel"), "the reminder it added is taken out");
+    assert!(todayd_core::merge::pending(&root, "notes/Kotor trip.md").unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -2816,29 +2816,29 @@ async fn a_plan_with_no_model_to_be_had_runs_what_needs_none_says_why_and_undoes
     // its first move, and the plan sat "waiting", Check now and Undo all
     // never taken: each look of the runner was skipped with no model to be
     // had. Now only a step that asks the model fails, saying why.
-    let (pod, _) = kyoto_plan(Vec::new()).await;
+    let (pod, _) = kotor_plan(Vec::new()).await;
     pod.client().change_agent(&AgentChange { key: Some(String::new()), ..AgentChange::default() }).await.unwrap();
     fs::write(&pod.day, press(&pod.read(), "wf-start")).unwrap();
     let text = pod.until(WAIT, |t| t.contains(" workflow paused")).await;
-    assert!(text.contains("✓ 1. Retitle Kyoto trip") && text.contains("✓ 2. Start Osaka") && text.contains("✓ 3. Remind me"), "{text}");
-    assert!(text.contains("✗ 4. Say where the ryokan is ⟵ didn't go: ") && text.contains("Step 4 didn't go."), "{text}");
-    assert!(!note_file(&pod, "Osaka").is_empty());
+    assert!(text.contains("✓ 1. Retitle Kotor trip") && text.contains("✓ 2. Start Ostia") && text.contains("✓ 3. Remind me"), "{text}");
+    assert!(text.contains("✗ 4. Say where the resort is ⟵ didn't go: ") && text.contains("Step 4 didn't go."), "{text}");
+    assert!(!note_file(&pod, "Ostia").is_empty());
 
     // Undo all, still with no model.
     fs::write(&pod.day, press(&text, "wf-cancel")).unwrap();
     let text = pod.until(WAIT, |t| t.contains(" workflow finished")).await;
     assert!(text.contains("Cancelled:") && !text.contains("wf-cancel"), "{text}");
-    assert!(note_file(&pod, "Osaka").is_empty() && !note_file(&pod, "Kyoto trip").contains("title:"), "{}", note_file(&pod, "Kyoto trip"));
+    assert!(note_file(&pod, "Ostia").is_empty() && !note_file(&pod, "Kotor trip").contains("title:"), "{}", note_file(&pod, "Kotor trip"));
 }
 
 #[tokio::test]
 async fn my_word_pauses_and_completes_a_workflow() {
     // WF-5, WF-6: stop here (a pause, not an end), and "complete all"
     // approving what would wait for me.
-    let (pod, at) = kyoto_plan(vec!["## Where we stay\n\nA ryokan in Arashiyama.\n".into()]).await;
+    let (pod, at) = kotor_plan(vec!["## Where we stay\n\nA resort in Perast.\n".into()]).await;
     fs::write(&pod.day, press(&pod.read(), "wf-start")).unwrap();
     let text = pod.until(WAIT, |t| t.contains(" workflow waiting")).await;
-    assert!(text.contains("✓ 2. Start Osaka"), "{text}");
+    assert!(text.contains("✓ 2. Start Ostia"), "{text}");
 
     pod.fake.script.lock().unwrap().extend([json!([{ "name": "steer_workflow", "input": { "do": "pause" } }]).to_string(), "Paused.".into()]);
     fs::write(&pod.day, format!("{text}<!-- reply {at} sent -->\nstop here\n")).unwrap();
@@ -2848,10 +2848,10 @@ async fn my_word_pauses_and_completes_a_workflow() {
     pod.fake.script.lock().unwrap().extend([json!([{ "name": "steer_workflow", "input": { "do": "do_the_rest" } }]).to_string(), "Done.".into()]);
     fs::write(&pod.day, format!("{text}<!-- reply {at} sent -->\ncomplete all\n")).unwrap();
     let text = pod.until(WAIT, |t| t.contains(" workflow finished")).await;
-    assert!(text.contains("✓ 4. Say where the ryokan is (approved by your word)") && text.contains("Done:"), "{text}");
-    assert!(note_file(&pod, "Kyoto trip").contains("A ryokan in Arashiyama."), "{}", note_file(&pod, "Kyoto trip"));
+    assert!(text.contains("✓ 4. Say where the resort is (approved by your word)") && text.contains("Done:"), "{text}");
+    assert!(note_file(&pod, "Kotor trip").contains("A resort in Perast."), "{}", note_file(&pod, "Kotor trip"));
     let root = pod.day.parent().unwrap().to_owned();
-    assert!(todayd_core::merge::pending(&root, "notes/Kyoto trip.md").unwrap().is_empty());
+    assert!(todayd_core::merge::pending(&root, "notes/Kotor trip.md").unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -2860,17 +2860,17 @@ async fn a_workflow_says_it_runs_and_ticks_each_step_while_a_later_one_is_still_
     // its thread, read "not started" with Start to press in the workflows'
     // view, and unticked in its post, for the half minute it ran: its state
     // was kept only once every step had run.
-    let (pod, _) = kyoto_plan(vec!["## Where we stay\n\nA ryokan in Arashiyama.\n".into()]).await;
+    let (pod, _) = kotor_plan(vec!["## Where we stay\n\nA resort in Perast.\n".into()]).await;
     *pod.fake.delay.lock().unwrap() = Duration::from_millis(1500);
     fs::write(&pod.day, press(&pod.read(), "wf-start")).unwrap();
     // The fourth step's model is still writing.
-    let text = pod.until(WAIT, |t| t.contains(" workflow running") && t.contains("✓ 3. Remind me to book the Osaka hotel")).await;
-    assert!(text.contains("○ 4. Say where the ryokan is") && !text.contains("wf-start"), "{text}");
+    let text = pod.until(WAIT, |t| t.contains(" workflow running") && t.contains("✓ 3. Remind me to book the Ostia hotel")).await;
+    assert!(text.contains("○ 4. Say where the resort is") && !text.contains("wf-start"), "{text}");
     let all = pod.client().workflows().await.unwrap();
     assert_eq!(all.active[0].status, "running", "{all:#?}");
     assert!(!all.active[0].actions.contains(&"wf-start".to_owned()), "{all:#?}");
     let text = pod.until(WAIT, |t| t.contains(" workflow waiting")).await;
-    assert!(text.contains("○ 4. Say where the ryokan is ⟵ waits for you"), "{text}");
+    assert!(text.contains("○ 4. Say where the resort is ⟵ waits for you"), "{text}");
 }
 
 /// Puts `word` on the post of the plan titled `title` in `text`.
@@ -2902,73 +2902,73 @@ async fn workflows_on_one_note_block_each_other_and_on_others_run_side_by_side()
     // one that would change a note a workflow started and not finished
     // changes is blocked until I resolve that one, told why, where it is, and
     // given the view (WF-8).
-    let kyoto = "---\ndescription: Our family trip to Kyoto\nstatus: active\ncolor: teal\nnightly: off\n---\n\n## Where we stay\n\nA ryokan.\n";
+    let kotor = "---\ndescription: Our family trip to Kotor\nstatus: active\ncolor: teal\nnightly: off\n---\n\n## Where we stay\n\nA resort.\n";
     let running = "---\ndescription: My runs\nstatus: active\ncolor: teal\nnightly: off\n---\n\n## Shoes\n\nPegasus.\n";
-    let first = json!({ "title": "Blue Kyoto", "steps": [{ "tool": "set_note", "input": { "note": "Kyoto trip", "color": "blue" }, "says": "Make Kyoto blue" }] });
-    let second = json!({ "title": "Kyoto ryokan", "steps": [{ "tool": "edit_note", "input": { "note": "Kyoto trip", "change": "say the ryokan is in Arashiyama" }, "says": "Say where the ryokan is" }] });
-    let pod = answering_full(false, false, &[], &[("notes/Kyoto trip.md", kyoto), ("notes/Running.md", running)], vec![
-        json!([{ "name": "start_workflow", "input": { "task": "make kyoto blue" } }]).to_string(),
+    let first = json!({ "title": "Blue Kotor", "steps": [{ "tool": "set_note", "input": { "note": "Kotor trip", "color": "blue" }, "says": "Make Kotor blue" }] });
+    let second = json!({ "title": "Kotor resort", "steps": [{ "tool": "edit_note", "input": { "note": "Kotor trip", "change": "say the resort is in Perast" }, "says": "Say where the resort is" }] });
+    let pod = answering_full(false, false, &[], &[("notes/Kotor trip.md", kotor), ("notes/Running.md", running)], vec![
+        json!([{ "name": "start_workflow", "input": { "task": "make kotor blue" } }]).to_string(),
         first.to_string(),
-        json!([{ "name": "start_workflow", "input": { "task": "say where the ryokan is" } }]).to_string(),
+        json!([{ "name": "start_workflow", "input": { "task": "say where the resort is" } }]).to_string(),
         second.to_string(),
         // The second plan's edit, once started.
-        "## Where we stay\n\nA ryokan in Arashiyama.\n".into(),
+        "## Where we stay\n\nA resort in Perast.\n".into(),
     ])
     .await;
     // Minutes back: under the router's 2 minutes, so only the requests take the scripted answers.
     let time = |m: i64| (chrono::Local::now() - chrono::Duration::minutes(m)).format("%H:%M").to_string();
     let (early, at) = (time(1), time(0));
-    fs::write(&pod.day, format!("<!-- entry {early} sent -->\n// make kyoto blue\n")).unwrap();
-    let text = pod.until(WAIT, |t| t.contains("**Plan: Blue Kyoto**")).await;
+    fs::write(&pod.day, format!("<!-- entry {early} sent -->\n// make kotor blue\n")).unwrap();
+    let text = pod.until(WAIT, |t| t.contains("**Plan: Blue Kotor**")).await;
     // Another request, while the first plan waits for Start: planned too.
-    fs::write(&pod.day, format!("{text}<!-- entry {at} sent -->\n// say where the ryokan is\n")).unwrap();
-    let text = pod.until(WAIT, |t| t.contains("**Plan: Kyoto ryokan**")).await;
+    fs::write(&pod.day, format!("{text}<!-- entry {at} sent -->\n// say where the resort is\n")).unwrap();
+    let text = pod.until(WAIT, |t| t.contains("**Plan: Kotor resort**")).await;
     assert_eq!(text.matches(" workflow planned").count(), 2, "{text}");
 
     // The second started: it waits for my approval.
-    fs::write(&pod.day, press_plan(&text, "Kyoto ryokan", "wf-start")).unwrap();
+    fs::write(&pod.day, press_plan(&text, "Kotor resort", "wf-start")).unwrap();
     let text = pod.until(WAIT, |t| t.contains(" workflow waiting")).await;
-    // The first's Start, meanwhile: it changes Kyoto too, so it is blocked,
+    // The first's Start, meanwhile: it changes Kotor too, so it is blocked,
     // saying why and where the other is.
-    fs::write(&pod.day, press_plan(&text, "Blue Kyoto", "wf-start")).unwrap();
+    fs::write(&pod.day, press_plan(&text, "Blue Kotor", "wf-start")).unwrap();
     let text = pod.until(WAIT, |t| t.contains("Blocked: ")).await;
     let link = format!("[the {at} thread on {}]({}.md#{at})", pod.date(), pod.date());
-    assert!(text.contains(&format!("Blocked: the plan \"Kyoto ryokan\" also changes Kyoto trip and isn't finished (waiting, in {link}). Two plans can't change the same note at once, so this one can't start until that one is resolved: resume it, end it here or undo it all, there or from [Workflows](todayd:workflows), which shows what Undo all would put back. Nothing has changed.")), "{text}");
-    assert!(!text.contains("wf-start") && !note_file(&pod, "Kyoto trip").contains("color: blue"), "{text}");
+    assert!(text.contains(&format!("Blocked: the plan \"Kotor resort\" also changes Kotor trip and isn't finished (waiting, in {link}). Two plans can't change the same note at once, so this one can't start until that one is resolved: resume it, end it here or undo it all, there or from [Workflows](todayd:workflows), which shows what Undo all would put back. Nothing has changed.")), "{text}");
+    assert!(!text.contains("wf-start") && !note_file(&pod, "Kotor trip").contains("color: blue"), "{text}");
     assert_eq!(text.matches(" workflow planned").count(), 1, "{text}");
 
     // The view: both, the one waiting with what it waits on and what Cancel would do.
     let all = until_workflows(&pod, |a| a.active.len() == 2).await;
-    let (blue, ryokan) = (&all.active[0], &all.active[1]);
+    let (blue, resort) = (&all.active[0], &all.active[1]);
     assert_eq!((blue.status.as_str(), blue.actions.clone(), blue.undoes.clone()), ("planned", vec!["wf-start".to_owned(), "wf-cancel".to_owned()], Vec::<String>::new()));
     // Its Start in the view is blocked too.
     let refused = pod.client().workflow_act(&blue.id, "wf-start").await.unwrap_err();
-    assert!(refused.message.ends_with("Blocked: \"Kyoto ryokan\" also changes Kyoto trip and isn't finished (waiting). Resolve it first: resume it, end it here or undo it all."), "{refused:?}");
-    assert_eq!((ryokan.status.as_str(), ryokan.asked.as_str(), ryokan.from.as_ref().unwrap().target.clone()), ("waiting", "say where the ryokan is", format!("{}.md#{at}", pod.date())));
-    assert_eq!(ryokan.steps[0].waits[0].target, "notes/Kyoto%20trip.md");
-    assert_eq!(ryokan.steps[0].waits[0].left, 1);
-    assert_eq!(ryokan.undoes, ["withdraws 1 suggestion waiting on Kyoto trip"]);
-    assert_eq!(ryokan.actions, ["wf-check", "wf-cancel"]);
+    assert!(refused.message.ends_with("Blocked: \"Kotor resort\" also changes Kotor trip and isn't finished (waiting). Resolve it first: resume it, end it here or undo it all."), "{refused:?}");
+    assert_eq!((resort.status.as_str(), resort.asked.as_str(), resort.from.as_ref().unwrap().target.clone()), ("waiting", "say where the resort is", format!("{}.md#{at}", pod.date())));
+    assert_eq!(resort.steps[0].waits[0].target, "notes/Kotor%20trip.md");
+    assert_eq!(resort.steps[0].waits[0].left, 1);
+    assert_eq!(resort.undoes, ["withdraws 1 suggestion waiting on Kotor trip"]);
+    assert_eq!(resort.actions, ["wf-check", "wf-cancel"]);
 
-    // A change to Kyoto asked for meanwhile: refused, pointing at the plan and the view.
+    // A change to Kotor asked for meanwhile: refused, pointing at the plan and the view.
     let calls = pod.calls();
-    pod.fake.script.lock().unwrap().extend([json!([{ "name": "set_note", "input": { "note": "Kyoto trip", "summary": "Kyoto in spring" } }]).to_string(), "It waits on a plan.".into()]);
-    let later = format!("{}<!-- entry {} sent -->\n// make kyoto about spring\n", pod.read(), time(-1));
+    pod.fake.script.lock().unwrap().extend([json!([{ "name": "set_note", "input": { "note": "Kotor trip", "summary": "Kotor in spring" } }]).to_string(), "It waits on a plan.".into()]);
+    let later = format!("{}<!-- entry {} sent -->\n// make kotor about spring\n", pod.read(), time(-1));
     fs::write(&pod.day, later).unwrap();
     pod.until(WAIT, |t| t.contains("It waits on a plan.")).await;
     let refused = &tool_results(&pod.fake, calls + 1).await[0];
-    assert!(refused.0.contains("a step of the plan \"Kyoto ryokan\"") && refused.0.contains("[Workflows](todayd:workflows)"), "{refused:?}");
-    // A new task on Kyoto meanwhile: planned, found to change Kyoto, and
+    assert!(refused.0.contains("a step of the plan \"Kotor resort\"") && refused.0.contains("[Workflows](todayd:workflows)"), "{refused:?}");
+    // A new task on Kotor meanwhile: planned, found to change Kotor, and
     // not kept; the agent is told the cause and the link.
     let calls = pod.calls();
-    let osaka = json!({ "title": "Osaka out of Kyoto", "steps": [{ "tool": "set_note", "input": { "note": "Kyoto trip", "summary": "Kyoto only" }, "says": "Narrow Kyoto" }] });
-    pod.fake.script.lock().unwrap().extend([json!([{ "name": "start_workflow", "input": { "task": "narrow kyoto" } }]).to_string(), osaka.to_string(), "Blocked by Kyoto ryokan.".into()]);
-    let later = format!("{}<!-- entry {} sent -->\n// narrow kyoto to kyoto only\n", pod.read(), time(-2));
+    let ostia = json!({ "title": "Ostia out of Kotor", "steps": [{ "tool": "set_note", "input": { "note": "Kotor trip", "summary": "Kotor only" }, "says": "Narrow Kotor" }] });
+    pod.fake.script.lock().unwrap().extend([json!([{ "name": "start_workflow", "input": { "task": "narrow kotor" } }]).to_string(), ostia.to_string(), "Blocked by Kotor resort.".into()]);
+    let later = format!("{}<!-- entry {} sent -->\n// narrow kotor to kotor only\n", pod.read(), time(-2));
     fs::write(&pod.day, later).unwrap();
-    pod.until(WAIT, |t| t.contains("Blocked by Kyoto ryokan.")).await;
+    pod.until(WAIT, |t| t.contains("Blocked by Kotor resort.")).await;
     let refused = &tool_results(&pod.fake, calls + 2).await[0];
-    assert!(refused.0.starts_with("Not planned. Blocked: the plan \"Kyoto ryokan\" also changes Kyoto trip") && refused.0.contains("[Workflows](todayd:workflows)"), "{refused:?}");
-    assert!(!pod.read().contains("Osaka out of Kyoto"));
+    assert!(refused.0.starts_with("Not planned. Blocked: the plan \"Kotor resort\" also changes Kotor trip") && refused.0.contains("[Workflows](todayd:workflows)"), "{refused:?}");
+    assert!(!pod.read().contains("Ostia out of Kotor"));
 
     // A plan on another note meanwhile: it runs, side by side.
     let shoes = json!({ "title": "Pink Running", "steps": [{ "tool": "set_note", "input": { "note": "Running", "color": "pink" }, "says": "Make Running pink" }] });
@@ -2979,20 +2979,20 @@ async fn workflows_on_one_note_block_each_other_and_on_others_run_side_by_side()
     fs::write(&pod.day, press_plan(&text, "Pink Running", "wf-start")).unwrap();
     pod.until(WAIT, |t| t.contains("Done: Make Running pink.")).await;
     assert!(note_file(&pod, "Running").contains("color: pink"));
-    assert_eq!(until_workflows(&pod, |a| a.done.len() == 1).await.active.iter().find(|w| w.title == "Kyoto ryokan").unwrap().status, "waiting");
+    assert_eq!(until_workflows(&pod, |a| a.done.len() == 1).await.active.iter().find(|w| w.title == "Kotor resort").unwrap().status, "waiting");
 
     // I approve the change: the first finishes, and nothing starts by itself.
     let root = pod.day.parent().unwrap().to_owned();
-    settle_suggestions(&root, "Kyoto trip", |_| true);
+    settle_suggestions(&root, "Kotor trip", |_| true);
     let all = until_workflows(&pod, |a| a.active.len() == 1 && a.done.len() == 2).await;
-    assert_eq!((all.active[0].status.as_str(), all.done[0].title.as_str()), ("planned", "Kyoto ryokan"));
+    assert_eq!((all.active[0].status.as_str(), all.done[0].title.as_str()), ("planned", "Kotor resort"));
     // Started from the view, through the runner as its button: it runs.
     pod.client().workflow_act(&all.active[0].id, "wf-start").await.unwrap();
     let all = until_workflows(&pod, |a| a.active.is_empty()).await;
     assert_eq!(all.done.len(), 3);
-    assert!(note_file(&pod, "Kyoto trip").contains("color: blue"));
+    assert!(note_file(&pod, "Kotor trip").contains("color: blue"));
     let text = pod.until(WAIT, |t| t.matches(" workflow finished").count() == 3).await;
-    assert!(text.contains("✓ 1. Make Kyoto blue"), "{text}");
+    assert!(text.contains("✓ 1. Make Kotor blue"), "{text}");
     // A word that doesn't fit its state is refused.
     assert!(pod.client().workflow_act(&all.done[0].id, "wf-cancel").await.is_err());
 }
@@ -3034,19 +3034,19 @@ async fn a_merge_step_lands_as_written_and_the_next_step_goes_on() {
 async fn a_plan_goes_under_its_own_request_when_another_entry_has_the_same_minute() {
     // The developer's 16:18 try (2026-11-09): two entries started in the same
     // minute, and the plan went under the first, not under its request.
-    let kyoto = "---\ndescription: Our family trip to Kyoto\nstatus: active\ncolor: teal\nnightly: off\n---\n\n## Where we stay\n\nA ryokan.\n";
-    let plan = json!({ "title": "Blue Kyoto", "steps": [
-        { "tool": "set_note", "input": { "note": "Kyoto trip", "color": "blue" }, "says": "Make Kyoto blue" },
-        { "tool": "set_note", "input": { "note": "Kyoto trip", "summary": "Kyoto in spring" }, "says": "Narrow Kyoto to spring" },
+    let kotor = "---\ndescription: Our family trip to Kotor\nstatus: active\ncolor: teal\nnightly: off\n---\n\n## Where we stay\n\nA resort.\n";
+    let plan = json!({ "title": "Blue Kotor", "steps": [
+        { "tool": "set_note", "input": { "note": "Kotor trip", "color": "blue" }, "says": "Make Kotor blue" },
+        { "tool": "set_note", "input": { "note": "Kotor trip", "summary": "Kotor in spring" }, "says": "Narrow Kotor to spring" },
     ]});
-    let pod = answering_full(false, false, &[], &[("notes/Kyoto trip.md", kyoto)], vec![
-        json!([{ "name": "start_workflow", "input": { "task": "make kyoto blue and about spring" } }]).to_string(),
+    let pod = answering_full(false, false, &[], &[("notes/Kotor trip.md", kotor)], vec![
+        json!([{ "name": "start_workflow", "input": { "task": "make kotor blue and about spring" } }]).to_string(),
         plan.to_string(),
     ])
     .await;
     let at = chrono::Local::now().format("%H:%M").to_string();
-    fs::write(&pod.day, format!("<!-- entry {at} -->\nBooked the ryokan.\n<!-- entry {at} sent -->\n// make kyoto blue and about spring\n")).unwrap();
-    let text = pod.until(WAIT, |t| t.contains("**Plan: Blue Kyoto**")).await;
+    fs::write(&pod.day, format!("<!-- entry {at} -->\nBooked the resort.\n<!-- entry {at} sent -->\n// make kotor blue and about spring\n")).unwrap();
+    let text = pod.until(WAIT, |t| t.contains("**Plan: Blue Kotor**")).await;
     let log = DayLog::parse(&text);
     assert!(log.entries[0].replies.is_empty(), "nothing under the other entry: {text}");
     // Finding 2 of the checks: a plan in another thread is the tools' to say, not today's file's.
@@ -3056,7 +3056,7 @@ async fn a_plan_goes_under_its_own_request_when_another_entry_has_the_same_minut
     // Started from its post: it runs, ticking that post.
     fs::write(&pod.day, press(&text, "wf-start")).unwrap();
     let text = pod.until(WAIT, |t| t.contains(" workflow finished")).await;
-    assert!(DayLog::parse(&text).entries[0].replies.is_empty() && text.contains("✓ 2. Narrow Kyoto to spring"), "{text}");
+    assert!(DayLog::parse(&text).entries[0].replies.is_empty() && text.contains("✓ 2. Narrow Kotor to spring"), "{text}");
     let all = until_workflows(&pod, |a| a.done.len() == 1).await;
     assert!(!all.done[0].orphaned, "{:#?}", all.done[0]);
 }
@@ -3065,15 +3065,15 @@ async fn a_plan_goes_under_its_own_request_when_another_entry_has_the_same_minut
 async fn a_workflow_whose_thread_is_gone_is_paused_and_cancelled_from_the_view() {
     // WF-8: its thread deleted while it waits for me, it pauses, orphaned;
     // the view shows what Cancel would undo, and Cancel there puts it back.
-    let (pod, at) = kyoto_plan(vec!["## Where we stay\n\nA ryokan in Arashiyama.\n".into()]).await;
+    let (pod, at) = kotor_plan(vec!["## Where we stay\n\nA resort in Perast.\n".into()]).await;
     fs::write(&pod.day, press(&pod.read(), "wf-start")).unwrap();
     pod.until(WAIT, |t| t.contains(" workflow waiting")).await;
     let all = until_workflows(&pod, |a| a.active.first().is_some_and(|w| w.status == "waiting")).await;
     assert_eq!(all.active[0].undoes, [
-        "withdraws 1 suggestion waiting on Kyoto and Nikko",
+        "withdraws 1 suggestion waiting on Kotor and Nikko",
         "removes 1 reminder from Default Reminders",
-        "deletes the note Osaka",
-        "puts back Kyoto and Nikko's title",
+        "deletes the note Ostia",
+        "puts back Kotor and Nikko's title",
     ]);
 
     // The thread deleted; another asks what's open.
@@ -3087,11 +3087,11 @@ async fn a_workflow_whose_thread_is_gone_is_paused_and_cancelled_from_the_view()
     let wf = &all.active[0];
     // Said plainly, in its own field, and what I asked in my words.
     assert!(wf.from.is_none() && wf.gone == "Thread deleted" && wf.note.is_empty(), "{wf:#?}");
-    assert_eq!(wf.asked, "retitle kyoto, start osaka, say where the ryokan is");
+    assert_eq!(wf.asked, "retitle kotor, start ostia, say where the resort is");
     assert_eq!(wf.actions, ["wf-resume", "wf-keep", "wf-cancel"]);
     pod.until(WAIT, |t| t.contains("One plan, orphaned.")).await;
     let listed = &tool_results(&pod.fake, calls + 1).await[0].0;
-    assert!(listed.contains("\"Kyoto and Nikko\": paused, orphaned, its thread is gone. 3 of 4 steps done. Started: while it isn't finished, no other plan that changes the same notes can be planned or started; plans on other notes can.") && listed.contains("Undo all would: withdraws 1 suggestion") && listed.ends_with("[Workflows](todayd:workflows)"), "{listed}");
+    assert!(listed.contains("\"Kotor and Nikko\": paused, orphaned, its thread is gone. 3 of 4 steps done. Started: while it isn't finished, no other plan that changes the same notes can be planned or started; plans on other notes can.") && listed.contains("Undo all would: withdraws 1 suggestion") && listed.ends_with("[Workflows](todayd:workflows)"), "{listed}");
     // A thread about my workflows isn't a log: noted, so it isn't routed into a note.
     let threads = fs::read_to_string(pod._dirs.1.path().join("journals").join(&pod.journal).join("workflows/threads.json")).unwrap();
     assert!(threads.contains(&format!("\"{}.md#{other}\"", pod.date())), "{threads}");
@@ -3100,42 +3100,42 @@ async fn a_workflow_whose_thread_is_gone_is_paused_and_cancelled_from_the_view()
     // what's left now, not what the step last counted (the developer's
     // second pass, 2026-11-09: still "1 change to approve").
     let waits = |a: &todayd_core::sync::api::Workflows| a.active[0].steps[3].waits.iter().map(|w| (w.title.clone(), w.left)).collect::<Vec<_>>();
-    assert_eq!(waits(&all), [("Kyoto and Nikko".to_owned(), 1)]);
-    settle_suggestions(pod.day.parent().unwrap(), "Kyoto trip", |_| false);
+    assert_eq!(waits(&all), [("Kotor and Nikko".to_owned(), 1)]);
+    settle_suggestions(pod.day.parent().unwrap(), "Kotor trip", |_| false);
     let all = until_workflows(&pod, |a| a.active.first().is_some_and(|w| w.steps[3].waits.first().is_some_and(|w| w.left == 0))).await;
     assert_eq!(all.active[0].status, "paused");
 
     pod.client().workflow_act(&wf.id, "wf-cancel").await.unwrap();
     let all = until_workflows(&pod, |a| a.active.is_empty()).await;
     assert!(all.done[0].note.starts_with("Cancelled:"), "{:#?}", all.done[0]);
-    assert!(note_file(&pod, "Osaka").is_empty() && !note_file(&pod, "Kyoto trip").contains("title:"));
+    assert!(note_file(&pod, "Ostia").is_empty() && !note_file(&pod, "Kotor trip").contains("title:"));
     let reminders = pod.day.parent().unwrap().join("reminders/Default Reminders.md");
-    assert!(!fs::read_to_string(&reminders).unwrap_or_default().contains("Book the Osaka hotel"));
+    assert!(!fs::read_to_string(&reminders).unwrap_or_default().contains("Book the Ostia hotel"));
 }
 
 #[tokio::test]
 async fn go_ahead_in_the_thread_starts_the_plan() {
     // WF-4: my word, in place of the Start button.
-    let kyoto = "---\ndescription: Our family trip to Kyoto\nstatus: active\ncolor: teal\nnightly: off\n---\n\n## Where we stay\n\nA ryokan.\n";
-    let plan = json!({ "title": "Kyoto and Nikko", "steps": [
-        { "tool": "set_note", "input": { "note": "Kyoto trip", "title": "Kyoto and Nikko" }, "says": "Retitle Kyoto trip" },
+    let kotor = "---\ndescription: Our family trip to Kotor\nstatus: active\ncolor: teal\nnightly: off\n---\n\n## Where we stay\n\nA resort.\n";
+    let plan = json!({ "title": "Kotor and Nikko", "steps": [
+        { "tool": "set_note", "input": { "note": "Kotor trip", "title": "Kotor and Nikko" }, "says": "Retitle Kotor trip" },
         // Said nothing: the checklist shows what its call says it does.
-        { "tool": "create_note", "input": { "title": "Osaka" } },
+        { "tool": "create_note", "input": { "title": "Ostia" } },
     ]});
-    let pod = answering_full(false, false, &[], &[("notes/Kyoto trip.md", kyoto)], vec![
-        json!([{ "name": "start_workflow", "input": { "task": "retitle kyoto and start osaka" } }]).to_string(),
+    let pod = answering_full(false, false, &[], &[("notes/Kotor trip.md", kotor)], vec![
+        json!([{ "name": "start_workflow", "input": { "task": "retitle kotor and start ostia" } }]).to_string(),
         plan.to_string(),
         json!([{ "name": "steer_workflow", "input": { "do": "start" } }]).to_string(),
         "[no reply]".into(),
     ])
     .await;
     let at = chrono::Local::now().format("%H:%M").to_string();
-    fs::write(&pod.day, format!("<!-- entry {at} sent -->\n// retitle kyoto and start osaka\n")).unwrap();
+    fs::write(&pod.day, format!("<!-- entry {at} sent -->\n// retitle kotor and start ostia\n")).unwrap();
     let text = pod.until(WAIT, |t| t.contains(" workflow planned")).await;
     fs::write(&pod.day, format!("{text}<!-- reply {at} sent -->\ngo ahead\n")).unwrap();
     let text = pod.until(WAIT, |t| t.contains(" workflow finished")).await;
-    assert!(text.contains("✓ 1. Retitle Kyoto trip\n✓ 2. Made a note") && text.contains("Done: Retitle Kyoto trip; Made a note."), "{text}");
-    assert!(note_file(&pod, "Kyoto trip").contains("title: Kyoto and Nikko") && !note_file(&pod, "Osaka").is_empty());
+    assert!(text.contains("✓ 1. Retitle Kotor trip\n✓ 2. Made a note") && text.contains("Done: Retitle Kotor trip; Made a note."), "{text}");
+    assert!(note_file(&pod, "Kotor trip").contains("title: Kotor and Nikko") && !note_file(&pod, "Ostia").is_empty());
 }
 
 #[tokio::test]
@@ -3575,14 +3575,14 @@ async fn a_repeating_job_from_an_earlier_day_posts_on_today_and_moves_on() {
 async fn a_repeating_job_knows_what_it_posted_before_and_skips_the_conversation_model() {
     let pod = answering().await;
     pod.client().change_agent(&AgentChange { chat_model: Some("claude-haiku-5-5".into()), ..AgentChange::default() }).await.unwrap();
-    pod.fake.script.lock().unwrap().push_back("**Note: Kyoto trip**\n\nThe tea houses of Uji.".into());
+    pod.fake.script.lock().unwrap().push_back("**Note: Kotor trip**\n\nThe tea houses of Risan.".into());
     let yesterday = (chrono::NaiveDate::parse_from_str(&pod.date(), "%Y-%m-%d").unwrap() - chrono::Days::new(1)).format("%Y-%m-%d").to_string();
     fs::write(pod.day.with_file_name(format!("{yesterday}.md")), "<!-- entry 07:30 by a1 \"Iris\" job -->\n**Post a lesson** ([context](2000-01-01.md#10:00))\n\n**Note: Latency numbers**\n\nTail latency in a fan-out.\n<!-- entry 07:40 by a1 \"Iris\" job -->\n**Check the S&P**\n\nDown 1.2%.\n").unwrap();
     fs::write(&pod.day, "<!-- entry 08:00 -->\nMorning\n").unwrap();
     let jobs = pod.day.with_file_name("jobs");
     fs::create_dir_all(&jobs).unwrap();
     fs::write(jobs.join("Jobs.md"), format!("- [ ] {} every day Post a lesson. Pick a note and teach from it. ([context](../2000-01-01.md#10:00))\n", a_minute_ago())).unwrap();
-    pod.until(WAIT, |t| t.contains("The tea houses of Uji.")).await;
+    pod.until(WAIT, |t| t.contains("The tea houses of Risan.")).await;
     let seen = pod.fake.seen.lock().unwrap().clone();
     assert_eq!(seen.iter().map(|(_, b)| b["model"].as_str().unwrap()).collect::<Vec<_>>(), ["claude-opus-5-5"]);
     let mine = seen[0].1["messages"].as_array().unwrap().last().unwrap()["content"].to_string();
@@ -4310,13 +4310,13 @@ async fn a_search_is_answered_from_the_results_shown_with_links_written_by_the_p
 #[tokio::test]
 async fn it_names_a_note_started_from_a_log() {
     // TC-4: a note starts with its name; from a log, the agent names it.
-    let pod = answering_full(false, false, &[], &[], vec!["```json\n{\"title\": \"Kyoto and Nikko trip\"}\n```".into()]).await;
+    let pod = answering_full(false, false, &[], &[], vec!["```json\n{\"title\": \"Kotor and Nikko trip\"}\n```".into()]).await;
     let client = pod.client();
-    let check = client.note_check("Booked the ryokan near Arashiyama for May 12, then the Harbor in Osaka").await.unwrap();
-    assert_eq!(check, NoteCheck { title: "Kyoto and Nikko trip".into(), narrower: vec![] });
+    let check = client.note_check("Booked the resort near Perast for May 12, then the Harbor in Ostia").await.unwrap();
+    assert_eq!(check, NoteCheck { title: "Kotor and Nikko trip".into(), narrower: vec![] });
     // The log went to the model, in its tags, with no tools offered.
     let seen = pod.fake.seen.lock().unwrap().clone();
-    assert!(seen[0].1["messages"].to_string().contains("<words>\\nBooked the ryokan near Arashiyama"), "{:?}", seen[0].1["messages"]);
+    assert!(seen[0].1["messages"].to_string().contains("<words>\\nBooked the resort near Perast"), "{:?}", seen[0].1["messages"]);
     assert!(seen[0].1.get("tools").is_none_or(|t| t.as_array().is_some_and(|a| a.is_empty())));
     assert!(client.note_check(" ").await.unwrap_err().message.contains("Give the words"));
 }
@@ -4325,51 +4325,51 @@ async fn it_names_a_note_started_from_a_log() {
 async fn a_thread_a_workflow_was_planned_in_is_not_routed() {
     // The developer, 2026-11-09: the request to make "Porto move" went into
     // its New, and was merged as if it were a log.
-    let pod = answering_full(false, false, &[], &[("notes/Kyoto trip.md", "---\ndescription: Our family trip to Kyoto, February 16 to 21\nstatus: active\ncolor: teal\nnightly: off\n---\n\n## Plan\n")], vec!["{\"notes\": [\"Kyoto trip\"]}".into()]).await;
+    let pod = answering_full(false, false, &[], &[("notes/Kotor trip.md", "---\ndescription: Our family trip to Kotor, February 16 to 21\nstatus: active\ncolor: teal\nnightly: off\n---\n\n## Plan\n")], vec!["{\"notes\": [\"Kotor trip\"]}".into()]).await;
     let then = (chrono::Local::now() - chrono::Duration::minutes(30)).format("%Y-%m-%d %H:%M").to_string();
     let soon = (chrono::Local::now() - chrono::Duration::minutes(29)).format("%Y-%m-%d %H:%M").to_string();
     // A workflow finished, planned in the first thread.
     let done = pod._dirs.1.path().join("journals").join(&pod.journal).join("workflows/done");
     fs::create_dir_all(&done).unwrap();
-    let record = json!({ "id": "1", "asked": "split the Kyoto trip", "title": "Split Kyoto", "key": pod.date(), "entry": then, "post": then, "status": "finished", "steps": [], "made": "2026-11-09T00:00:00Z", "ended": chrono::Utc::now().to_rfc3339() });
+    let record = json!({ "id": "1", "asked": "split the Kotor trip", "title": "Split Kotor", "key": pod.date(), "entry": then, "post": then, "status": "finished", "steps": [], "made": "2026-11-09T00:00:00Z", "ended": chrono::Utc::now().to_rfc3339() });
     fs::write(done.join("1.json"), record.to_string()).unwrap();
-    fs::write(&pod.day, format!("<!-- entry {then} -->\n// split the Kyoto trip into Kyoto and Nikko\n<!-- entry {soon} -->\nRyokan near Arashiyama, from Jane\n")).unwrap();
-    let note = pod.day.parent().unwrap().join("notes/Kyoto trip.md");
+    fs::write(&pod.day, format!("<!-- entry {then} -->\n// split the Kotor trip into Kotor and Nikko\n<!-- entry {soon} -->\nResort near Perast, from Jane\n")).unwrap();
+    let note = pod.day.parent().unwrap().join("notes/Kotor trip.md");
     let read = || fs::read_to_string(&note).unwrap();
     let end = tokio::time::Instant::now() + WAIT;
     while !read().contains("## New") && tokio::time::Instant::now() < end {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     tokio::time::sleep(Duration::from_secs(1)).await;
-    assert!(read().contains("Ryokan near Arashiyama") && !read().contains("split the Kyoto"), "{}", read());
+    assert!(read().contains("Resort near Perast") && !read().contains("split the Kotor"), "{}", read());
     // Only the log was put to the model.
     assert_eq!(pod.calls(), 1);
 }
 
 #[tokio::test]
 async fn a_quiet_thread_goes_to_the_notes_it_fits_and_a_dismissed_one_stays_out() {
-    let pod = answering_full(false, false, &[], &[("notes/Kyoto trip.md", "---\ndescription: Our family trip to Kyoto, February 16 to 21\nstatus: active\ncolor: teal\n---\n\n## Plan\n")], vec![
-        "{\"notes\": [\"Kyoto trip\"]}".into(),
+    let pod = answering_full(false, false, &[], &[("notes/Kotor trip.md", "---\ndescription: Our family trip to Kotor, February 16 to 21\nstatus: active\ncolor: teal\n---\n\n## Plan\n")], vec![
+        "{\"notes\": [\"Kotor trip\"]}".into(),
         "{\"notes\": []}".into(),
     ])
     .await;
     // Half an hour ago: quiet. Written with its date, in case that was yesterday.
     let then = (chrono::Local::now() - chrono::Duration::minutes(30)).format("%Y-%m-%d %H:%M").to_string();
     let soon = (chrono::Local::now() - chrono::Duration::minutes(29)).format("%Y-%m-%d %H:%M").to_string();
-    fs::write(&pod.day, format!("<!-- entry {then} -->\nRyokan near Arashiyama, from Jane\n<!-- entry {soon} -->\nLunch was good\n")).unwrap();
-    let note = pod.day.parent().unwrap().join("notes/Kyoto trip.md");
+    fs::write(&pod.day, format!("<!-- entry {then} -->\nResort near Perast, from Jane\n<!-- entry {soon} -->\nLunch was good\n")).unwrap();
+    let note = pod.day.parent().unwrap().join("notes/Kotor trip.md");
     let read = || fs::read_to_string(&note).unwrap();
     let end = tokio::time::Instant::now() + WAIT;
     while !read().contains("## New") && tokio::time::Instant::now() < end {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     let target = format!("{}.md#{}", pod.date(), then.replace(' ', "T"));
-    assert!(read().contains(&format!("## New\n\n- [Ryokan near Arashiyama, from Jane](../{target})\n\n## Plan\n")), "{}", read());
+    assert!(read().contains(&format!("## New\n\n- [Resort near Perast, from Jane](../{target})\n\n## Plan\n")), "{}", read());
     // Each thread put to the model once, with no tools.
     assert_eq!(pod.calls(), 2);
     // Dismissed, then the thread grows: judged again, but never for this note.
     fs::write(&note, todayd_core::notes::without_new(&read(), &target).unwrap()).unwrap();
-    let grown = format!("<!-- entry {then} -->\nRyokan near Arashiyama, from Jane. Booked!\n<!-- entry {soon} -->\nLunch was good\n");
+    let grown = format!("<!-- entry {then} -->\nResort near Perast, from Jane. Booked!\n<!-- entry {soon} -->\nLunch was good\n");
     fs::write(&pod.day, grown).unwrap();
     tokio::time::sleep(Duration::from_millis(3000)).await;
     assert!(!read().contains("## New"), "{}", read());
@@ -4378,30 +4378,30 @@ async fn a_quiet_thread_goes_to_the_notes_it_fits_and_a_dismissed_one_stays_out(
 
 #[tokio::test]
 async fn a_long_thread_goes_by_the_posts_that_matched_and_notopics_stays_out() {
-    let kyoto = "---\ndescription: Our family trip to Kyoto and Nikko, May 12-30\nstatus: active\ncolor: teal\n---\n\n## Hotels\n";
+    let kotor = "---\ndescription: Our family trip to Kotor and Nikko, May 12-30\nstatus: active\ncolor: teal\n---\n\n## Hotels\n";
     let tweets = "---\ndescription: Tweets I share\nstatus: active\ncolor: amber\n---\n";
-    let pod = answering_full(false, false, &[], &[("notes/Kyoto trip.md", kyoto), ("notes/X posts.md", tweets)], vec![
-        "{\"notes\": [{\"name\": \"Kyoto trip\", \"posts\": [2], \"why\": \"the hotel's check-in\"}], \"close\": []}".into(),
-        "{\"notes\": [{\"name\": \"X posts\", \"posts\": [1], \"why\": \"a shared tweet\"}], \"close\": [{\"name\": \"Kyoto trip\", \"why\": \"a tweet on laptops\"}]}".into(),
+    let pod = answering_full(false, false, &[], &[("notes/Kotor trip.md", kotor), ("notes/X posts.md", tweets)], vec![
+        "{\"notes\": [{\"name\": \"Kotor trip\", \"posts\": [2], \"why\": \"the hotel's check-in\"}], \"close\": []}".into(),
+        "{\"notes\": [{\"name\": \"X posts\", \"posts\": [1], \"why\": \"a shared tweet\"}], \"close\": [{\"name\": \"Kotor trip\", \"why\": \"a tweet on laptops\"}]}".into(),
     ])
     .await;
     let data = pod._dirs.1.path().join("journals").join(&pod.journal);
     pod.client().change_agent(&AgentChange { chat_model: Some("claude-haiku-5-5".into()), ..AgentChange::default() }).await.unwrap();
     let ago = |m: i64| (chrono::Local::now() - chrono::Duration::minutes(m)).format("%Y-%m-%d %H:%M").to_string();
     let (issues, tweet, catchall) = (ago(40), ago(35), ago(33));
-    let day = |more: &str| format!("<!-- entry {issues} -->\nlatest issues, bugs\n<!-- reply {} -->\nHarbor Osaka check-in is at 3pm\n<!-- reply {} -->\nthe paste bug\n{more}<!-- entry {tweet} -->\nhttps://x.com/abc/status/1\n<!-- entry {catchall} notopics -->\nmore issues\n<!-- reply {} -->\nKyoto hotel booked\n", ago(39), ago(38), ago(32));
+    let day = |more: &str| format!("<!-- entry {issues} -->\nlatest issues, bugs\n<!-- reply {} -->\nHarbor Ostia check-in is at 3pm\n<!-- reply {} -->\nthe paste bug\n{more}<!-- entry {tweet} -->\nhttps://x.com/abc/status/1\n<!-- entry {catchall} notopics -->\nmore issues\n<!-- reply {} -->\nKotor hotel booked\n", ago(39), ago(38), ago(32));
     fs::write(&pod.day, day("")).unwrap();
     let dir = pod.day.parent().unwrap().join("notes");
     let read = |name: &str| fs::read_to_string(dir.join(format!("{name}.md"))).unwrap();
     let end = tokio::time::Instant::now() + WAIT;
-    while !(read("Kyoto trip").contains("## New") && read("X posts").contains("## New") && pod.calls() == 2) && tokio::time::Instant::now() < end {
+    while !(read("Kotor trip").contains("## New") && read("X posts").contains("## New") && pod.calls() == 2) && tokio::time::Instant::now() < end {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     let target = |t: &str| format!("{}.md#{}", pod.date(), t.replace(' ', "T"));
-    assert!(read("Kyoto trip").contains(&format!("](../{})", target(&issues))), "{}", read("Kyoto trip"));
+    assert!(read("Kotor trip").contains(&format!("](../{})", target(&issues))), "{}", read("Kotor trip"));
     // The tweet to its note; the notopics thread never put to the model.
     assert!(read("X posts").contains(&format!("](../{})", target(&tweet))), "{}", read("X posts"));
-    assert!(!read("Kyoto trip").contains(&target(&catchall)));
+    assert!(!read("Kotor trip").contains(&target(&catchall)));
     assert_eq!(pod.calls(), 2);
     let asked = pod.fake.seen.lock().unwrap()[0].1["messages"].to_string();
     assert!(asked.contains("<judge>1, 2, 3</judge>") && asked.contains("<contents>\\nHotels\\n</contents>") && asked.contains("X posts"), "{asked}");
@@ -4417,18 +4417,18 @@ async fn a_long_thread_goes_by_the_posts_that_matched_and_notopics_stays_out() {
     let asked = pod.fake.seen.lock().unwrap()[2].1["messages"].to_string();
     assert!(asked.contains("<judge>4</judge>"), "{asked}");
     // The merge gets the first post and the one that matched.
-    pod.fake.script.lock().unwrap().push_back(format!("## Hotels\n\nHarbor Osaka, check-in at 3pm ([check-in](../{})).\n", target(&issues)));
-    assert_eq!(pod.client().note_merge("Kyoto trip").await.unwrap().merged, 1);
+    pod.fake.script.lock().unwrap().push_back(format!("## Hotels\n\nHarbor Ostia, check-in at 3pm ([check-in](../{})).\n", target(&issues)));
+    assert_eq!(pod.client().note_merge("Kotor trip").await.unwrap().merged, 1);
     let asked = pod.fake.seen.lock().unwrap().last().unwrap().1["messages"].to_string();
-    assert!(asked.contains("Me: latest issues, bugs\\n\\nMe: Harbor Osaka check-in is at 3pm\\n</log>") && !asked.contains("paste bug"), "{asked}");
+    assert!(asked.contains("Me: latest issues, bugs\\n\\nMe: Harbor Ostia check-in is at 3pm\\n</log>") && !asked.contains("paste bug"), "{asked}");
     // Every decision logged, with the model's reasons.
     let log = fs::read_to_string(pod._dirs.1.path().join("journals").join(&pod.journal).join("notes-decisions.jsonl")).unwrap();
     assert!(log.contains("the hotel's check-in") && log.contains("a shared tweet") && log.contains("a tweet on laptops"), "{log}");
     // Taken out: the posts it matched are forgotten at the next look.
-    let merged = data.join("notes/Kyoto trip/merged.json");
+    let merged = data.join("notes/Kotor trip/merged.json");
     assert!(fs::read_to_string(&merged).unwrap().contains("matched"));
-    let kyoto_file = dir.join("Kyoto trip.md");
-    fs::write(&kyoto_file, todayd_core::notes::without_log(&read("Kyoto trip"), &target(&issues)).unwrap()).unwrap();
+    let kotor_file = dir.join("Kotor trip.md");
+    fs::write(&kotor_file, todayd_core::notes::without_log(&read("Kotor trip"), &target(&issues)).unwrap()).unwrap();
     let matched = || serde_json::from_str::<Value>(&fs::read_to_string(&merged).unwrap()).unwrap()["matched"].as_object().map_or(0, |m| m.len());
     let end = tokio::time::Instant::now() + WAIT;
     while matched() > 0 && tokio::time::Instant::now() < end {
@@ -4475,11 +4475,11 @@ async fn route_now_on_a_thread_merged_by_its_posts_brings_a_new_reply_in_at_once
 
 #[tokio::test]
 async fn a_thread_the_router_cant_judge_is_tried_twice_then_left_until_it_changes() {
-    let kyoto = "---\ndescription: Our family trip to Kyoto\nstatus: active\ncolor: teal\n---\n";
-    let pod = answering_full(false, false, &[], &[("notes/Kyoto trip.md", kyoto)], vec!["not json".into(), "still not json".into()]).await;
+    let kotor = "---\ndescription: Our family trip to Kotor\nstatus: active\ncolor: teal\n---\n";
+    let pod = answering_full(false, false, &[], &[("notes/Kotor trip.md", kotor)], vec!["not json".into(), "still not json".into()]).await;
     let ago = |m: i64| (chrono::Local::now() - chrono::Duration::minutes(m)).format("%Y-%m-%d %H:%M").to_string();
     let first = ago(30);
-    fs::write(&pod.day, format!("<!-- entry {first} -->\nRyokan near Arashiyama\n")).unwrap();
+    fs::write(&pod.day, format!("<!-- entry {first} -->\nResort near Perast\n")).unwrap();
     // Each change to the journal wakes the router: it tries again, twice in all.
     let wake = pod.day.with_file_name("wake.md");
     let end = tokio::time::Instant::now() + WAIT;
@@ -4498,7 +4498,7 @@ async fn a_thread_the_router_cant_judge_is_tried_twice_then_left_until_it_change
     assert_eq!(pod.calls(), 2);
     // It changes: judged again, the new post.
     pod.fake.script.lock().unwrap().push_back("{\"notes\": []}".into());
-    fs::write(&pod.day, format!("<!-- entry {first} -->\nRyokan near Arashiyama\n<!-- reply {} -->\nbooked\n", ago(29))).unwrap();
+    fs::write(&pod.day, format!("<!-- entry {first} -->\nResort near Perast\n<!-- reply {} -->\nbooked\n", ago(29))).unwrap();
     let end = tokio::time::Instant::now() + WAIT;
     while pod.calls() < 3 && tokio::time::Instant::now() < end {
         tokio::time::sleep(Duration::from_millis(50)).await;
@@ -4509,12 +4509,12 @@ async fn a_thread_the_router_cant_judge_is_tried_twice_then_left_until_it_change
 
 #[tokio::test]
 async fn a_thread_on_yesterday_is_routed_too() {
-    let kyoto = "---\ndescription: Our family trip to Kyoto\nstatus: active\ncolor: teal\n---\n";
-    let pod = answering_full(false, false, &[], &[("notes/Kyoto trip.md", kyoto)], vec!["{\"notes\": [{\"name\": \"Kyoto trip\", \"posts\": [1]}]}".into()]).await;
+    let kotor = "---\ndescription: Our family trip to Kotor\nstatus: active\ncolor: teal\n---\n";
+    let pod = answering_full(false, false, &[], &[("notes/Kotor trip.md", kotor)], vec!["{\"notes\": [{\"name\": \"Kotor trip\", \"posts\": [1]}]}".into()]).await;
     let yesterday = days_before(&pod, 1);
     // Written just before the day ended: quiet only after it.
-    fs::write(pod.day.with_file_name(format!("{yesterday}.md")), "<!-- entry 23:59 -->\nRyokan near Arashiyama\n").unwrap();
-    let note = pod.day.parent().unwrap().join("notes/Kyoto trip.md");
+    fs::write(pod.day.with_file_name(format!("{yesterday}.md")), "<!-- entry 23:59 -->\nResort near Perast\n").unwrap();
+    let note = pod.day.parent().unwrap().join("notes/Kotor trip.md");
     let end = tokio::time::Instant::now() + WAIT;
     while !fs::read_to_string(&note).unwrap().contains("## New") && tokio::time::Instant::now() < end {
         tokio::time::sleep(Duration::from_millis(50)).await;
@@ -4527,25 +4527,25 @@ async fn a_log_added_by_hand_and_taken_out_isnt_routed_back() {
     let then = (chrono::Local::now() - chrono::Duration::minutes(30)).format("%Y-%m-%d %H:%M").to_string();
     let today = journal::today(0);
     let target = format!("{today}.md#{}", then.replace(' ', "T"));
-    let note_text = format!("---\ndescription: Our family trip to Kyoto, February 16 to 21\nstatus: active\ncolor: teal\n---\n\n## Plan\n\nA ryokan ([Ryokan](../{target})).\n");
+    let note_text = format!("---\ndescription: Our family trip to Kotor, February 16 to 21\nstatus: active\ncolor: teal\n---\n\n## Plan\n\nA resort ([Resort](../{target})).\n");
     // Merged, its point in the document, not in New: the nightly merge has nothing to do.
-    let pod = answering_full(false, false, &[], &[("notes/Kyoto trip.md", &note_text)], vec!["{\"notes\": [\"Kyoto trip\"]}".into(), "{\"notes\": [\"Kyoto trip\"]}".into()]).await;
+    let pod = answering_full(false, false, &[], &[("notes/Kotor trip.md", &note_text)], vec!["{\"notes\": [\"Kotor trip\"]}".into(), "{\"notes\": [\"Kotor trip\"]}".into()]).await;
     if pod.date() != today {
         return; // A day start other than midnight: the target above isn't today's.
     }
-    fs::write(&pod.day, format!("<!-- entry {then} -->\nRyokan near Arashiyama, from Jane\n")).unwrap();
-    let note = pod.day.parent().unwrap().join("notes/Kyoto trip.md");
+    fs::write(&pod.day, format!("<!-- entry {then} -->\nResort near Perast, from Jane\n")).unwrap();
+    let note = pod.day.parent().unwrap().join("notes/Kotor trip.md");
     let routed = pod._dirs.1.path().join("journals").join(&pod.journal).join("notes-routed.json");
     let end = tokio::time::Instant::now() + WAIT;
-    while !fs::read_to_string(&routed).unwrap_or_default().contains("Kyoto trip") && tokio::time::Instant::now() < end {
+    while !fs::read_to_string(&routed).unwrap_or_default().contains("Kotor trip") && tokio::time::Instant::now() < end {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     // In the note already: noted as routed, not put to the model.
-    assert!(fs::read_to_string(&routed).unwrap().contains("Kyoto trip"));
+    assert!(fs::read_to_string(&routed).unwrap().contains("Kotor trip"));
     assert_eq!(pod.calls(), 0);
     // Taken out, then the thread grows: it stays out.
     fs::write(&note, todayd_core::notes::without_log(&fs::read_to_string(&note).unwrap(), &target).unwrap()).unwrap();
-    fs::write(&pod.day, format!("<!-- entry {then} -->\nRyokan near Arashiyama, from Jane. Booked!\n")).unwrap();
+    fs::write(&pod.day, format!("<!-- entry {then} -->\nResort near Perast, from Jane. Booked!\n")).unwrap();
     tokio::time::sleep(Duration::from_millis(3000)).await;
     let after = fs::read_to_string(&note).unwrap();
     assert!(!after.contains("## New") && !after.contains(&target), "{after}");
@@ -4628,37 +4628,37 @@ async fn a_merged_thread_that_grew_comes_back_as_an_update_merged_incrementally(
     let later = (chrono::Local::now() - chrono::Duration::minutes(20)).format("%Y-%m-%d %H:%M").to_string();
     let today = journal::today(0);
     let target = format!("{today}.md#{}", then.replace(' ', "T"));
-    let start = format!("---\ndescription: Our family trip to Kyoto\nstatus: active\ncolor: teal\n---\n\n## Where we stay\n\nA ryokan ([booking](../{target})).\n");
-    let pod = answering_full(false, false, &[], &[("notes/Kyoto trip.md", &start)], Vec::new()).await;
+    let start = format!("---\ndescription: Our family trip to Kotor\nstatus: active\ncolor: teal\n---\n\n## Where we stay\n\nA resort ([booking](../{target})).\n");
+    let pod = answering_full(false, false, &[], &[("notes/Kotor trip.md", &start)], Vec::new()).await;
     if pod.date() != today {
         return;
     }
     let data = pod._dirs.1.path().join("journals").join(&pod.journal);
-    let merged = data.join("notes/Kyoto trip/merged.json");
-    fs::write(&pod.day, format!("<!-- entry {then} -->\nRyokan booked near Arashiyama\n")).unwrap();
+    let merged = data.join("notes/Kotor trip/merged.json");
+    fs::write(&pod.day, format!("<!-- entry {then} -->\nResort booked near Perast\n")).unwrap();
     // The thread as merged, taken as it is the first time it is seen.
     let end = tokio::time::Instant::now() + WAIT;
     while !merged.exists() && tokio::time::Instant::now() < end {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    assert!(fs::read_to_string(&merged).unwrap().contains("Ryokan booked near Arashiyama"));
+    assert!(fs::read_to_string(&merged).unwrap().contains("Resort booked near Perast"));
     // It grows by something else: judged against the note, not an update.
-    let note = pod.day.parent().unwrap().join("notes/Kyoto trip.md");
+    let note = pod.day.parent().unwrap().join("notes/Kotor trip.md");
     let read = || fs::read_to_string(&note).unwrap();
     let other = (chrono::Local::now() - chrono::Duration::minutes(25)).format("%Y-%m-%d %H:%M").to_string();
     pod.fake.script.lock().unwrap().push_back("{\"notes\": []}".into());
-    fs::write(&pod.day, format!("<!-- entry {then} -->\nRyokan booked near Arashiyama\n<!-- reply {other} -->\nthe paste bug again\n")).unwrap();
+    fs::write(&pod.day, format!("<!-- entry {then} -->\nResort booked near Perast\n<!-- reply {other} -->\nthe paste bug again\n")).unwrap();
     let end = tokio::time::Instant::now() + WAIT;
     while pod.calls() < 1 && tokio::time::Instant::now() < end {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     let asked = pod.fake.seen.lock().unwrap()[0].1["messages"].to_string();
-    assert!(asked.contains("<judge>2</judge>") && asked.contains("Kyoto trip"), "{asked}");
+    assert!(asked.contains("<judge>2</judge>") && asked.contains("Kotor trip"), "{asked}");
     tokio::time::sleep(Duration::from_secs(2)).await;
     assert!(!read().contains("## New"), "{}", read());
     // It grows by something about the trip: back in New as an update.
-    pod.fake.script.lock().unwrap().push_back("{\"notes\": [{\"name\": \"Kyoto trip\", \"posts\": [3]}]}".into());
-    fs::write(&pod.day, format!("<!-- entry {then} -->\nRyokan booked near Arashiyama\n<!-- reply {other} -->\nthe paste bug again\n<!-- reply {later} -->\nTwo rooms, breakfast included\n")).unwrap();
+    pod.fake.script.lock().unwrap().push_back("{\"notes\": [{\"name\": \"Kotor trip\", \"posts\": [3]}]}".into());
+    fs::write(&pod.day, format!("<!-- entry {then} -->\nResort booked near Perast\n<!-- reply {other} -->\nthe paste bug again\n<!-- reply {later} -->\nTwo rooms, breakfast included\n")).unwrap();
     let end = tokio::time::Instant::now() + WAIT;
     while !read().contains("(updated)") && tokio::time::Instant::now() < end {
         tokio::time::sleep(Duration::from_millis(50)).await;
@@ -4667,24 +4667,24 @@ async fn a_merged_thread_that_grew_comes_back_as_an_update_merged_incrementally(
     assert!(read().contains(&format!("## New\n\n- [booking](../{target}) (updated)\n")), "{}", read());
     assert_eq!(pod.calls(), 2);
     // Merged: the model sees what it merged then and only what is new since.
-    pod.fake.script.lock().unwrap().push_back(format!("## Where we stay\n\nA ryokan, two rooms with breakfast ([booking](../{target})).\n"));
-    assert_eq!(pod.client().note_merge("Kyoto trip").await.unwrap().merged, 1);
+    pod.fake.script.lock().unwrap().push_back(format!("## Where we stay\n\nA resort, two rooms with breakfast ([booking](../{target})).\n"));
+    assert_eq!(pod.client().note_merge("Kotor trip").await.unwrap().merged, 1);
     let asked = pod.fake.seen.lock().unwrap().last().unwrap().1["messages"].to_string();
-    assert!(asked.contains("update=\\\"true\\\"") && asked.contains("<merged_before>\\nMe: Ryokan booked near Arashiyama\\n</merged_before>") && asked.contains("<new_since>\\nMe: Two rooms, breakfast included\\n</new_since>"), "{asked}");
-    assert_eq!(read(), format!("---\ndescription: Our family trip to Kyoto\nstatus: active\ncolor: teal\nupdated: {today}\n---\n\n## Where we stay\n\nA ryokan, two rooms with breakfast ([booking](../{target})).\n", today = todayd_core::notes::today()));
+    assert!(asked.contains("update=\\\"true\\\"") && asked.contains("<merged_before>\\nMe: Resort booked near Perast\\n</merged_before>") && asked.contains("<new_since>\\nMe: Two rooms, breakfast included\\n</new_since>"), "{asked}");
+    assert_eq!(read(), format!("---\ndescription: Our family trip to Kotor\nstatus: active\ncolor: teal\nupdated: {today}\n---\n\n## Where we stay\n\nA resort, two rooms with breakfast ([booking](../{target})).\n", today = todayd_core::notes::today()));
     // Not offered again at the same text.
     tokio::time::sleep(Duration::from_millis(2500)).await;
     assert!(!read().contains("## New"), "{}", read());
     // Nor when an image in it is shown: how it's drawn, not what it says
     // (the developer, 2026-11-09).
-    fs::write(&pod.day, format!("<!-- entry {then} -->\nRyokan booked near Arashiyama\n![room](attachments/{today}/room.jpg)\n<!-- reply {other} -->\nthe paste bug again\n<!-- reply {later} -->\nTwo rooms, breakfast included\n")).unwrap();
+    fs::write(&pod.day, format!("<!-- entry {then} -->\nResort booked near Perast\n![room](attachments/{today}/room.jpg)\n<!-- reply {other} -->\nthe paste bug again\n<!-- reply {later} -->\nTwo rooms, breakfast included\n")).unwrap();
     pod.fake.script.lock().unwrap().push_back("{\"notes\": []}".into());
     let end = tokio::time::Instant::now() + WAIT;
     while pod.calls() < 4 && tokio::time::Instant::now() < end {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     let calls = pod.calls();
-    fs::write(&pod.day, format!("<!-- entry {then} -->\nRyokan booked near Arashiyama\n![room](attachments/{today}/room.jpg) <!-- shown -->\n<!-- reply {other} -->\nthe paste bug again\n<!-- reply {later} -->\nTwo rooms, breakfast included\n")).unwrap();
+    fs::write(&pod.day, format!("<!-- entry {then} -->\nResort booked near Perast\n![room](attachments/{today}/room.jpg) <!-- shown -->\n<!-- reply {other} -->\nthe paste bug again\n<!-- reply {later} -->\nTwo rooms, breakfast included\n")).unwrap();
     tokio::time::sleep(Duration::from_millis(2500)).await;
     assert_eq!(pod.calls(), calls);
     assert!(!read().contains("## New"), "{}", read());
@@ -4694,19 +4694,19 @@ async fn a_merged_thread_that_grew_comes_back_as_an_update_merged_incrementally(
 /// is a gimmick; a log goes to a note when I press its →N).
 #[tokio::test]
 async fn nothing_is_routed_by_itself() {
-    let kyoto = "---\nstatus: active\nupdated: 2999-12-31\ncolor: teal\n---\n\n> Our family trip to Kyoto.\n\n## Plan\n";
-    let pod = answering_routed(false, false, false, false, &[], &[("notes/Kyoto trip.md", kyoto)], vec!["{\"notes\": [{\"name\": \"Kyoto trip\", \"posts\": [1]}]}".into()]).await;
+    let kotor = "---\nstatus: active\nupdated: 2999-12-31\ncolor: teal\n---\n\n> Our family trip to Kotor.\n\n## Plan\n";
+    let pod = answering_routed(false, false, false, false, &[], &[("notes/Kotor trip.md", kotor)], vec!["{\"notes\": [{\"name\": \"Kotor trip\", \"posts\": [1]}]}".into()]).await;
     // A thread of yesterday, long quiet: the router would have taken it.
     let yesterday = days_before(&pod, 1);
-    fs::write(pod.day.with_file_name(format!("{yesterday}.md")), "<!-- entry 09:00 -->\nRyokan near Arashiyama\n").unwrap();
+    fs::write(pod.day.with_file_name(format!("{yesterday}.md")), "<!-- entry 09:00 -->\nResort near Perast\n").unwrap();
     tokio::time::sleep(Duration::from_millis(3000)).await;
     assert_eq!(pod.calls(), 0);
-    let note = pod.day.parent().unwrap().join("notes/Kyoto trip.md");
-    assert_eq!(fs::read_to_string(&note).unwrap(), kyoto);
+    let note = pod.day.parent().unwrap().join("notes/Kotor trip.md");
+    assert_eq!(fs::read_to_string(&note).unwrap(), kotor);
     // At my asking it goes in.
     let routed = pod.client().note_route(&format!("{yesterday}.md#09:00")).await.unwrap();
-    assert_eq!(routed.added, ["Kyoto trip"]);
-    assert!(fs::read_to_string(&note).unwrap().contains("## New\n\n- [Ryokan near Arashiyama]"));
+    assert_eq!(routed.added, ["Kotor trip"]);
+    assert!(fs::read_to_string(&note).unwrap().contains("## New\n\n- [Resort near Perast]"));
 }
 
 /// A log whose point I deleted is no longer in the note: its document
@@ -4787,17 +4787,17 @@ async fn two_merges_of_a_note_at_once_take_turns() {
 #[tokio::test]
 async fn route_now_puts_a_log_into_a_long_new_with_its_line() {
     let waiting: String = (1..=6).map(|d| format!("- [Log {d}](../2026-01-{d:02}.md#09:00)\n")).collect();
-    let kyoto = format!("---\nstatus: active\nupdated: 2999-12-31\ncolor: teal\n---\n\n## New\n\n{waiting}\n> Our family trip to Kyoto.\n");
-    let pod = answering_full(false, false, &[], &[("notes/Kyoto trip.md", &kyoto)], vec!["{\"notes\": [{\"name\": \"Kyoto trip\", \"posts\": [1], \"plan\": \"add the ryokan\", \"line\": \"adds a ryokan near Arashiyama.\"}]}".into()]).await;
+    let kotor = format!("---\nstatus: active\nupdated: 2999-12-31\ncolor: teal\n---\n\n## New\n\n{waiting}\n> Our family trip to Kotor.\n");
+    let pod = answering_full(false, false, &[], &[("notes/Kotor trip.md", &kotor)], vec!["{\"notes\": [{\"name\": \"Kotor trip\", \"posts\": [1], \"plan\": \"add the resort\", \"line\": \"adds a resort near Perast.\"}]}".into()]).await;
     let now = chrono::Local::now().format("%Y-%m-%d %H:%M").to_string();
-    fs::write(&pod.day, format!("<!-- entry {now} -->\nRyokan near Arashiyama\n")).unwrap();
+    fs::write(&pod.day, format!("<!-- entry {now} -->\nResort near Perast\n")).unwrap();
     let target = format!("{}.md#{}", pod.date(), now.replace(' ', "T"));
     let client = pod.client();
     let routed = client.note_route(&target).await.unwrap();
-    assert_eq!(routed.added, ["Kyoto trip"]);
-    let note = note_file(&pod, "Kyoto trip");
-    assert!(note.contains(&format!("- [Log 6](../2026-01-06.md#09:00)\n- [Ryokan near Arashiyama](../{target}): adds a ryokan near Arashiyama\n")), "{note}");
-    assert_eq!(client.note_plans("Kyoto trip").await.unwrap().plans.get(&target).map(String::as_str), Some("add the ryokan"));
+    assert_eq!(routed.added, ["Kotor trip"]);
+    let note = note_file(&pod, "Kotor trip");
+    assert!(note.contains(&format!("- [Log 6](../2026-01-06.md#09:00)\n- [Resort near Perast](../{target}): adds a resort near Perast\n")), "{note}");
+    assert_eq!(client.note_plans("Kotor trip").await.unwrap().plans.get(&target).map(String::as_str), Some("add the resort"));
 }
 
 /// Epic proposals: once a day has ended, its threads are matched to the
@@ -4807,21 +4807,21 @@ async fn route_now_puts_a_log_into_a_long_new_with_its_line() {
 /// again; the day is matched once.
 #[tokio::test]
 async fn a_day_that_ended_has_its_logs_proposed_to_keep_or_drop() {
-    // In the working set, touched lately: Kyoto by its document, Origami by a comment in its thread.
+    // In the working set, touched lately: Kotor by its document, Origami by a comment in its thread.
     let touched = journal::today(0);
-    let kyoto = &format!("---\nstatus: active\ncolor: teal\nupdated: {touched}\n---\n\n> Our family trip to Kyoto.\n\n## Plan\n");
+    let kotor = &format!("---\nstatus: active\ncolor: teal\nupdated: {touched}\n---\n\n> Our family trip to Kotor.\n\n## Plan\n");
     let origami = "---\nstatus: active\ncolor: green\nupdated: 2025-07-22\n---\n\n> Tips and workflows for Origami 4.5.\n\n## Plugins\n";
     let commented = format!("<!-- entry {touched} 08:00 -->\nA thought on plugins\n");
     // An archive, last changed long ago: kept, never maintained, and not matched against.
-    let archive = "---\nstatus: active\nupdated: 2025-07-22\n---\n\n> Old Kyoto travel notes from Keep.\n";
+    let archive = "---\nstatus: active\nupdated: 2025-07-22\n---\n\n> Old Kotor travel notes from Keep.\n";
     let script = vec![
-        "{\"notes\": [{\"name\": \"Kyoto trip\", \"posts\": [1], \"why\": \"the stay\", \"plan\": \"add the ryokan under Plan\", \"line\": \"adds a ryokan near Arashiyama\"}]}".to_owned(),
-        "{\"notes\": [{\"name\": \"Origami 4.5\", \"posts\": [1], \"line\": \"adds the 4.5 release\"}, {\"name\": \"Kyoto trip\", \"posts\": [1], \"why\": \"a trip, loosely\"}]}".to_owned(),
+        "{\"notes\": [{\"name\": \"Kotor trip\", \"posts\": [1], \"why\": \"the stay\", \"plan\": \"add the resort under Plan\", \"line\": \"adds a resort near Perast\"}]}".to_owned(),
+        "{\"notes\": [{\"name\": \"Origami 4.5\", \"posts\": [1], \"line\": \"adds the 4.5 release\"}, {\"name\": \"Kotor trip\", \"posts\": [1], \"why\": \"a trip, loosely\"}]}".to_owned(),
     ];
-    let day = "<!-- entry 09:00 -->\nRyokan near Arashiyama\n<!-- entry 10:00 -->\nOrigami 4.5 is out\n<!-- entry 11:00 notopics -->\nKyoto, but not for my notes\n";
+    let day = "<!-- entry 09:00 -->\nResort near Perast\n<!-- entry 10:00 -->\nOrigami 4.5 is out\n<!-- entry 11:00 notopics -->\nKotor, but not for my notes\n";
     // A copy of a file kept elsewhere (`source:`): written again whole when that file changes, so nothing is proposed to it.
-    let copy = "---\nstatus: active\nsource: docs/epics/kyoto.md\n---\n\n> The Kyoto trip's plan, as the repo has it.\n";
-    let pod = answering_night(&[(1, day)], &[("notes/Kyoto trip.md", kyoto), ("notes/Origami 4.5.md", origami), ("notes/Origami 4.5/threads.md", &commented), ("notes/Kyoto plan copy.md", copy), ("notes/Kyoto archive.md", archive)], script).await;
+    let copy = "---\nstatus: active\nsource: docs/epics/kotor.md\n---\n\n> The Kotor trip's plan, as the repo has it.\n";
+    let pod = answering_night(&[(1, day)], &[("notes/Kotor trip.md", kotor), ("notes/Origami 4.5.md", origami), ("notes/Origami 4.5/threads.md", &commented), ("notes/Kotor plan copy.md", copy), ("notes/Kotor archive.md", archive)], script).await;
     let yesterday = days_before(&pod, 1);
     let file = pod.day.parent().unwrap().join(".todayd/proposals.json");
     let read = || fs::read(&file).map(|b| todayd_core::proposals::Proposals::parse(&b)).unwrap_or_default();
@@ -4834,41 +4834,41 @@ async fn a_day_that_ended_has_its_logs_proposed_to_keep_or_drop() {
     assert_eq!(
         rows,
         [
-            (format!("{yesterday}.md#09:00"), "Kyoto trip", "Ryokan near Arashiyama", "adds a ryokan near Arashiyama"),
+            (format!("{yesterday}.md#09:00"), "Kotor trip", "Resort near Perast", "adds a resort near Perast"),
             (format!("{yesterday}.md#10:00"), "Origami 4.5", "Origami 4.5 is out", "adds the 4.5 release"),
             // No line given: why it matched.
-            (format!("{yesterday}.md#10:00"), "Kyoto trip", "Origami 4.5 is out", "a trip, loosely"),
+            (format!("{yesterday}.md#10:00"), "Kotor trip", "Origami 4.5 is out", "a trip, loosely"),
         ]
     );
     // Two threads put to the model, the one kept out of routing not; no note written.
     assert_eq!(pod.calls(), 2);
     let asked = pod.fake.seen.lock().unwrap()[0].1["messages"].to_string();
-    assert!(asked.contains("Kyoto trip") && asked.contains("Origami 4.5") && !asked.contains("Kyoto plan copy") && !asked.contains("Kyoto archive"), "{asked}");
-    assert_eq!((note_file(&pod, "Kyoto trip").as_str(), note_file(&pod, "Origami 4.5").as_str()), (kyoto.as_str(), origami));
+    assert!(asked.contains("Kotor trip") && asked.contains("Origami 4.5") && !asked.contains("Kotor plan copy") && !asked.contains("Kotor archive"), "{asked}");
+    assert_eq!((note_file(&pod, "Kotor trip").as_str(), note_file(&pod, "Origami 4.5").as_str()), (kotor.as_str(), origami));
     let client = pod.client();
     // Kept: in the note's New with its line, its plan for the merge, the row gone.
-    assert!(client.note_keep("Kyoto trip", &format!("{yesterday}.md#09:00")).await.unwrap());
-    let note = note_file(&pod, "Kyoto trip");
-    assert!(note.contains(&format!("## New\n\n- [Ryokan near Arashiyama](../{yesterday}.md#09:00): adds a ryokan near Arashiyama\n")), "{note}");
-    assert_eq!(client.note_plans("Kyoto trip").await.unwrap().plans.get(&format!("{yesterday}.md#09:00")).map(String::as_str), Some("add the ryokan under Plan"));
+    assert!(client.note_keep("Kotor trip", &format!("{yesterday}.md#09:00")).await.unwrap());
+    let note = note_file(&pod, "Kotor trip");
+    assert!(note.contains(&format!("## New\n\n- [Resort near Perast](../{yesterday}.md#09:00): adds a resort near Perast\n")), "{note}");
+    assert_eq!(client.note_plans("Kotor trip").await.unwrap().plans.get(&format!("{yesterday}.md#09:00")).map(String::as_str), Some("add the resort under Plan"));
     // Dropped: gone, once.
-    assert!(client.note_drop("Kyoto trip", &format!("{yesterday}.md#10:00")).await.unwrap());
-    assert!(!client.note_drop("Kyoto trip", &format!("{yesterday}.md#10:00")).await.unwrap());
-    assert!(!client.note_keep("Kyoto trip", &format!("{yesterday}.md#10:00")).await.unwrap());
+    assert!(client.note_drop("Kotor trip", &format!("{yesterday}.md#10:00")).await.unwrap());
+    assert!(!client.note_drop("Kotor trip", &format!("{yesterday}.md#10:00")).await.unwrap());
+    assert!(!client.note_keep("Kotor trip", &format!("{yesterday}.md#10:00")).await.unwrap());
     assert_eq!(read().rows.iter().map(|r| r.note.as_str()).collect::<Vec<_>>(), ["Origami 4.5"]);
-    assert!(!note_file(&pod, "Kyoto trip").contains("10:00"));
+    assert!(!note_file(&pod, "Kotor trip").contains("10:00"));
     // The day is matched once: a later look asks the model nothing.
     fs::write(&pod.day, "<!-- entry 00:01 -->\nA new day\n").unwrap();
     tokio::time::sleep(Duration::from_millis(2500)).await;
     assert_eq!(pod.calls(), 2);
     // The kept log's merge says the matching chose it, not I: the model may leave it out when it isn't about
     // the note (the developer, 2026-12-20). It does: the log waits in New, left out, and is mine once merged anyway.
-    pod.fake.script.lock().unwrap().push_back("## Plan\n\nA ryokan near Arashiyama.\n".into());
-    let done = client.note_merge("Kyoto trip").await.unwrap();
+    pod.fake.script.lock().unwrap().push_back("## Plan\n\nA resort near Perast.\n".into());
+    let done = client.note_merge("Kotor trip").await.unwrap();
     assert_eq!((done.merged, done.left_out), (0, 1));
     let asked = pod.fake.seen.lock().unwrap().last().unwrap().1["messages"].to_string();
     assert!(asked.contains(&format!("<log link=\\\"../{yesterday}.md#09:00\\\" proposed=\\\"true\\\">")), "{asked}");
-    assert!(note_file(&pod, "Kyoto trip").contains(&format!("](../{yesterday}.md#09:00) (left out)")), "{}", note_file(&pod, "Kyoto trip"));
+    assert!(note_file(&pod, "Kotor trip").contains(&format!("](../{yesterday}.md#09:00) (left out)")), "{}", note_file(&pod, "Kotor trip"));
 }
 
 /// A thread the agent changed a note's document from isn't proposed to that
@@ -4879,16 +4879,16 @@ async fn a_day_that_ended_has_its_logs_proposed_to_keep_or_drop() {
 #[tokio::test]
 async fn a_thread_that_changed_a_note_is_not_proposed_to_it() {
     let touched = journal::today(0);
-    let kyoto = &format!("---\nstatus: active\ncolor: teal\nupdated: {touched}\n---\n\n> Our family trip to Kyoto.\n\n## Plan\n\nA ryokan near Arashiyama.\n");
+    let kotor = &format!("---\nstatus: active\ncolor: teal\nupdated: {touched}\n---\n\n> Our family trip to Kotor.\n\n## Plan\n\nA resort near Perast.\n");
     let origami = &format!("---\nstatus: active\ncolor: green\nupdated: {touched}\n---\n\n> Tips and workflows for Origami 4.5.\n");
     let yesterday = (chrono::NaiveDate::parse_from_str(&touched, "%Y-%m-%d").unwrap() - chrono::Days::new(1)).format("%Y-%m-%d").to_string();
-    // Kyoto: changed from 09:00 (landed) and from 10:00 (drafted, waiting). Origami: from neither.
+    // Kotor: changed from 09:00 (landed) and from 10:00 (drafted, waiting). Origami: from neither.
     let changes = format!(
-        "[{{\"kind\":\"day\",\"key\":\"{yesterday}\",\"entry\":\"09:00\",\"label\":\"Ryokan\",\"before\":1,\"after\":2,\"at\":1}},{{\"kind\":\"day\",\"key\":\"{yesterday}\",\"entry\":\"10:00\",\"label\":\"Soba\",\"before\":2,\"was\":\"old\"}}]"
+        "[{{\"kind\":\"day\",\"key\":\"{yesterday}\",\"entry\":\"09:00\",\"label\":\"Resort\",\"before\":1,\"after\":2,\"at\":1}},{{\"kind\":\"day\",\"key\":\"{yesterday}\",\"entry\":\"10:00\",\"label\":\"Soba\",\"before\":2,\"was\":\"old\"}}]"
     );
-    let day = "<!-- entry 09:00 -->\nRyokan near Arashiyama\n<!-- entry 10:00 -->\nA soba place in Kyoto\n";
+    let day = "<!-- entry 09:00 -->\nResort near Perast\n<!-- entry 10:00 -->\nA soba place in Kotor\n";
     let script = vec!["{\"notes\": []}".to_owned(), "{\"notes\": []}".to_owned()];
-    let pod = answering_night(&[(1, day)], &[("notes/Kyoto trip.md", kyoto), ("notes/Origami 4.5.md", origami), ("pod-data:notes/Kyoto trip/changes.json", &changes)], script).await;
+    let pod = answering_night(&[(1, day)], &[("notes/Kotor trip.md", kotor), ("notes/Origami 4.5.md", origami), ("pod-data:notes/Kotor trip/changes.json", &changes)], script).await;
     let file = pod.day.parent().unwrap().join(".todayd/proposals.json");
     let read = || fs::read(&file).map(|b| todayd_core::proposals::Proposals::parse(&b)).unwrap_or_default();
     let end = tokio::time::Instant::now() + WAIT;
@@ -4896,11 +4896,11 @@ async fn a_thread_that_changed_a_note_is_not_proposed_to_it() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     assert!(read().done(&yesterday));
-    // Each thread was put to the model for Origami alone, Kyoto named as a note that has it.
+    // Each thread was put to the model for Origami alone, Kotor named as a note that has it.
     assert_eq!(pod.calls(), 2);
     for (_, call) in pod.fake.seen.lock().unwrap().iter() {
         let asked = call["messages"].to_string();
-        assert!(asked.contains(r#"<note name=\"Origami 4.5\">"#) && asked.contains(r#"<note name=\"Kyoto trip\" holds_it=\"true\">"#), "{asked}");
+        assert!(asked.contains(r#"<note name=\"Origami 4.5\">"#) && asked.contains(r#"<note name=\"Kotor trip\" holds_it=\"true\">"#), "{asked}");
     }
     assert!(read().rows.is_empty());
 }
@@ -4913,17 +4913,17 @@ async fn a_thread_that_changed_a_note_is_not_proposed_to_it() {
 async fn a_log_left_in_new_a_week_goes() {
     let today = chrono::NaiveDate::parse_from_str(&journal::today(0), "%Y-%m-%d").unwrap();
     let day = |days: u64| (today - chrono::Days::new(days)).format("%Y-%m-%d").to_string();
-    let kyoto = "---\nstatus: active\n---\n\n## New\n\n- [Soba](../2026-11-08.md#10:00): adds a soba place\n- [Ryokan](../2026-11-09.md#12:40)\n- [JR pass](../2026-11-10.md#08:00)\n\n## Plan\n\nA plan.\n";
-    let seen = serde_json::json!({ "Kyoto trip": { "2026-11-08.md#10:00": day(7), "2026-11-09.md#12:40": day(6) } }).to_string();
-    let pod = answering_night(&[], &[("notes/Kyoto trip.md", kyoto), ("pod-data:notes-new-seen.json", &seen)], Vec::new()).await;
+    let kotor = "---\nstatus: active\n---\n\n## New\n\n- [Soba](../2026-11-08.md#10:00): adds a soba place\n- [Resort](../2026-11-09.md#12:40)\n- [Bus pass](../2026-11-10.md#08:00)\n\n## Plan\n\nA plan.\n";
+    let seen = serde_json::json!({ "Kotor trip": { "2026-11-08.md#10:00": day(7), "2026-11-09.md#12:40": day(6) } }).to_string();
+    let pod = answering_night(&[], &[("notes/Kotor trip.md", kotor), ("pod-data:notes-new-seen.json", &seen)], Vec::new()).await;
     let end = tokio::time::Instant::now() + WAIT;
-    while note_file(&pod, "Kyoto trip").contains("Soba") && tokio::time::Instant::now() < end {
+    while note_file(&pod, "Kotor trip").contains("Soba") && tokio::time::Instant::now() < end {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    assert_eq!(note_file(&pod, "Kyoto trip"), "---\nstatus: active\n---\n\n## New\n\n- [Ryokan](../2026-11-09.md#12:40)\n- [JR pass](../2026-11-10.md#08:00)\n\n## Plan\n\nA plan.\n");
+    assert_eq!(note_file(&pod, "Kotor trip"), "---\nstatus: active\n---\n\n## New\n\n- [Resort](../2026-11-09.md#12:40)\n- [Bus pass](../2026-11-10.md#08:00)\n\n## Plan\n\nA plan.\n");
     // What the pod knows of them now: the one gone forgotten, the new one seen today.
     let kept: serde_json::Value = serde_json::from_slice(&fs::read(pod._dirs.1.path().join("journals").join(&pod.journal).join("notes-new-seen.json")).unwrap()).unwrap();
-    assert_eq!(kept, serde_json::json!({ "Kyoto trip": { "2026-11-09.md#12:40": day(6), "2026-11-10.md#08:00": day(0) } }));
+    assert_eq!(kept, serde_json::json!({ "Kotor trip": { "2026-11-09.md#12:40": day(6), "2026-11-10.md#08:00": day(0) } }));
     assert_eq!(pod.calls(), 0);
 }
 
@@ -4931,7 +4931,7 @@ async fn a_log_left_in_new_a_week_goes() {
 /// the log by now; the others wait.
 #[tokio::test]
 async fn a_proposal_left_a_week_goes() {
-    let kyoto = "---\nstatus: active\n---\n\n## New\n\n- [Soba](../2026-11-08.md#10:00)\n";
+    let kotor = "---\nstatus: active\n---\n\n## New\n\n- [Soba](../2026-11-08.md#10:00)\n";
     let old = "---\nstatus: archived\n---\n\nDone.\n";
     let pod0_today = journal::today(0);
     let today = chrono::NaiveDate::parse_from_str(&pod0_today, "%Y-%m-%d").unwrap();
@@ -4940,12 +4940,12 @@ async fn a_proposal_left_a_week_goes() {
     let row = |thread: &str, note: &str, proposed: String| todayd_core::proposals::Proposal { thread: thread.into(), note: note.into(), words: "w".into(), line: "adds x".into(), proposed };
     let mut waiting = todayd_core::proposals::Proposals::default();
     waiting.note_done(&yesterday);
-    waiting.add(row("2026-11-01.md#09:00", "Kyoto trip", at(7)));
-    waiting.add(row("2026-11-02.md#09:00", "Kyoto trip", at(6)));
-    waiting.add(row("2026-11-08.md#10:00", "Kyoto trip", at(1)));
+    waiting.add(row("2026-11-01.md#09:00", "Kotor trip", at(7)));
+    waiting.add(row("2026-11-02.md#09:00", "Kotor trip", at(6)));
+    waiting.add(row("2026-11-08.md#10:00", "Kotor trip", at(1)));
     waiting.add(row("2026-11-03.md#09:00", "Old trip", at(1)));
     let json = String::from_utf8(waiting.to_json()).unwrap();
-    let pod = answering_night(&[], &[("notes/Kyoto trip.md", kyoto), ("notes/Old trip.md", old), (".todayd/proposals.json", &json)], Vec::new()).await;
+    let pod = answering_night(&[], &[("notes/Kotor trip.md", kotor), ("notes/Old trip.md", old), (".todayd/proposals.json", &json)], Vec::new()).await;
     let file = pod.day.parent().unwrap().join(".todayd/proposals.json");
     let read = || fs::read(&file).map(|b| todayd_core::proposals::Proposals::parse(&b)).unwrap_or_default();
     let end = tokio::time::Instant::now() + WAIT;
@@ -4960,14 +4960,14 @@ async fn a_proposal_left_a_week_goes() {
 /// point, and lands at once: the line keeps its link and gains the log's.
 #[tokio::test]
 async fn a_merge_brings_a_point_up_to_date_in_place() {
-    let kyoto = "---\nstatus: active\ncolor: teal\n---\n\n## New\n\n- [Booked the flight](../2026-01-12.md#10:00)\n\n> Our family trip to Kyoto.\n\n## Flights\n\n- TPA to KIX, not booked yet ([f](../2026-01-07.md#13:52)).\n";
-    let pod = answering_full(false, false, &[], &[("notes/Kyoto trip.md", kyoto), ("2026-01-12.md", "<!-- entry 10:00 -->\nBooked the flight: TPA to KIX on the 12th\n")], vec![
-        "## Flights\n\n- TPA to KIX, booked for the 12th ([f](../2026-01-07.md#13:52), [booked](../2026-01-12.md#10:00)).\n".into(),
+    let kotor = "---\nstatus: active\ncolor: teal\n---\n\n## New\n\n- [Booked the flight](../2026-01-12.md#10:00)\n\n> Our family trip to Kotor.\n\n## Flights\n\n- TPA to TIV, not booked yet ([f](../2026-01-07.md#13:52)).\n";
+    let pod = answering_full(false, false, &[], &[("notes/Kotor trip.md", kotor), ("2026-01-12.md", "<!-- entry 10:00 -->\nBooked the flight: TPA to TIV on the 12th\n")], vec![
+        "## Flights\n\n- TPA to TIV, booked for the 12th ([f](../2026-01-07.md#13:52), [booked](../2026-01-12.md#10:00)).\n".into(),
     ]).await;
-    let merged = pod.client().note_merge("Kyoto trip").await.unwrap();
+    let merged = pod.client().note_merge("Kotor trip").await.unwrap();
     assert_eq!(merged.merged, 1);
-    let text = fs::read_to_string(pod.day.parent().unwrap().join("notes/Kyoto trip.md")).unwrap();
-    assert!(text.contains("- TPA to KIX, booked for the 12th") && !text.contains("not booked yet") && !text.contains("## New"), "{text}");
+    let text = fs::read_to_string(pod.day.parent().unwrap().join("notes/Kotor trip.md")).unwrap();
+    assert!(text.contains("- TPA to TIV, booked for the 12th") && !text.contains("not booked yet") && !text.contains("## New"), "{text}");
     // The prompt asks for it.
     let system = pod.fake.seen.lock().unwrap().last().unwrap().1["system"].to_string();
     assert!(system.contains("bring that point up to date in place") && system.contains("My own words weigh most"), "{system}");
@@ -5130,11 +5130,11 @@ async fn an_edit_asked_of_the_agent_is_operations_that_wait_as_suggestions() {
 
 #[tokio::test]
 async fn route_now_puts_a_thread_in_the_notes_the_agent_finds_or_says_none() {
-    let kyoto = "---\ndescription: Our family trip to Kyoto\nstatus: active\nupdated: 2999-12-31\ncolor: teal\n---\n\n## Plan\n";
+    let kotor = "---\ndescription: Our family trip to Kotor\nstatus: active\nupdated: 2999-12-31\ncolor: teal\n---\n\n## Plan\n";
     let origami = "---\ndescription: Tips and workflows for Origami 4.5\nstatus: active\nupdated: 2999-12-31\ncolor: green\n---\n\n## Plugins\n";
     // An archive, last touched long ago: outside the working set, so not among the agent's picks.
     let archive = "---\nstatus: active\nupdated: 2025-07-22\n---\n\n> Old Origami tips from Keep.\n";
-    let pod = answering_full(false, false, &[], &[("notes/Kyoto trip.md", kyoto), ("notes/Origami 4.5.md", origami), ("notes/Origami archive.md", archive)], vec!["{\"notes\": [\"Origami 4.5\"]}".into(), "{\"notes\": []}".into(), "{\"notes\": []}".into()]).await;
+    let pod = answering_full(false, false, &[], &[("notes/Kotor trip.md", kotor), ("notes/Origami 4.5.md", origami), ("notes/Origami archive.md", archive)], vec!["{\"notes\": [\"Origami 4.5\"]}".into(), "{\"notes\": []}".into(), "{\"notes\": []}".into()]).await;
     // Written now: not quiet, so the router leaves it be.
     let now = chrono::Local::now().format("%Y-%m-%d %H:%M").to_string();
     fs::write(&pod.day, format!("<!-- entry {now} -->\nOrigami 4.5 is out\n")).unwrap();
@@ -5144,7 +5144,7 @@ async fn route_now_puts_a_thread_in_the_notes_the_agent_finds_or_says_none() {
     assert_eq!((routed.added, routed.already), (vec!["Origami 4.5".to_owned()], Vec::<String>::new()));
     // Every note put to the model, no shortlist.
     let asked = pod.fake.seen.lock().unwrap()[0].1["messages"].to_string();
-    assert!(asked.contains("Kyoto trip") && asked.contains("Origami 4.5") && !asked.contains("Origami archive"), "{asked}");
+    assert!(asked.contains("Kotor trip") && asked.contains("Origami 4.5") && !asked.contains("Origami archive"), "{asked}");
     assert!(fs::read_to_string(pod.day.parent().unwrap().join("notes/Origami 4.5.md")).unwrap().contains("## New\n\n- [Origami 4.5 is out]"));
     // Again: only proposed in its New, so nothing said of it (epic links, LINK-4), the one row left; nothing else fits.
     let routed = client.note_route(&target).await.unwrap();
@@ -5153,7 +5153,7 @@ async fn route_now_puts_a_thread_in_the_notes_the_agent_finds_or_says_none() {
     assert_eq!(fs::read_to_string(&file).unwrap().matches("[Origami 4.5 is out]").count(), 1);
     // The note it is in is shown to the model, marked, so it sees where the thread belongs.
     let asked = pod.fake.seen.lock().unwrap().last().unwrap().1["messages"].to_string();
-    assert!(asked.contains("<note name=\\\"Origami 4.5\\\" holds_it=\\\"true\\\">") && asked.contains("<note name=\\\"Kyoto trip\\\"><summary>"), "{asked}");
+    assert!(asked.contains("<note name=\\\"Origami 4.5\\\" holds_it=\\\"true\\\">") && asked.contains("<note name=\\\"Kotor trip\\\"><summary>"), "{asked}");
     // Merged, its document linking it: in it already, said so.
     let linked = format!("---\ndescription: Tips and workflows for Origami 4.5\nstatus: active\nupdated: 2999-12-31\ncolor: green\n---\n\n## Plugins\n\n- It is out ([out](../{target}))\n");
     fs::write(&file, linked).unwrap();
@@ -5167,17 +5167,17 @@ async fn route_now_puts_a_thread_in_the_notes_the_agent_finds_or_says_none() {
 /// router as any other, and a log goes into their New.
 #[tokio::test]
 async fn a_note_of_the_old_kind_takes_a_log() {
-    let kyoto = "---\nstatus: active\nupdated: 2999-12-31\ncolor: teal\n---\n\n## Plan\n";
+    let kotor = "---\nstatus: active\nupdated: 2999-12-31\ncolor: teal\n---\n\n## Plan\n";
     let note = "---\nkind: note\nstatus: active\nupdated: 2999-12-31\ncolor: green\n---\n\n## Plugins\n\nMine, by hand.\n";
     let slip = "---\nkind: indx\nstatus: active\nupdated: 2999-12-31\n---\n\nA list.\n";
-    let pod = answering_full(false, false, &[], &[("notes/Kyoto trip.md", kyoto), ("notes/Origami notes.md", note), ("notes/Slip.md", slip)], vec!["{\"notes\": [\"Origami notes\"]}".into()]).await;
+    let pod = answering_full(false, false, &[], &[("notes/Kotor trip.md", kotor), ("notes/Origami notes.md", note), ("notes/Slip.md", slip)], vec!["{\"notes\": [\"Origami notes\"]}".into()]).await;
     let now = chrono::Local::now().format("%Y-%m-%d %H:%M").to_string();
     fs::write(&pod.day, format!("<!-- entry {now} -->\nOrigami 4.5 is out\n")).unwrap();
     let target = format!("{}.md#{}", pod.date(), now.replace(' ', "T"));
     let routed = pod.client().note_route(&target).await.unwrap();
     assert_eq!(routed.added, ["Origami notes"]);
     let asked = pod.fake.seen.lock().unwrap()[0].1["messages"].to_string();
-    assert!(asked.contains("Kyoto trip") && asked.contains("Origami notes") && asked.contains("Slip"), "{asked}");
+    assert!(asked.contains("Kotor trip") && asked.contains("Origami notes") && asked.contains("Slip"), "{asked}");
     let after = note_file(&pod, "Origami notes");
     assert!(after.contains("## New\n\n- [") && after.contains("## Plugins\n\nMine, by hand.\n"), "{after}");
 }
@@ -5267,10 +5267,10 @@ async fn a_new_note_finds_its_logs_in_earlier_days_once() {
     let folder = journals.path().join(&entry.folder);
     let today = journal::today(settings::read(&folder).day_start);
     let before = (chrono::NaiveDate::parse_from_str(&today, "%Y-%m-%d").unwrap() - chrono::Days::new(3)).format("%Y-%m-%d").to_string();
-    fs::write(folder.join(format!("{before}.md")), "<!-- entry 09:00 -->\nRyokan near Arashiyama in Kyoto\n<!-- entry 10:00 -->\nLunch was good\n").unwrap();
+    fs::write(folder.join(format!("{before}.md")), "<!-- entry 09:00 -->\nResort near Perast in Kotor\n<!-- entry 10:00 -->\nLunch was good\n").unwrap();
     fs::create_dir_all(folder.join("notes")).unwrap();
-    let note = folder.join("notes/Kyoto trip.md");
-    fs::write(&note, "---\ndescription: Our family trip to Kyoto in December\nstatus: active\ncolor: teal\n---\n\n## Plan\n").unwrap();
+    let note = folder.join("notes/Kotor trip.md");
+    fs::write(&note, "---\ndescription: Our family trip to Kotor in May\nstatus: active\ncolor: teal\n---\n\n## Plan\n").unwrap();
     let pod = Arc::new(server::Pod::new(journals.path().to_owned(), data.path().to_owned()).unwrap().with_anthropic(&anthropic).with_embedder(Arc::new(Words)));
     pod.agent.change(AgentChange { name: Some("Juno".into()), key: Some(KEY.into()), model: Some(ONE_MODEL.into()), chat_model: Some(ONE_MODEL.into()), ..AgentChange::default() }).unwrap();
     pod.clone().run_in_background(server::Background { watch: true, thin: false, storage: None, agent: true, subtitles: false, memories: false, summaries: false, routing: true, proposing: false });
@@ -5289,11 +5289,11 @@ async fn a_new_note_finds_its_logs_in_earlier_days_once() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     // The log close in meaning, confirmed by the model, in New with its day.
-    assert!(read().contains(&format!("## New\n\n- [Ryokan near Arashiyama in Kyoto](../{before}.md#09:00)\n\n## Plan\n")), "{}", read());
+    assert!(read().contains(&format!("## New\n\n- [Resort near Perast in Kotor](../{before}.md#09:00)\n\n## Plan\n")), "{}", read());
     let seen = fake.seen.lock().unwrap().clone();
     assert_eq!(seen.len(), 1);
     let asked = seen[0].1["messages"].to_string();
-    assert!(asked.contains("Ryokan near Arashiyama") && !asked.contains("Lunch"), "{asked}");
+    assert!(asked.contains("Resort near Perast") && !asked.contains("Lunch"), "{asked}");
     // Once a note: dismissed, it stays out.
     fs::write(&note, todayd_core::notes::without_new(&read(), &format!("{before}.md#09:00")).unwrap()).unwrap();
     tokio::time::sleep(Duration::from_millis(2500)).await;
@@ -5306,24 +5306,24 @@ async fn merging_folds_new_into_the_document_and_undo_puts_it_back() {
     let pod = answering().await;
     // Written now, so the thread isn't quiet and nothing is routed meanwhile.
     let now = chrono::Local::now().format("%Y-%m-%d %H:%M").to_string();
-    fs::write(&pod.day, format!("<!-- entry {now} -->\nRyokan near Arashiyama, from Jane\n<!-- reply {now} -->\nBooked for the 27th\n")).unwrap();
+    fs::write(&pod.day, format!("<!-- entry {now} -->\nResort near Perast, from Jane\n<!-- reply {now} -->\nBooked for the 27th\n")).unwrap();
     let target = format!("{}.md#{}", pod.date(), now.replace(' ', "T"));
-    let note = pod.day.parent().unwrap().join("notes/Kyoto trip.md");
+    let note = pod.day.parent().unwrap().join("notes/Kotor trip.md");
     fs::create_dir_all(note.parent().unwrap()).unwrap();
-    let start = format!("---\ndescription: Our family trip to Kyoto\nstatus: active\ncolor: teal\n---\n\n## New\n\n- [Ryokan near Arashiyama](../{target})\n\n## Plan\n\nFlights first.\n");
+    let start = format!("---\ndescription: Our family trip to Kotor\nstatus: active\ncolor: teal\n---\n\n## New\n\n- [Resort near Perast](../{target})\n\n## Plan\n\nFlights first.\n");
     fs::write(&note, &start).unwrap();
-    pod.fake.script.lock().unwrap().push_back(format!("<insert after=\"0\">\n## Where we stay\n\nA ryokan near Arashiyama, booked for the 27th ([the ryokan](../{target})).\n</insert>"));
+    pod.fake.script.lock().unwrap().push_back(format!("<insert after=\"0\">\n## Where we stay\n\nA resort near Perast, booked for the 27th ([the resort](../{target})).\n</insert>"));
     let client = pod.client();
     // Nothing to undo yet, so the page offers none.
-    assert_eq!(client.note_last_merge("Kyoto trip").await.unwrap().last, None);
-    assert_eq!(client.note_merge("Kyoto trip").await.unwrap().merged, 1);
+    assert_eq!(client.note_last_merge("Kotor trip").await.unwrap().last, None);
+    assert_eq!(client.note_merge("Kotor trip").await.unwrap().merged, 1);
     // The merge can be undone, whoever asks: the page's Undo for a merge it didn't press.
-    let last = client.note_last_merge("Kyoto trip").await.unwrap().last.expect("a merge to undo");
+    let last = client.note_last_merge("Kotor trip").await.unwrap().last.expect("a merge to undo");
     assert_eq!((last.merged, last.took_out), (Some(1), false));
     let merged = fs::read_to_string(&note).unwrap();
     assert_eq!(
         merged,
-        format!("---\ndescription: Our family trip to Kyoto\nstatus: active\ncolor: teal\nupdated: {today}\n---\n\n## Where we stay\n\nA ryokan near Arashiyama, booked for the 27th ([the ryokan](../{target})).\n\n## Plan\n\nFlights first.\n", today = todayd_core::notes::today())
+        format!("---\ndescription: Our family trip to Kotor\nstatus: active\ncolor: teal\nupdated: {today}\n---\n\n## Where we stay\n\nA resort near Perast, booked for the 27th ([the resort](../{target})).\n\n## Plan\n\nFlights first.\n", today = todayd_core::notes::today())
     );
     // The model read the whole thread and the document.
     let seen = pod.fake.seen.lock().unwrap().last().unwrap().1.clone();
@@ -5331,12 +5331,12 @@ async fn merging_folds_new_into_the_document_and_undo_puts_it_back() {
     assert!(asked.contains("Booked for the 27th") && asked.contains("Flights first."), "{asked}");
     // Nothing left in New: nothing to merge, no call.
     let calls = pod.calls();
-    assert_eq!(client.note_merge("Kyoto trip").await.unwrap().merged, 0);
+    assert_eq!(client.note_merge("Kotor trip").await.unwrap().merged, 0);
     assert_eq!(pod.calls(), calls);
-    client.note_undo("Kyoto trip").await.unwrap();
+    client.note_undo("Kotor trip").await.unwrap();
     assert_eq!(fs::read_to_string(&note).unwrap(), start);
-    assert_eq!(client.note_last_merge("Kyoto trip").await.unwrap().last, None);
-    assert!(client.note_undo("Kyoto trip").await.unwrap_err().message.contains("Nothing to undo"));
+    assert_eq!(client.note_last_merge("Kotor trip").await.unwrap().last, None);
+    assert!(client.note_undo("Kotor trip").await.unwrap_err().message.contains("Nothing to undo"));
 }
 
 #[tokio::test]
@@ -5344,35 +5344,35 @@ async fn a_log_the_merge_doesnt_use_waits_in_new_left_out_until_merged_anyway() 
     let pod = answering().await;
     let now = chrono::Local::now().format("%Y-%m-%d %H:%M").to_string();
     let soon = (chrono::Local::now() + chrono::Duration::minutes(1)).format("%Y-%m-%d %H:%M").to_string();
-    fs::write(&pod.day, format!("<!-- entry {now} -->\nRyokan near Arashiyama\n<!-- entry {soon} -->\nLunch was good\n")).unwrap();
-    let (ryokan, lunch) = (format!("{}.md#{}", pod.date(), now.replace(' ', "T")), format!("{}.md#{}", pod.date(), soon.replace(' ', "T")));
-    let note = pod.day.parent().unwrap().join("notes/Kyoto trip.md");
+    fs::write(&pod.day, format!("<!-- entry {now} -->\nResort near Perast\n<!-- entry {soon} -->\nLunch was good\n")).unwrap();
+    let (resort, lunch) = (format!("{}.md#{}", pod.date(), now.replace(' ', "T")), format!("{}.md#{}", pod.date(), soon.replace(' ', "T")));
+    let note = pod.day.parent().unwrap().join("notes/Kotor trip.md");
     fs::create_dir_all(note.parent().unwrap()).unwrap();
-    fs::write(&note, format!("---\ndescription: Our family trip to Kyoto\nstatus: active\ncolor: teal\n---\n\n## New\n\n- [Ryokan](../{ryokan})\n- [Lunch](../{lunch})\n")).unwrap();
-    // The model uses the ryokan, not the lunch.
-    pod.fake.script.lock().unwrap().push_back(format!("## Where we stay\n\nA ryokan near Arashiyama ([ryokan](../{ryokan})).\n"));
+    fs::write(&note, format!("---\ndescription: Our family trip to Kotor\nstatus: active\ncolor: teal\n---\n\n## New\n\n- [Resort](../{resort})\n- [Lunch](../{lunch})\n")).unwrap();
+    // The model uses the resort, not the lunch.
+    pod.fake.script.lock().unwrap().push_back(format!("## Where we stay\n\nA resort near Perast ([resort](../{resort})).\n"));
     let client = pod.client();
-    let merged = client.note_merge("Kyoto trip").await.unwrap();
+    let merged = client.note_merge("Kotor trip").await.unwrap();
     assert_eq!((merged.merged, merged.left_out), (1, 1));
     let read = || fs::read_to_string(&note).unwrap();
     assert!(read().contains(&format!("## New\n\n- [Lunch](../{lunch}) (left out)\n")), "{}", read());
     assert_eq!(todayd_core::notes::cited(&read()).len(), 1);
     // Left out: not put to the model again by itself.
     let calls = pod.calls();
-    assert_eq!(client.note_merge("Kyoto trip").await.unwrap().merged, 0);
+    assert_eq!(client.note_merge("Kotor trip").await.unwrap().merged, 0);
     assert_eq!(pod.calls(), calls);
     // Merged anyway: marked mine for the model, and in.
     fs::write(&note, todayd_core::notes::with_forced(&read(), &lunch).unwrap()).unwrap();
-    pod.fake.script.lock().unwrap().push_back(format!("<insert after=\"2\">\n## Merged (unverified)\n\n- A good lunch ([lunch](../{lunch})).\n</insert>\n\n<summary>A ryokan near Arashiyama, and a good lunch.</summary>\n"));
-    assert_eq!(client.note_merge("Kyoto trip").await.unwrap().merged, 1);
+    pod.fake.script.lock().unwrap().push_back(format!("<insert after=\"2\">\n## Merged (unverified)\n\n- A good lunch ([lunch](../{lunch})).\n</insert>\n\n<summary>A resort near Perast, and a good lunch.</summary>\n"));
+    assert_eq!(client.note_merge("Kotor trip").await.unwrap().merged, 1);
     let asked = pod.fake.seen.lock().unwrap().last().unwrap().1["messages"].to_string();
     assert!(asked.contains("mine=\\\"true\\\""), "{asked}");
     // Its summary given, to say what the note is for (an old description until it has one).
-    assert!(asked.contains("<summary>Our family trip to Kyoto</summary>") && !asked.contains("<format>"), "{asked}");
+    assert!(asked.contains("<summary>Our family trip to Kotor</summary>") && !asked.contains("<format>"), "{asked}");
     assert!(!read().contains("## New") && todayd_core::notes::cited(&read()).len() == 2, "{}", read());
     // A merge never writes the line (TC-9): one a model adds all the same is
     // dropped, and what the note is for stays as it was.
-    assert!(read().contains("description: Our family trip to Kyoto") && !read().contains("a good lunch.\n\n## Where") && !read().contains("<summary>"), "{}", read());
+    assert!(read().contains("description: Our family trip to Kotor") && !read().contains("a good lunch.\n\n## Where") && !read().contains("<summary>"), "{}", read());
 }
 
 #[tokio::test]
@@ -5442,7 +5442,7 @@ async fn a_merge_follows_the_document_and_lands_as_the_model_wrote_it() {
 async fn a_merge_is_given_only_the_document_as_it_is_now() {
     let pod = answering().await;
     let now = chrono::Local::now().format("%Y-%m-%d %H:%M").to_string();
-    fs::write(&pod.day, format!("<!-- entry {now} -->\nKyoto restaurants blog\n")).unwrap();
+    fs::write(&pod.day, format!("<!-- entry {now} -->\nKotor restaurants blog\n")).unwrap();
     let blog = format!("{}.md#{}", pod.date(), now.replace(' ', "T"));
     let old = format!("{}.md#13:08", pod.date());
     let note = pod.day.parent().unwrap().join("notes/Food.md");
@@ -5452,34 +5452,34 @@ async fn a_merge_is_given_only_the_document_as_it_is_now() {
     let data = pod._dirs.1.path().join("journals").join(&pod.journal).join("notes/Food");
     fs::create_dir_all(&data).unwrap();
     fs::write(data.join("wrote.md"), format!("{head}- Katsuya, tonkatsu ([Katsuya](../{old}))\n")).unwrap();
-    fs::write(&note, format!("{head}## New\n\n- [Kyoto restaurants blog](../{blog})\n")).unwrap();
-    pod.fake.script.lock().unwrap().push_back(format!("- A blog on Kyoto's restaurants ([blog](../{blog}))\n"));
+    fs::write(&note, format!("{head}## New\n\n- [Kotor restaurants blog](../{blog})\n")).unwrap();
+    pod.fake.script.lock().unwrap().push_back(format!("- A blog on Kotor's restaurants ([blog](../{blog}))\n"));
     let merged = pod.client().note_merge("Food").await.unwrap();
     let asked = pod.fake.seen.lock().unwrap().last().unwrap().1["messages"].to_string();
     assert!(!asked.contains("Katsuya") && !asked.contains("as_you_wrote_it"), "only the document as it is now: {asked}");
     assert_eq!((merged.merged, merged.left_out), (1, 0));
     let read = fs::read_to_string(&note).unwrap();
-    assert!(!read.contains("Katsuya") && read.contains("A blog on Kyoto"), "{read}");
+    assert!(!read.contains("Katsuya") && read.contains("A blog on Kotor"), "{read}");
 }
 
 #[tokio::test]
 async fn a_merge_that_rewords_a_point_it_wasnt_given_lands_too() {
     let pod = answering().await;
     let now = chrono::Local::now().format("%Y-%m-%d %H:%M").to_string();
-    fs::write(&pod.day, format!("<!-- entry {now} -->\nOkonomiyaki in Dotonbori\n")).unwrap();
+    fs::write(&pod.day, format!("<!-- entry {now} -->\nBurek in Dobrota\n")).unwrap();
     let food = format!("{}.md#{}", pod.date(), now.replace(' ', "T"));
     let hotel = format!("{}.md#09:00", pod.date());
-    let note = pod.day.parent().unwrap().join("notes/Kyoto.md");
+    let note = pod.day.parent().unwrap().join("notes/Kotor.md");
     fs::create_dir_all(note.parent().unwrap()).unwrap();
-    let doc = format!("## Hotels\n\nHarbor Osaka, two nights ([Harbor](../{hotel})).\n\n## Notes\n\nCousins come to Kyoto only.\n");
-    fs::write(&note, format!("---\ndescription: Our trip\nstatus: active\ncolor: teal\n---\n\n## New\n\n- [Okonomiyaki](../{food})\n\n{doc}")).unwrap();
+    let doc = format!("## Hotels\n\nHarbor Ostia, two nights ([Harbor](../{hotel})).\n\n## Notes\n\nCousins come to Kotor only.\n");
+    fs::write(&note, format!("---\ndescription: Our trip\nstatus: active\ncolor: teal\n---\n\n## New\n\n- [Burek](../{food})\n\n{doc}")).unwrap();
     // Every link kept, the new log added, but a note I wrote reworded.
-    pod.fake.script.lock().unwrap().push_back(format!("## Hotels\n\nHarbor Osaka, two nights ([Harbor](../{hotel})).\n\n## Food\n\n- Okonomiyaki in Dotonbori ([Okonomiyaki](../{food}))\n\n## Notes\n\nOnly the cousins come to Kyoto.\n"));
-    let merged = pod.client().note_merge("Kyoto").await.unwrap();
+    pod.fake.script.lock().unwrap().push_back(format!("## Hotels\n\nHarbor Ostia, two nights ([Harbor](../{hotel})).\n\n## Food\n\n- Burek in Dobrota ([Burek](../{food}))\n\n## Notes\n\nOnly the cousins come to Kotor.\n"));
+    let merged = pod.client().note_merge("Kotor").await.unwrap();
     assert_eq!(merged.merged, 1);
     let read = fs::read_to_string(&note).unwrap();
-    assert!(read.contains("Only the cousins come to Kyoto.") && read.contains("Dotonbori"), "{read}");
-    assert!(todayd_core::merge::pending(pod.day.parent().unwrap(), "notes/Kyoto.md").unwrap().is_empty());
+    assert!(read.contains("Only the cousins come to Kotor.") && read.contains("Dobrota"), "{read}");
+    assert!(todayd_core::merge::pending(pod.day.parent().unwrap(), "notes/Kotor.md").unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -5487,65 +5487,65 @@ async fn a_notes_history_has_its_document_from_before_each_change() {
     // The developer, 2026-11-13: merges land as written, so the document as
     // it was has to be there to read and take from.
     let pod = answering().await;
-    fs::write(pod.day.with_file_name("2026-11-01.md"), "<!-- entry 10:00 -->\nRyokan booked\n").unwrap();
+    fs::write(pod.day.with_file_name("2026-11-01.md"), "<!-- entry 10:00 -->\nResort booked\n").unwrap();
     let log = "2026-11-01.md#10:00";
-    let note = pod.day.parent().unwrap().join("notes/Kyoto.md");
+    let note = pod.day.parent().unwrap().join("notes/Kotor.md");
     fs::create_dir_all(note.parent().unwrap()).unwrap();
     let head = "---\nsummary: Our trip\nstatus: active\n---\n\n";
-    fs::write(&note, format!("{head}## Stay\n\n- A ryokan, not booked.\n\n## Food\n\n- Ramen.\n")).unwrap();
+    fs::write(&note, format!("{head}## Stay\n\n- A resort, not booked.\n\n## Food\n\n- Ramen.\n")).unwrap();
     let client = pod.client();
     // Nothing earlier yet: the document it has now isn't listed.
-    assert!(client.note_history("Kyoto").await.unwrap().versions.is_empty());
+    assert!(client.note_history("Kotor").await.unwrap().versions.is_empty());
     // A log put in New changes the file, not the document: no version of it.
-    fs::write(&note, format!("{head}## New\n\n- [Ryokan](../{log})\n\n## Stay\n\n- A ryokan, not booked.\n\n## Food\n\n- Ramen.\n")).unwrap();
-    assert!(client.note_history("Kyoto").await.unwrap().versions.is_empty());
+    fs::write(&note, format!("{head}## New\n\n- [Resort](../{log})\n\n## Stay\n\n- A resort, not booked.\n\n## Food\n\n- Ramen.\n")).unwrap();
+    assert!(client.note_history("Kotor").await.unwrap().versions.is_empty());
     // The agent's merge, then two changes of mine in one sitting.
-    pod.fake.script.lock().unwrap().push_back(format!("## Stay\n\n- The ryokan is booked ([Ryokan](../{log})).\n\n## Food\n\n- Ramen.\n"));
-    assert_eq!(client.note_merge("Kyoto").await.unwrap().merged, 1);
+    pod.fake.script.lock().unwrap().push_back(format!("## Stay\n\n- The resort is booked ([Resort](../{log})).\n\n## Food\n\n- Ramen.\n"));
+    assert_eq!(client.note_merge("Kotor").await.unwrap().merged, 1);
     let merged = fs::read_to_string(&note).unwrap();
     fs::write(&note, merged.replace("- Ramen.", "- Ramen, and")).unwrap();
-    client.note_history("Kyoto").await.unwrap();
+    client.note_history("Kotor").await.unwrap();
     fs::write(&note, merged.replace("- Ramen.", "- Ramen, and soba.")).unwrap();
-    let history = client.note_history("Kyoto").await.unwrap();
+    let history = client.note_history("Kotor").await.unwrap();
     assert_eq!(history.days, 30);
     // Newest first: the merge's, then mine from before it. My sitting's last is the document now.
     assert_eq!(history.versions.iter().map(|v| v.agent).collect::<Vec<_>>(), [true, false]);
-    let before = client.note_version("Kyoto", history.versions[1].rev).await.unwrap();
-    assert_eq!(before.document, "## Stay\n\n- A ryokan, not booked.\n\n## Food\n\n- Ramen.\n");
+    let before = client.note_version("Kotor", history.versions[1].rev).await.unwrap();
+    assert_eq!(before.document, "## Stay\n\n- A resort, not booked.\n\n## Food\n\n- Ramen.\n");
     // What the document doesn't have now: both points, each changed since.
     assert_eq!(before.gone, [(3, 3), (7, 7)]);
-    let after = client.note_version("Kyoto", history.versions[0].rev).await.unwrap();
-    assert!(after.document.contains("The ryokan is booked") && after.gone == [(7, 7)], "{after:?}");
-    assert!(client.note_version("Kyoto", 999_999).await.is_err());
+    let after = client.note_version("Kotor", history.versions[0].rev).await.unwrap();
+    assert!(after.document.contains("The resort is booked") && after.gone == [(7, 7)], "{after:?}");
+    assert!(client.note_version("Kotor", 999_999).await.is_err());
 }
 
 #[tokio::test]
 async fn taking_a_merged_log_out_takes_its_text_out_too_with_undo() {
     let pod = answering().await;
     let (a, b) = ("2026-11-07.md#13:52", "2026-11-07.md#00:02");
-    let note = pod.day.parent().unwrap().join("notes/Kyoto trip.md");
+    let note = pod.day.parent().unwrap().join("notes/Kotor trip.md");
     fs::create_dir_all(note.parent().unwrap()).unwrap();
-    let start = format!("---\ndescription: Our family trip to Kyoto\nstatus: active\ncolor: teal\n---\n\n## Flights\n\nTPA to KIX ([flights](../{a})).\n\n## Merged (unverified)\n\n- Papertree fell ([check](../{b})).\n");
+    let start = format!("---\ndescription: Our family trip to Kotor\nstatus: active\ncolor: teal\n---\n\n## Flights\n\nTPA to TIV ([flights](../{a})).\n\n## Merged (unverified)\n\n- Papertree fell ([check](../{b})).\n");
     fs::write(&note, &start).unwrap();
     let client = pod.client();
     // A take-out that rewords another point changes nothing.
-    pod.fake.script.lock().unwrap().push_back(format!("## Flights\n\nTampa to Kansai ([flights](../{a})).\n"));
-    assert!(client.note_take_out("Kyoto trip", b).await.unwrap_err().message.contains("nothing changed"));
+    pod.fake.script.lock().unwrap().push_back(format!("## Flights\n\nTampa to Tivat ([flights](../{a})).\n"));
+    assert!(client.note_take_out("Kotor trip", b).await.unwrap_err().message.contains("nothing changed"));
     assert_eq!(fs::read_to_string(&note).unwrap(), start);
-    pod.fake.script.lock().unwrap().push_back(format!("## Flights\n\nTPA to KIX ([flights](../{a})).\n"));
-    assert!(client.note_take_out("Kyoto trip", b).await.unwrap());
+    pod.fake.script.lock().unwrap().push_back(format!("## Flights\n\nTPA to TIV ([flights](../{a})).\n"));
+    assert!(client.note_take_out("Kotor trip", b).await.unwrap());
     let after = fs::read_to_string(&note).unwrap();
-    assert_eq!(after, format!("---\ndescription: Our family trip to Kyoto\nstatus: active\ncolor: teal\nupdated: {today}\n---\n\n## Flights\n\nTPA to KIX ([flights](../{a})).\n", today = todayd_core::notes::today()));
+    assert_eq!(after, format!("---\ndescription: Our family trip to Kotor\nstatus: active\ncolor: teal\nupdated: {today}\n---\n\n## Flights\n\nTPA to TIV ([flights](../{a})).\n", today = todayd_core::notes::today()));
     // The model was given the log and the document without its Sources.
     let asked = pod.fake.seen.lock().unwrap().last().unwrap().1["messages"].to_string();
     assert!(asked.contains("<log link=\\\"../2026-11-07.md#00:02\\\">") && !asked.contains("## Sources"), "{asked}");
     // Undo as a merge's.
-    client.note_undo("Kyoto trip").await.unwrap();
+    client.note_undo("Kotor trip").await.unwrap();
     assert_eq!(fs::read_to_string(&note).unwrap(), start);
     // A log not cited: no model call, only its rows.
     let calls = pod.calls();
     fs::write(&note, todayd_core::notes::with_new(&start, "Lunch", "2026-11-07.md#13:00").unwrap()).unwrap();
-    assert!(client.note_take_out("Kyoto trip", "2026-11-07.md#13:00").await.unwrap());
+    assert!(client.note_take_out("Kotor trip", "2026-11-07.md#13:00").await.unwrap());
     assert_eq!(fs::read_to_string(&note).unwrap(), start);
     assert_eq!(pod.calls(), calls);
 }
@@ -5553,34 +5553,34 @@ async fn taking_a_merged_log_out_takes_its_text_out_too_with_undo() {
 #[tokio::test]
 async fn it_answers_in_a_notes_thread_with_the_document_in_mind_and_only_when_asked() {
     // docs/epics/note-threads.md, NT-1 and NT-2: a thread under a note is asked as a day's is.
-    let note = "---\ndescription: Our family trip to Kyoto\nstatus: active\ncolor: teal\n---\n\n## Where we stay\n\nA ryokan near Arashiyama.\n";
+    let note = "---\ndescription: Our family trip to Kotor\nstatus: active\ncolor: teal\n---\n\n## Where we stay\n\nA resort near Perast.\n";
     // An earlier thread of mine alone, sent and never asked; then one that asks.
-    let threads = "<!-- entry 2026-11-06 21:00 sent -->\nChecked the futon sizes: fine for four.\n<!-- entry 2026-11-07 09:00 sent -->\n// How do we get there from Osaka?\n";
-    let pod = answering_full(false, false, &[], &[("notes/Kyoto trip.md", note), ("notes/Kyoto trip/threads.md", threads)], vec!["The JR line from Osaka to Kyoto, then the Sagano line.".into()]).await;
-    let file = pod.day.parent().unwrap().join("notes/Kyoto trip/threads.md");
+    let threads = "<!-- entry 2026-11-06 21:00 sent -->\nChecked the futon sizes: fine for four.\n<!-- entry 2026-11-07 09:00 sent -->\n// How do we get there from Ostia?\n";
+    let pod = answering_full(false, false, &[], &[("notes/Kotor trip.md", note), ("notes/Kotor trip/threads.md", threads)], vec!["The Bus line from Ostia to Kotor, then the coast line.".into()]).await;
+    let file = pod.day.parent().unwrap().join("notes/Kotor trip/threads.md");
     let end = tokio::time::Instant::now() + WAIT;
     while !fs::read_to_string(&file).unwrap().contains("by a1") && tokio::time::Instant::now() < end {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     let text = fs::read_to_string(&file).unwrap();
     // My own thread is left as I wrote it: what I write under a note asks nothing by itself.
-    assert!(text.starts_with("<!-- entry 2026-11-06 21:00 sent -->\nChecked the futon sizes: fine for four.\n<!-- entry 2026-11-07 09:00 done -->\n// How do we get there from Osaka?\n<!-- reply 20"), "{text}");
+    assert!(text.starts_with("<!-- entry 2026-11-06 21:00 sent -->\nChecked the futon sizes: fine for four.\n<!-- entry 2026-11-07 09:00 done -->\n// How do we get there from Ostia?\n<!-- reply 20"), "{text}");
     // Answered in its thread, its marker dated (the file has no date of its own), the request done.
-    assert!(text.contains(" by a1 \"Juno\" new -->\nThe JR line from Osaka to Kyoto, then the Sagano line.\n"), "{text}");
+    assert!(text.contains(" by a1 \"Juno\" new -->\nThe Bus line from Ostia to Kotor, then the coast line.\n"), "{text}");
     assert_eq!(pod.calls(), 1);
     let seen = pod.fake.seen.lock().unwrap()[0].1.clone();
-    assert!(seen["system"].to_string().contains("A ryokan near Arashiyama."), "the document is in the prompt");
+    assert!(seen["system"].to_string().contains("A resort near Perast."), "the document is in the prompt");
     // Three blocks, each cached up to it: the thread's frame, what it remembers, and the note, which changes most.
     let blocks: Vec<&str> = seen["system"].as_array().unwrap().iter().map(|b| b["text"].as_str().unwrap()).collect();
     assert_eq!(blocks.len(), 3, "{blocks:?}");
     assert!(blocks[0].contains("We're in a thread under one of my notes") && blocks[0].contains("When I start a line there with //"), "{}", blocks[0]);
-    assert!(blocks[1].starts_with("You keep a memory of me") && blocks[2].starts_with("We're in a thread under my note") && blocks[2].contains("A ryokan near Arashiyama."), "{blocks:?}");
+    assert!(blocks[1].starts_with("You keep a memory of me") && blocks[2].starts_with("We're in a thread under my note") && blocks[2].contains("A resort near Perast."), "{blocks:?}");
     // No chat, no write-up, no memory of a note's own.
     assert!(!blocks.iter().any(|b| b.contains("chat") || b.contains("write_up") || b.contains("note_memory")), "{blocks:?}");
     assert!(seen["system"].as_array().unwrap().iter().all(|b| b["cache_control"]["type"] == "ephemeral"));
     // Its own thread only: nothing of the note's other threads, and no day.
     let asked = seen["messages"].to_string();
-    assert!(asked.contains("How do we get there from Osaka?") && !asked.contains("futon") && !asked.contains("<day>"), "{asked}");
+    assert!(asked.contains("How do we get there from Ostia?") && !asked.contains("futon") && !asked.contains("<day>"), "{asked}");
     let offered = tools_offered(&pod.fake, 0);
     // Every skill that is on (WF-1), as in my daily log; a change to the note goes through edit_note.
     assert!(["read_day", "propose_edit", "add_entry", "add_reminder", "set_note", "edit_note", "move_content"].iter().all(|t| offered.contains(&t.to_string())), "{offered:?}");
@@ -5594,15 +5594,15 @@ async fn it_answers_in_a_notes_thread_with_the_document_in_mind_and_only_when_as
 #[tokio::test]
 async fn a_notes_long_thread_is_asked_with_its_earlier_posts_in_outline_and_read_whole_by_read_note() {
     // A note has one thread for good: its earlier posts go in outline, and read_note gives them whole.
-    let note = "---\ndescription: Our family trip to Kyoto\nstatus: active\ncolor: teal\n---\n\n## Where we stay\n\nA ryokan near Arashiyama.\n";
+    let note = "---\ndescription: Our family trip to Kotor\nstatus: active\ncolor: teal\n---\n\n## Where we stay\n\nA resort near Perast.\n";
     let mut threads = format!("<!-- entry 2026-11-01 09:00 -->\nChecked the futon sizes: fine for four. {}END-OF-FIRST\n", "and more ".repeat(60));
     for n in 2..8 {
         threads.push_str(&format!("<!-- reply 2026-11-0{n} 10:00 -->\nnote number {n}\n"));
     }
     threads.push_str("<!-- reply 2026-11-08 09:00 sent -->\n// what did I check first?\n");
-    let script = vec![json!([{ "name": "read_note", "input": { "note": "Kyoto trip", "comments": true } }]).to_string(), "The futon sizes.".into()];
-    let pod = answering_full(false, false, &[], &[("notes/Kyoto trip.md", note), ("notes/Kyoto trip/threads.md", &threads)], script).await;
-    let file = pod.day.parent().unwrap().join("notes/Kyoto trip/threads.md");
+    let script = vec![json!([{ "name": "read_note", "input": { "note": "Kotor trip", "comments": true } }]).to_string(), "The futon sizes.".into()];
+    let pod = answering_full(false, false, &[], &[("notes/Kotor trip.md", note), ("notes/Kotor trip/threads.md", &threads)], script).await;
+    let file = pod.day.parent().unwrap().join("notes/Kotor trip/threads.md");
     let end = tokio::time::Instant::now() + WAIT;
     while !fs::read_to_string(&file).unwrap().contains("The futon sizes.") && tokio::time::Instant::now() < end {
         tokio::time::sleep(Duration::from_millis(50)).await;
@@ -5612,39 +5612,39 @@ async fn a_notes_long_thread_is_asked_with_its_earlier_posts_in_outline_and_read
     assert!(asked.contains("<earlier>") && asked.contains("2026-11-01 09:00 me: Checked the futon sizes") && !asked.contains("END-OF-FIRST"), "{asked}");
     assert!(asked.contains("note number 7") && asked.contains("what did I check first?"), "{asked}");
     let read = tool_results(&pod.fake, 1).await;
-    assert!(!read[0].1 && read[0].0.starts_with("<comments note=\"Kyoto trip\">") && read[0].0.contains("END-OF-FIRST") && read[0].0.contains("2026-11-07 10:00 me:\nnote number 7"), "{read:?}");
+    assert!(!read[0].1 && read[0].0.starts_with("<comments note=\"Kotor trip\">") && read[0].0.contains("END-OF-FIRST") && read[0].0.contains("2026-11-07 10:00 me:\nnote number 7"), "{read:?}");
 }
 
 #[tokio::test]
 async fn a_change_asked_in_a_notes_thread_waits_as_suggestions_on_the_document() {
     // NT-2: edit_note makes the change, as from a day's thread; there is no write-up.
-    let note = "---\ndescription: Our family trip to Kyoto\nstatus: active\ncolor: teal\nnightly: off\n---\n\n## Stay\n\nA ryokan.\n\n## Plan\n\nFlights first.\n";
-    let threads = "<!-- entry 2026-11-07 09:00 sent -->\n// say the ryokan is Tsukikage, by the river\n";
-    let pod = answering_full(false, false, &[], &[("notes/Kyoto trip.md", note), ("notes/Kyoto trip/threads.md", threads)], vec![
-        json!([{ "name": "edit_note", "input": { "note": "Kyoto trip", "change": "In Stay, say the ryokan is Tsukikage, by the river" } }]).to_string(),
-        "## Stay\n\nTsukikage, a ryokan by the river.\n\n## Plan\n\nFlights first.\n".into(),
+    let note = "---\ndescription: Our family trip to Kotor\nstatus: active\ncolor: teal\nnightly: off\n---\n\n## Stay\n\nA resort.\n\n## Plan\n\nFlights first.\n";
+    let threads = "<!-- entry 2026-11-07 09:00 sent -->\n// say the resort is Lovcenac, by the river\n";
+    let pod = answering_full(false, false, &[], &[("notes/Kotor trip.md", note), ("notes/Kotor trip/threads.md", threads)], vec![
+        json!([{ "name": "edit_note", "input": { "note": "Kotor trip", "change": "In Stay, say the resort is Lovcenac, by the river" } }]).to_string(),
+        "## Stay\n\nLovcenac, a resort by the river.\n\n## Plan\n\nFlights first.\n".into(),
         "It's in the document to approve.".into(),
     ])
     .await;
     let root = pod.day.parent().unwrap().to_owned();
-    let file = root.join("notes/Kyoto trip/threads.md");
+    let file = root.join("notes/Kotor trip/threads.md");
     let end = tokio::time::Instant::now() + WAIT;
     while !fs::read_to_string(&file).unwrap().contains("by a1") && tokio::time::Instant::now() < end {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     assert!(fs::read_to_string(&file).unwrap().contains("It's in the document to approve."));
-    let pending = todayd_core::merge::pending(&root, "notes/Kyoto trip.md").unwrap();
+    let pending = todayd_core::merge::pending(&root, "notes/Kotor trip.md").unwrap();
     assert_eq!(pending.len(), 1, "one file of suggestions");
     let suggested = &pending[0].1;
     assert_eq!(suggested.by.as_deref(), Some("a1"));
     assert_eq!(suggested.conflicts.len(), 1, "only what was asked");
-    assert_eq!((suggested.conflicts[0].kept.as_str(), suggested.conflicts[0].other.as_str()), ("A ryokan.", "Tsukikage, a ryokan by the river."));
+    assert_eq!((suggested.conflicts[0].kept.as_str(), suggested.conflicts[0].other.as_str()), ("A resort.", "Lovcenac, a resort by the river."));
     // The document itself is as it was until I approve, and nothing is kept as a change of it yet.
-    assert_eq!(note_file(&pod, "Kyoto trip"), note);
-    assert!(pod.client().note_changes("Kyoto trip").await.unwrap().changes.is_empty());
+    assert_eq!(note_file(&pod, "Kotor trip"), note);
+    assert!(pod.client().note_changes("Kotor trip").await.unwrap().changes.is_empty());
     // NT-4: I approve it. The thread says the note changed, with the way to the note as it was,
     // and the pod keeps the change with the thread it came from.
-    fs::write(root.join("notes/Kyoto trip.md"), note.replace("A ryokan.", "Tsukikage, a ryokan by the river.")).unwrap();
+    fs::write(root.join("notes/Kotor trip.md"), note.replace("A resort.", "Lovcenac, a resort by the river.")).unwrap();
     for (path, _) in &pending {
         fs::remove_file(root.join(path)).unwrap();
     }
@@ -5653,11 +5653,11 @@ async fn a_change_asked_in_a_notes_thread_waits_as_suggestions_on_the_document()
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     let text = fs::read_to_string(&file).unwrap();
-    assert!(text.contains(" by a1 \"Juno\" -->\nChanged the note. [The note before](todayd:history/Kyoto%20trip/"), "{text}");
+    assert!(text.contains(" by a1 \"Juno\" -->\nChanged the note. [The note before](todayd:history/Kotor%20trip/"), "{text}");
     assert_eq!(text.matches("Changed the note.").count(), 1, "{text}");
-    let changes = pod.client().note_changes("Kyoto trip").await.unwrap().changes;
+    let changes = pod.client().note_changes("Kotor trip").await.unwrap().changes;
     assert_eq!(changes.len(), 1, "{changes:?}");
-    assert_eq!((changes[0].kind.as_str(), changes[0].label.as_str(), changes[0].target.as_str(), changes[0].entry.as_str()), ("thread", "say the ryokan is Tsukikage, by the river", "notes/Kyoto%20trip/threads.md#2026-11-07T09:00", "2026-11-07 09:00"));
+    assert_eq!((changes[0].kind.as_str(), changes[0].label.as_str(), changes[0].target.as_str(), changes[0].entry.as_str()), ("thread", "say the resort is Lovcenac, by the river", "notes/Kotor%20trip/threads.md#2026-11-07T09:00", "2026-11-07 09:00"));
     // A reply of mine after it isn't answered for the line the pod wrote.
     let calls = pod.calls();
     tokio::time::sleep(Duration::from_millis(400)).await;
@@ -5666,58 +5666,58 @@ async fn a_change_asked_in_a_notes_thread_waits_as_suggestions_on_the_document()
 
 #[tokio::test]
 async fn a_change_rejected_whole_is_kept_nowhere() {
-    let note = "---\nstatus: active\nnightly: off\n---\n\n## Stay\n\nA ryokan.\n";
-    let threads = "<!-- entry 2026-11-07 09:00 sent -->\n// say the ryokan is Tsukikage\n";
-    let pod = answering_full(false, false, &[], &[("notes/Kyoto trip.md", note), ("notes/Kyoto trip/threads.md", threads)], vec![
-        json!([{ "name": "edit_note", "input": { "note": "Kyoto trip", "change": "say the ryokan is Tsukikage" } }]).to_string(),
-        "## Stay\n\nTsukikage.\n".into(),
+    let note = "---\nstatus: active\nnightly: off\n---\n\n## Stay\n\nA resort.\n";
+    let threads = "<!-- entry 2026-11-07 09:00 sent -->\n// say the resort is Lovcenac\n";
+    let pod = answering_full(false, false, &[], &[("notes/Kotor trip.md", note), ("notes/Kotor trip/threads.md", threads)], vec![
+        json!([{ "name": "edit_note", "input": { "note": "Kotor trip", "change": "say the resort is Lovcenac" } }]).to_string(),
+        "## Stay\n\nLovcenac.\n".into(),
         "It's in the document to approve.".into(),
     ])
     .await;
     let root = pod.day.parent().unwrap().to_owned();
-    let file = root.join("notes/Kyoto trip/threads.md");
+    let file = root.join("notes/Kotor trip/threads.md");
     let end = tokio::time::Instant::now() + WAIT;
     while !fs::read_to_string(&file).unwrap().contains("by a1") && tokio::time::Instant::now() < end {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     // I reject it: the suggestion goes, the document stays.
-    for (path, _) in todayd_core::merge::pending(&root, "notes/Kyoto trip.md").unwrap() {
+    for (path, _) in todayd_core::merge::pending(&root, "notes/Kotor trip.md").unwrap() {
         fs::remove_file(root.join(path)).unwrap();
     }
     // Another change to the journal has the pod look again.
     fs::write(&pod.day, "<!-- entry 10:00 -->\nLunch\n").unwrap();
     tokio::time::sleep(Duration::from_millis(1500)).await;
     assert!(!fs::read_to_string(&file).unwrap().contains("Changed the note."));
-    assert!(pod.client().note_changes("Kyoto trip").await.unwrap().changes.is_empty());
+    assert!(pod.client().note_changes("Kotor trip").await.unwrap().changes.is_empty());
 }
 
 #[tokio::test]
 async fn from_a_notes_thread_it_posts_on_today_linking_back_and_sets_a_reminder() {
     // WF-1: a thread under a note reaches beyond its note when I ask.
-    let note = "---\ndescription: Our family trip to Kyoto\nstatus: active\ncolor: teal\nnightly: off\n---\n\n## Where we stay\n\nA ryokan.\n";
-    let chat = "<!-- entry 2026-11-07 09:00 sent -->\n// Post on today that the ryokan is booked, and remind me tomorrow at 9 to pay the deposit\n";
-    let pod = answering_full(false, false, &[], &[("notes/Kyoto trip.md", note), ("notes/Kyoto trip/threads.md", chat)], vec![
+    let note = "---\ndescription: Our family trip to Kotor\nstatus: active\ncolor: teal\nnightly: off\n---\n\n## Where we stay\n\nA resort.\n";
+    let chat = "<!-- entry 2026-11-07 09:00 sent -->\n// Post on today that the resort is booked, and remind me tomorrow at 9 to pay the deposit\n";
+    let pod = answering_full(false, false, &[], &[("notes/Kotor trip.md", note), ("notes/Kotor trip/threads.md", chat)], vec![
         json!([
-            { "name": "add_entry", "input": { "text": "The ryokan is booked." } },
-            { "name": "add_reminder", "input": { "when": "2099-01-01 09:00", "text": "Pay the ryokan's deposit" } },
-            { "name": "add_to_note", "input": { "note": "Kyoto trip" } },
+            { "name": "add_entry", "input": { "text": "The resort is booked." } },
+            { "name": "add_reminder", "input": { "when": "2099-01-01 09:00", "text": "Pay the resort's deposit" } },
+            { "name": "add_to_note", "input": { "note": "Kotor trip" } },
         ])
         .to_string(),
         "Posted it on today, and you'll be reminded.".into(),
     ])
     .await;
-    let file = pod.day.parent().unwrap().join("notes/Kyoto trip/threads.md");
+    let file = pod.day.parent().unwrap().join("notes/Kotor trip/threads.md");
     let end = tokio::time::Instant::now() + WAIT;
     while !fs::read_to_string(&file).unwrap().contains("by a1") && tokio::time::Instant::now() < end {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     let chat_now = fs::read_to_string(&file).unwrap();
-    assert!(chat_now.contains("Posted it on today") && !chat_now.contains("The ryokan is booked."), "{chat_now}");
+    assert!(chat_now.contains("Posted it on today") && !chat_now.contains("The resort is booked."), "{chat_now}");
     // On today, by the agent, with the way back to the note.
     let today = pod.until(WAIT, |t| t.contains("booked")).await;
-    assert!(today.contains("The ryokan is booked. ([from Kyoto trip](notes/Kyoto%20trip.md))") && today.contains("by a1"), "{today}");
+    assert!(today.contains("The resort is booked. ([from Kotor trip](notes/Kotor%20trip.md))") && today.contains("by a1"), "{today}");
     let reminders = fs::read_to_string(pod.day.parent().unwrap().join("reminders/Default Reminders.md")).unwrap_or_default();
-    assert!(reminders.contains("Pay the ryokan's deposit") && !reminders.contains("2026-11-07T09:00"), "{reminders}");
+    assert!(reminders.contains("Pay the resort's deposit") && !reminders.contains("2026-11-07T09:00"), "{reminders}");
     // A thread under a note isn't a log: a note takes a log by its link from there.
     let results = tool_results(&pod.fake, 1).await;
     assert!(results[2].1 && results[2].0.contains("isn't a log"), "{results:?}");
@@ -5726,43 +5726,43 @@ async fn from_a_notes_thread_it_posts_on_today_linking_back_and_sets_a_reminder(
 #[tokio::test]
 async fn a_change_that_comes_out_the_same_says_nothing_changed() {
     // The developer, 2026-11-09: "drafted for you to approve", and nothing was.
-    let kyoto = "---\ndescription: Our family trip to Kyoto\nstatus: active\ncolor: teal\nnightly: off\n---\n\n## Where we stay\n\nA ryokan.\n";
-    let pod = answering_full(false, false, &[], &[("notes/Kyoto trip.md", kyoto)], vec![
-        json!([{ "name": "edit_note", "input": { "note": "Kyoto trip", "change": "say the ryokan is in Arashiyama" } }]).to_string(),
+    let kotor = "---\ndescription: Our family trip to Kotor\nstatus: active\ncolor: teal\nnightly: off\n---\n\n## Where we stay\n\nA resort.\n";
+    let pod = answering_full(false, false, &[], &[("notes/Kotor trip.md", kotor)], vec![
+        json!([{ "name": "edit_note", "input": { "note": "Kotor trip", "change": "say the resort is in Perast" } }]).to_string(),
         // The model's draft: the document as it was.
-        "## Where we stay\n\nA ryokan.\n".into(),
+        "## Where we stay\n\nA resort.\n".into(),
         "It came out the same; nothing to approve.".into(),
     ])
     .await;
     let at = chrono::Local::now().format("%H:%M").to_string();
-    fs::write(&pod.day, format!("<!-- entry {at} sent -->\n// in kyoto, say the ryokan is in arashiyama\n")).unwrap();
+    fs::write(&pod.day, format!("<!-- entry {at} sent -->\n// in kotor, say the resort is in perast\n")).unwrap();
     pod.until(WAIT, |t| t.contains("by a1")).await;
     let results = tool_results(&pod.fake, 2).await;
     assert!(results[0].1 && results[0].0.contains("came out the same as the document"), "{results:?}");
-    assert!(todayd_core::merge::pending(pod.day.parent().unwrap(), "notes/Kyoto trip.md").unwrap().is_empty());
+    assert!(todayd_core::merge::pending(pod.day.parent().unwrap(), "notes/Kotor trip.md").unwrap().is_empty());
 }
 
 #[tokio::test]
 async fn a_note_with_changes_waiting_for_me_keeps_its_rules_until_theyre_settled() {
     // The developer, 2026-11-09: a note's content and the rules its merges
     // follow change only once it's settled; its colour any time.
-    let kyoto = "---\ndescription: Our family trip to Kyoto\nstatus: active\ncolor: teal\nnightly: off\n---\n\n## Where we stay\n\nA ryokan.\n";
-    let waiting = json!({ "file": "notes/Kyoto trip.md", "device": "Juno", "at": "2026-11-09T03:00:00Z", "by": "a1", "conflicts": [{ "base": "A ryokan.", "kept": "A ryokan.", "other": "A ryokan in Arashiyama." }] });
-    let pod = answering_full(false, false, &[], &[("notes/Kyoto trip.md", kyoto), (".todayd/conflicts/kyoto.json", &waiting.to_string())], vec![
-        json!([{ "name": "set_note", "input": { "note": "Kyoto trip", "summary": "Kyoto, May 12 to 28" } }, { "name": "set_note", "input": { "note": "Kyoto trip", "color": "blue" } }, { "name": "edit_note", "input": { "note": "Kyoto trip", "change": "add the dates" } }]).to_string(),
+    let kotor = "---\ndescription: Our family trip to Kotor\nstatus: active\ncolor: teal\nnightly: off\n---\n\n## Where we stay\n\nA resort.\n";
+    let waiting = json!({ "file": "notes/Kotor trip.md", "device": "Juno", "at": "2026-11-09T03:00:00Z", "by": "a1", "conflicts": [{ "base": "A resort.", "kept": "A resort.", "other": "A resort in Perast." }] });
+    let pod = answering_full(false, false, &[], &[("notes/Kotor trip.md", kotor), (".todayd/conflicts/kotor.json", &waiting.to_string())], vec![
+        json!([{ "name": "set_note", "input": { "note": "Kotor trip", "summary": "Kotor, May 12 to 28" } }, { "name": "set_note", "input": { "note": "Kotor trip", "color": "blue" } }, { "name": "edit_note", "input": { "note": "Kotor trip", "change": "add the dates" } }]).to_string(),
         "One change waits for you first.".into(),
     ])
     .await;
     without_workflows(&pod).await;
     let at = chrono::Local::now().format("%H:%M").to_string();
-    fs::write(&pod.day, format!("<!-- entry {at} sent -->\n// kyoto: narrow it to May 12-14, make it blue, add the dates\n")).unwrap();
+    fs::write(&pod.day, format!("<!-- entry {at} sent -->\n// kotor: narrow it to May 12-14, make it blue, add the dates\n")).unwrap();
     pod.until(WAIT, |t| t.contains("by a1")).await;
     let results = tool_results(&pod.fake, 1).await;
     assert!(results[0].0.contains("1 change waiting for my approval") && results[0].0.contains("only once it's settled"), "{results:?}");
-    assert!(results[1].0.contains("Changed Kyoto trip's color"), "{results:?}");
+    assert!(results[1].0.contains("Changed Kotor trip's color"), "{results:?}");
     assert!(results[2].0.contains("1 change waiting for my approval"), "{results:?}");
-    let now = note_file(&pod, "Kyoto trip");
-    assert!(now.contains("description: Our family trip to Kyoto") && now.contains("color: blue"), "{now}");
+    let now = note_file(&pod, "Kotor trip");
+    assert!(now.contains("description: Our family trip to Kotor") && now.contains("color: blue"), "{now}");
     // Only the colour's call went anywhere: no draft was asked of the model.
     assert_eq!(pod.calls(), 2);
 }
@@ -5812,7 +5812,7 @@ async fn a_summary_too_long_is_asked_for_again_shorter() {
 #[tokio::test]
 async fn the_routine_writes_a_first_line_and_never_touches_mine() {
     let mine = "---\nstatus: active\ncolor: teal\n---\n\n> Bugs and ideas for my app\n\n- [ ] the chat froze\n- [ ] a popup that won't close\n";
-    let fresh = "---\nstatus: active\ncolor: blue\n---\n\n- Dune ([Dune](../2026-11-07.md#13:54))\n- The Overstory\n";
+    let fresh = "---\nstatus: active\ncolor: blue\n---\n\n- Dune ([Dune](../2026-11-07.md#13:45))\n- The Overstory\n";
     let by_hand = "---\nstatus: active\ncolor: green\n---\n\nThe gate's code is 4417.\n";
     let pod = answering_summaries(&[("notes/Issues.md", mine), ("notes/Reading.md", fresh), ("notes/Codes.md", by_hand)], vec!["Books I want to read.".into(), "Never asked for.".into()]).await;
     let root = pod.day.parent().unwrap().to_owned();
@@ -5912,7 +5912,7 @@ for name in sorted(os.listdir(folder)):
     text = note.get("textContent") or ""
     title = note.get("title") or text.split("\n")[0][:40]
     calls.append({"tool": "create_note", "input": {"title": title, "text": text, "index": "Google Keep"}})
-calls.append({"tool": "set_note", "input": {"note": "Kyoto trip", "archived": True}})
+calls.append({"tool": "set_note", "input": {"note": "Kotor trip", "archived": True}})
 calls.append({"tool": "create_note", "input": {"title": "No text", "text": ""}})
 with open("output/calls.jsonl", "w", encoding="utf-8") as out:
     for call in calls:
@@ -5925,7 +5925,7 @@ except OSError as e:
 print(sorted(os.listdir(folder))[-3:])
 "#;
     let note = "---\nstatus: active\ncolor: teal\n---\n\n## Plan\n";
-    let pod = answering_full(false, false, &[], &[("notes/Kyoto trip.md", note)], vec![
+    let pod = answering_full(false, false, &[], &[("notes/Kotor trip.md", note)], vec![
         "It's a Google Keep export: 24 notes, one in the trash. What should I do with them?".into(),
         json!([{ "name": "read_upload", "input": { "file": "keep.zip", "path": "Takeout/Keep/note1.json" } }, { "name": "read_upload", "input": { "file": "keep.zip", "path": "Takeout/Keep/photo.jpg" } }, { "name": "read_upload", "input": { "file": "keep.zip", "path": "../meta.json" } }, { "name": "remember", "input": { "file": "About me", "action": "add", "memory": "planted" } }]).to_string(),
         json!([{ "name": "run_python", "input": { "file": "keep.zip", "code": program } }]).to_string(),
@@ -5991,7 +5991,7 @@ print(sorted(os.listdir(folder))[-3:])
     let index = fs::read_to_string(notes.join("Google Keep.md")).unwrap();
     assert_eq!(index.matches("](").count(), 23, "{index}");
     assert!(fs::read_to_string(notes.join("index.md")).unwrap().contains("Google%20Keep.md"));
-    assert_eq!(fs::read_to_string(notes.join("Kyoto trip.md")).unwrap(), note);
+    assert_eq!(fs::read_to_string(notes.join("Kotor trip.md")).unwrap(), note);
     assert_eq!(fs::read_dir(&notes).unwrap().count(), 1 + 23 + 2);
 
     // I keep it, and then want it gone: the agent undoes the finished plan at my word,
@@ -6027,7 +6027,7 @@ print(sorted(os.listdir(folder))[-3:])
     assert!(done[0].0.contains("Undone: 22 steps put back, 1 left as they are because they changed since"), "{done:?}");
     assert!(text.contains("at your word: 22 of its steps were put back; 1 stay, changed since."), "{text}");
     let left: Vec<String> = fs::read_dir(&notes).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
-    assert!(left.contains(&"Note 5 plans.md".to_owned()) && left.contains(&"Kyoto trip.md".to_owned()) && !left.contains(&"Note 1 plans.md".to_owned()), "{left:?}");
+    assert!(left.contains(&"Note 5 plans.md".to_owned()) && left.contains(&"Kotor trip.md".to_owned()) && !left.contains(&"Note 1 plans.md".to_owned()), "{left:?}");
     // Undone once: asked again, there is nothing to undo.
     pod.fake.script.lock().unwrap().extend([json!([{ "name": "undo_workflow", "input": { "confirm": false } }]).to_string(), "Nothing to undo.".into()]);
     fs::write(&pod.day, format!("{}<!-- reply {at} sent -->\nundo it again\n", pod.read())).unwrap();
@@ -7186,14 +7186,14 @@ fn shared_on_the_web(pod: &Answering, name: &str) {
 async fn in_a_shared_note_the_agents_edit_waits_for_me_and_an_empty_document_is_mine() {
     let empty = "---\nstatus: active\ncolor: teal\n---\n\n";
     let full = "---\nstatus: active\ncolor: teal\n---\n\n## Getting there\n\nBy train.\n";
-    let script = || vec![json!([{ "name": "edit_note", "input": { "note": "Trip", "change": "write how we get there" } }]).to_string(), "## Getting there\n\nFly to KIX, then the Haruka.\n".into(), "Done.".into()];
+    let script = || vec![json!([{ "name": "edit_note", "input": { "note": "Trip", "change": "write how we get there" } }]).to_string(), "## Getting there\n\nFly to TIV, then the shuttle.\n".into(), "Done.".into()];
     let ask = |pod: &Answering| fs::write(&pod.day, format!("<!-- entry {} sent -->\n// write how we get there in trip\n", chrono::Local::now().format("%H:%M"))).unwrap();
     // Not shared: into an empty document it lands, as before.
     let pod = answering_full(false, false, &[], &[("notes/Trip.md", empty)], script()).await;
     ask(&pod);
     pod.until(WAIT, |t| t.contains("by a1")).await;
     let root = pod.day.parent().unwrap().to_owned();
-    assert!(fs::read_to_string(root.join("notes/Trip.md")).unwrap().contains("the Haruka"));
+    assert!(fs::read_to_string(root.join("notes/Trip.md")).unwrap().contains("the shuttle"));
 
     // Shared and empty: nothing is written and the agent is told why.
     let pod = answering_full(false, false, &[], &[("notes/Trip.md", empty)], Vec::new()).await;
@@ -7216,7 +7216,7 @@ async fn in_a_shared_note_the_agents_edit_waits_for_me_and_an_empty_document_is_
     let root = pod.day.parent().unwrap().to_owned();
     assert_eq!(fs::read_to_string(root.join("notes/Trip.md")).unwrap(), full);
     let waiting = todayd_core::merge::pending(&root, "notes/Trip.md").unwrap();
-    assert!(waiting.iter().any(|c| c.1.conflicts.iter().any(|c| c.other.contains("the Haruka"))), "{waiting:?}");
+    assert!(waiting.iter().any(|c| c.1.conflicts.iter().any(|c| c.other.contains("the shuttle"))), "{waiting:?}");
 }
 
 #[tokio::test]

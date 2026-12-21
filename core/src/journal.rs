@@ -1320,7 +1320,7 @@ mod tests {
     #[test]
     fn an_index_holds_notes_and_indexes_and_leaves_them_when_it_goes() {
         let (dir, journal) = journal();
-        for title in ["Kyoto trip", "Osaka", "Budget"] {
+        for title in ["Kotor trip", "Ostia", "Budget"] {
             journal.create_note(title).unwrap();
         }
         let travel = journal.create_index("Travel", "index").unwrap();
@@ -1330,38 +1330,38 @@ mod tests {
         assert_eq!(journal.create_index("X", "Nope").unwrap_err().kind, "not_found");
         assert!(!dir.path().join("notes/X.md").exists());
         // A note in two indexes, one a level down.
-        journal.file_in_index(&travel, "Kyoto trip").unwrap();
-        journal.file_in_index(&trips, "Kyoto trip").unwrap();
-        journal.file_in_index(&trips, "Osaka").unwrap();
-        journal.add_to_note("Kyoto trip", "Ryokan", "2026-11-08.md#12:40").unwrap();
+        journal.file_in_index(&travel, "Kotor trip").unwrap();
+        journal.file_in_index(&trips, "Kotor trip").unwrap();
+        journal.file_in_index(&trips, "Ostia").unwrap();
+        journal.add_to_note("Kotor trip", "Resort", "2026-11-08.md#12:40").unwrap();
         let pane = journal.pane().unwrap();
         let of = |name: &str| pane.indexes.iter().find(|i| i.name == name).unwrap();
         assert_eq!(of("index").rows, ["Travel"]);
-        assert_eq!(of("Travel").rows, ["Trips", "Kyoto trip"]);
-        assert_eq!(of("Trips").rows, ["Kyoto trip", "Osaka"]);
+        assert_eq!(of("Travel").rows, ["Trips", "Kotor trip"]);
+        assert_eq!(of("Trips").rows, ["Kotor trip", "Ostia"]);
         // The log waiting two levels down counts on each row above, once.
         assert_eq!((of("index").waiting, of("Travel").waiting, of("Trips").waiting), (1, 1, 1));
         assert_eq!(of("Travel").oldest.as_deref(), Some("2026-11-08"));
         assert_eq!(pane.unsorted, ["Budget"]);
         let before = fs::read_to_string(dir.path().join("notes/Travel.md")).unwrap();
-        journal.dismiss_from_note("Kyoto trip", "2026-11-08.md#12:40").unwrap();
+        journal.dismiss_from_note("Kotor trip", "2026-11-08.md#12:40").unwrap();
         assert_eq!(journal.pane().unwrap().indexes.iter().map(|i| i.waiting).sum::<usize>(), 0);
         assert_eq!(fs::read_to_string(dir.path().join("notes/Travel.md")).unwrap(), before);
 
         // Out of both, it is in Unsorted and still opens.
-        assert!(journal.take_out_of_index(&travel, "Kyoto trip").unwrap());
-        assert!(journal.take_out_of_index(&trips, "Kyoto trip").unwrap());
-        assert!(!journal.take_out_of_index(&trips, "Kyoto trip").unwrap());
-        assert_eq!(journal.pane().unwrap().unsorted, ["Budget", "Kyoto trip"]);
-        assert!(journal.read_note("Kyoto trip").is_ok());
-        journal.file_in_index(&trips, "Kyoto trip").unwrap();
+        assert!(journal.take_out_of_index(&travel, "Kotor trip").unwrap());
+        assert!(journal.take_out_of_index(&trips, "Kotor trip").unwrap());
+        assert!(!journal.take_out_of_index(&trips, "Kotor trip").unwrap());
+        assert_eq!(journal.pane().unwrap().unsorted, ["Budget", "Kotor trip"]);
+        assert!(journal.read_note("Kotor trip").is_ok());
+        journal.file_in_index(&trips, "Kotor trip").unwrap();
 
         // An archived note keeps its links; a deleted one loses them everywhere.
-        journal.set_note_field("Osaka", "status", "archived").unwrap();
-        assert_eq!(journal.pane().unwrap().indexes.iter().find(|i| i.name == "Trips").unwrap().rows, ["Osaka", "Kyoto trip"]);
-        assert!(journal.pane().unwrap().unsorted.iter().all(|n| n != "Osaka"));
-        journal.delete_note("Osaka").unwrap();
-        assert!(!fs::read_to_string(dir.path().join("notes/Trips.md")).unwrap().contains("Osaka"));
+        journal.set_note_field("Ostia", "status", "archived").unwrap();
+        assert_eq!(journal.pane().unwrap().indexes.iter().find(|i| i.name == "Trips").unwrap().rows, ["Ostia", "Kotor trip"]);
+        assert!(journal.pane().unwrap().unsorted.iter().all(|n| n != "Ostia"));
+        journal.delete_note("Ostia").unwrap();
+        assert!(!fs::read_to_string(dir.path().join("notes/Trips.md")).unwrap().contains("Ostia"));
         // A deleted index: out of the one that held it, into the trash, its note in Unsorted.
         assert_eq!(journal.delete_index("index").unwrap_err().kind, "invalid");
         assert_eq!(journal.delete_index("Budget").unwrap_err().kind, "invalid");
@@ -1369,13 +1369,13 @@ mod tests {
         assert!(dir.path().join(".todayd/trash/notes/Trips/Trips.md").exists());
         let pane = journal.pane().unwrap();
         assert_eq!(pane.indexes.iter().find(|i| i.name == "Travel").unwrap().rows, Vec::<String>::new());
-        assert_eq!(pane.unsorted, ["Budget", "Kyoto trip"]);
+        assert_eq!(pane.unsorted, ["Budget", "Kotor trip"]);
 
         // Two indexes that only link each other show in Unsorted, and nothing hangs.
         fs::write(dir.path().join("notes/Ping.md"), "---\nkind: index\n---\n\n- [Pong](Pong.md)\n- [gone](Gone.md)\n- [web](https://example.com)\n").unwrap();
         fs::write(dir.path().join("notes/Pong.md"), "---\nkind: index\n---\n\n- [Ping](Ping.md)\n- [Ping](Ping.md)\n").unwrap();
         let pane = journal.pane().unwrap();
-        assert_eq!(pane.unsorted, ["Budget", "Kyoto trip", "Ping", "Pong"]);
+        assert_eq!(pane.unsorted, ["Budget", "Kotor trip", "Ping", "Pong"]);
         assert_eq!(pane.indexes.iter().map(|i| (i.name.as_str(), i.unread)).collect::<Vec<_>>().iter().filter(|(_, n)| *n > 0).copied().collect::<Vec<_>>().len(), 2);
         assert_eq!(pane.indexes.iter().find(|i| i.name == "Ping").unwrap().unread, 2);
         assert_eq!(pane.indexes.iter().find(|i| i.name == "Pong").unwrap().unread, 1);
@@ -1410,7 +1410,7 @@ mod tests {
     fn a_note_of_the_old_kind_and_a_kind_the_app_does_not_know_are_notes() {
         let (dir, journal) = journal();
         fs::create_dir_all(dir.path().join("notes")).unwrap();
-        let text = "## New\n\n- [Ryokan](../2026-11-08.md#12:40)\n";
+        let text = "## New\n\n- [Resort](../2026-11-08.md#12:40)\n";
         fs::write(dir.path().join("notes/Sample.md"), format!("---\nkind: note\nstatus: active\n---\n{text}")).unwrap();
         fs::write(dir.path().join("notes/Slip.md"), "---\nkind: indx\n---\n\n- [A](A.md)\n").unwrap();
         let notes = journal.notes().unwrap();
@@ -1464,42 +1464,42 @@ mod tests {
         let (dir, journal) = journal();
         assert!(journal.notes().unwrap().is_empty());
         // A note starts with its name alone (TC-4).
-        let name = journal.create_note("Kyoto trip").unwrap();
-        assert_eq!(name, "Kyoto trip");
-        assert_eq!(journal.create_note("kyoto trip").unwrap(), "kyoto trip 2");
+        let name = journal.create_note("Kotor trip").unwrap();
+        assert_eq!(name, "Kotor trip");
+        assert_eq!(journal.create_note("kotor trip").unwrap(), "kotor trip 2");
         assert_eq!(journal.create_note("a/b").unwrap_err().kind, "invalid");
         assert_eq!(journal.create_note(" ").unwrap_err().kind, "invalid");
         let notes = journal.notes().unwrap();
-        assert_eq!(notes.iter().map(|t| (t.name.as_str(), t.color.as_deref())).collect::<Vec<_>>(), [("Kyoto trip", Some("blue")), ("kyoto trip 2", Some("green"))]);
+        assert_eq!(notes.iter().map(|t| (t.name.as_str(), t.color.as_deref())).collect::<Vec<_>>(), [("Kotor trip", Some("blue")), ("kotor trip 2", Some("green"))]);
         assert_eq!(notes[0].summary, "");
 
-        let opened = journal.read_note("Kyoto trip").unwrap();
+        let opened = journal.read_note("Kotor trip").unwrap();
         assert_eq!(opened.file.content, "");
-        journal.write_note("Kyoto trip", "## New\n\n- [Ryokan](../2026-11-08.md#12:40)\n", opened.file.mtime, false).unwrap();
-        let text = fs::read_to_string(dir.path().join("notes/Kyoto trip.md")).unwrap();
+        journal.write_note("Kotor trip", "## New\n\n- [Resort](../2026-11-08.md#12:40)\n", opened.file.mtime, false).unwrap();
+        let text = fs::read_to_string(dir.path().join("notes/Kotor trip.md")).unwrap();
         // Made today, and written today (`notes::stamped`).
         let today = crate::notes::today();
         assert!(text.starts_with(&format!("---\nstatus: active\ncolor: blue\ncreated: {today}\nupdated: {today}\n---\n\n## New\n")), "{text}");
         assert_eq!(journal.notes().unwrap()[0].new, 1);
-        assert_eq!(journal.write_note("Kyoto trip", "x", Some(1), false).unwrap_err().kind, "conflict");
+        assert_eq!(journal.write_note("Kotor trip", "x", Some(1), false).unwrap_err().kind, "conflict");
 
-        assert!(journal.add_to_note("Kyoto trip", "Ferry", "2026-11-10.md#09:00").unwrap());
-        assert!(!journal.add_to_note("Kyoto trip", "Ferry", "2026-11-10.md#09:00").unwrap());
-        assert_eq!(journal.add_to_note("Kyoto trip", "x", "../etc").unwrap_err().kind, "invalid");
+        assert!(journal.add_to_note("Kotor trip", "Ferry", "2026-11-10.md#09:00").unwrap());
+        assert!(!journal.add_to_note("Kotor trip", "Ferry", "2026-11-10.md#09:00").unwrap());
+        assert_eq!(journal.add_to_note("Kotor trip", "x", "../etc").unwrap_err().kind, "invalid");
         // New takes as many as I put in: a waiting log is no debt (epic proposals).
-        let count = || journal.notes().unwrap().into_iter().find(|t| t.name == "Kyoto trip").unwrap();
+        let count = || journal.notes().unwrap().into_iter().find(|t| t.name == "Kotor trip").unwrap();
         let mut filled = Vec::new();
         for d in 11..=20 {
             let target = format!("2026-11-{d}.md#09:00");
-            assert!(journal.add_to_note("Kyoto trip", "More", &target).unwrap());
+            assert!(journal.add_to_note("Kotor trip", "More", &target).unwrap());
             filled.push(target);
         }
         assert_eq!(count().new, 12);
         assert!(count().oldest.is_some());
         for target in &filled {
-            assert!(journal.dismiss_from_note("Kyoto trip", target).unwrap());
+            assert!(journal.dismiss_from_note("Kotor trip", target).unwrap());
         }
-        assert_eq!(journal.read_note("Kyoto trip").unwrap().new.len(), 2);
+        assert_eq!(journal.read_note("Kotor trip").unwrap().new.len(), 2);
         // A log waiting in New is a proposal: no N mark on its day (epic links, LINK-7). A note linking it has one.
         assert!(journal.note_dots("2026-11-10").unwrap().is_empty());
         fs::write(dir.path().join("notes/Ferries.md"), "---\nstatus: active\ncolor: teal\n---\n\nThe [ferry](../2026-11-10.md#09:00), and `[not](../2026-11-10.md#10:00)`.\n").unwrap();
@@ -1507,43 +1507,43 @@ mod tests {
         assert_eq!(dots, [NoteDot { created: "09:00".into(), note: "Ferries".into(), title: "Ferries".into(), color: Some("teal".into()) }]);
         assert!(journal.note_dots("2026-11-11").unwrap().is_empty());
         fs::remove_file(dir.path().join("notes/Ferries.md")).unwrap();
-        assert!(journal.dismiss_from_note("Kyoto trip", "2026-11-10.md#09:00").unwrap());
-        journal.set_note_field("Kyoto trip", "status", "archived").unwrap();
-        assert_eq!(journal.read_note("Kyoto trip").unwrap().meta.status, crate::notes::Status::Archived);
+        assert!(journal.dismiss_from_note("Kotor trip", "2026-11-10.md#09:00").unwrap());
+        journal.set_note_field("Kotor trip", "status", "archived").unwrap();
+        assert_eq!(journal.read_note("Kotor trip").unwrap().meta.status, crate::notes::Status::Archived);
         // My summary, its old fields gone with it (TC-1); format and nightly are no settings now.
-        fs::write(dir.path().join("notes/Kyoto trip.md"), fs::read_to_string(dir.path().join("notes/Kyoto trip.md")).unwrap().replace("status: archived", "description: Our trip\nformat: a plan\nnightly: off\nstatus: archived")).unwrap();
-        assert_eq!(journal.read_note("Kyoto trip").unwrap().meta.summary, "Our trip");
-        journal.set_note_field("Kyoto trip", "summary", "Our Kyoto stay: the ryokan and two dinners.").unwrap();
-        assert_eq!(journal.read_note("Kyoto trip").unwrap().meta.summary, "Our Kyoto stay: the ryokan and two dinners.");
-        let text = fs::read_to_string(dir.path().join("notes/Kyoto trip.md")).unwrap();
+        fs::write(dir.path().join("notes/Kotor trip.md"), fs::read_to_string(dir.path().join("notes/Kotor trip.md")).unwrap().replace("status: archived", "description: Our trip\nformat: a plan\nnightly: off\nstatus: archived")).unwrap();
+        assert_eq!(journal.read_note("Kotor trip").unwrap().meta.summary, "Our trip");
+        journal.set_note_field("Kotor trip", "summary", "Our Kotor stay: the resort and two dinners.").unwrap();
+        assert_eq!(journal.read_note("Kotor trip").unwrap().meta.summary, "Our Kotor stay: the resort and two dinners.");
+        let text = fs::read_to_string(dir.path().join("notes/Kotor trip.md")).unwrap();
         assert!(!text.contains("description:") && !text.contains("format:") && !text.contains("nightly:"), "{text}");
         for key in ["links", "format", "nightly", "description"] {
-            assert_eq!(journal.set_note_field("Kyoto trip", key, "x").unwrap_err().kind, "invalid");
+            assert_eq!(journal.set_note_field("Kotor trip", key, "x").unwrap_err().kind, "invalid");
         }
-        let opened = journal.read_note("Kyoto trip").unwrap();
+        let opened = journal.read_note("Kotor trip").unwrap();
         // The summary is the document's first paragraph (TC-8).
-        assert_eq!((opened.file.content.as_str(), opened.new.len()), ("> Our Kyoto stay: the ryokan and two dinners.\n", 1));
-        assert_eq!(journal.set_note_field("Kyoto trip", "color", "mauve").unwrap_err().kind, "invalid");
+        assert_eq!((opened.file.content.as_str(), opened.new.len()), ("> Our Kotor stay: the resort and two dinners.\n", 1));
+        assert_eq!(journal.set_note_field("Kotor trip", "color", "mauve").unwrap_err().kind, "invalid");
         assert_eq!(journal.read_note("Nope").unwrap_err().kind, "not_found");
-        let threads = journal.read_threads("Kyoto trip").unwrap();
+        let threads = journal.read_threads("Kotor trip").unwrap();
         assert_eq!((threads.content.as_str(), threads.mtime), ("", None));
-        journal.write_threads("Kyoto trip", "<!-- entry 2026-11-07 09:00 -->\nTrains?\n", None, false).unwrap();
-        assert_eq!(journal.read_threads("Kyoto trip").unwrap().content, "<!-- entry 2026-11-07 09:00 -->\nTrains?\n");
-        assert!(crate::sync::paths::scan(dir.path()).unwrap().iter().any(|f| f.path == "notes/Kyoto trip/threads.md"));
+        journal.write_threads("Kotor trip", "<!-- entry 2026-11-07 09:00 -->\nTrains?\n", None, false).unwrap();
+        assert_eq!(journal.read_threads("Kotor trip").unwrap().content, "<!-- entry 2026-11-07 09:00 -->\nTrains?\n");
+        assert!(crate::sync::paths::scan(dir.path()).unwrap().iter().any(|f| f.path == "notes/Kotor trip/threads.md"));
         assert_eq!(journal.read_threads("../x").unwrap_err().kind, "invalid");
-        assert!(crate::sync::paths::check("notes/Kyoto trip.md").is_ok());
-        assert!(crate::sync::paths::scan(dir.path()).unwrap().iter().any(|f| f.path == "notes/Kyoto trip.md"));
+        assert!(crate::sync::paths::check("notes/Kotor trip.md").is_ok());
+        assert!(crate::sync::paths::scan(dir.path()).unwrap().iter().any(|f| f.path == "notes/Kotor trip.md"));
     }
 
     #[test]
     fn a_note_is_renamed_by_its_title_and_deleted_once_archived() {
         let (dir, journal) = journal();
         journal.create_note("Product issues").unwrap();
-        journal.create_note("Kyoto trip").unwrap();
+        journal.create_note("Kotor trip").unwrap();
         journal.set_note_field("Product issues", "title", "  Issues   and bugs ").unwrap();
         let notes = journal.notes().unwrap();
         // Its file keeps its name; it shows, and is ordered by, its title.
-        assert_eq!(notes.iter().map(|t| (t.name.as_str(), t.title.as_str())).collect::<Vec<_>>(), [("Product issues", "Issues and bugs"), ("Kyoto trip", "Kyoto trip")]);
+        assert_eq!(notes.iter().map(|t| (t.name.as_str(), t.title.as_str())).collect::<Vec<_>>(), [("Product issues", "Issues and bugs"), ("Kotor trip", "Kotor trip")]);
         assert!(dir.path().join("notes/Product issues.md").exists());
         assert_eq!(journal.read_note("Product issues").unwrap().meta.title, "Issues and bugs");
         assert_eq!(journal.set_note_field("Product issues", "title", &"x".repeat(61)).unwrap_err().kind, "invalid");
@@ -1552,20 +1552,20 @@ mod tests {
         assert!(!fs::read_to_string(dir.path().join("notes/Product issues.md")).unwrap().contains("title:"));
 
         // Deleting: only an archived note, into the trash with its folder.
-        journal.write_threads("Kyoto trip", "<!-- entry 2026-11-07 09:00 -->\nTrains?\n", None, false).unwrap();
-        assert_eq!(journal.delete_note("Kyoto trip").unwrap_err().kind, "invalid");
-        journal.set_note_field("Kyoto trip", "status", "archived").unwrap();
-        journal.delete_note("Kyoto trip").unwrap();
-        assert!(!dir.path().join("notes/Kyoto trip.md").exists() && !dir.path().join("notes/Kyoto trip").exists());
-        assert!(dir.path().join(".todayd/trash/notes/Kyoto trip/Kyoto trip.md").exists());
-        assert!(dir.path().join(".todayd/trash/notes/Kyoto trip/Kyoto trip/threads.md").exists());
+        journal.write_threads("Kotor trip", "<!-- entry 2026-11-07 09:00 -->\nTrains?\n", None, false).unwrap();
+        assert_eq!(journal.delete_note("Kotor trip").unwrap_err().kind, "invalid");
+        journal.set_note_field("Kotor trip", "status", "archived").unwrap();
+        journal.delete_note("Kotor trip").unwrap();
+        assert!(!dir.path().join("notes/Kotor trip.md").exists() && !dir.path().join("notes/Kotor trip").exists());
+        assert!(dir.path().join(".todayd/trash/notes/Kotor trip/Kotor trip.md").exists());
+        assert!(dir.path().join(".todayd/trash/notes/Kotor trip/Kotor trip/threads.md").exists());
         assert_eq!(journal.notes().unwrap().len(), 1);
         // A second one by that name goes beside the first.
-        journal.create_note("Kyoto trip").unwrap();
-        journal.set_note_field("Kyoto trip", "status", "archived").unwrap();
-        journal.delete_note("Kyoto trip").unwrap();
-        assert!(dir.path().join(".todayd/trash/notes/Kyoto trip 2/Kyoto trip.md").exists());
-        assert_eq!(journal.delete_note("Kyoto trip").unwrap_err().kind, "not_found");
+        journal.create_note("Kotor trip").unwrap();
+        journal.set_note_field("Kotor trip", "status", "archived").unwrap();
+        journal.delete_note("Kotor trip").unwrap();
+        assert!(dir.path().join(".todayd/trash/notes/Kotor trip 2/Kotor trip.md").exists());
+        assert_eq!(journal.delete_note("Kotor trip").unwrap_err().kind, "not_found");
     }
 
     #[test]
@@ -1574,7 +1574,7 @@ mod tests {
         fs::remove_dir_all(dir.path()).unwrap();
         let now = chrono::NaiveDateTime::parse_from_str("2026-11-07 10:00", crate::reminders::TIME).unwrap();
         assert_eq!(journal.reminder_lists(now).unwrap_err().kind, "not_found");
-        assert!(journal.create_note("Kyoto trip").is_err());
+        assert!(journal.create_note("Kotor trip").is_err());
         assert!(!dir.path().exists());
     }
 
@@ -1878,28 +1878,28 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let journal = Journal::open(dir.path()).unwrap();
         let notes = dir.path().join("notes");
-        fs::create_dir_all(notes.join("Kyoto trip")).unwrap();
+        fs::create_dir_all(notes.join("Kotor trip")).unwrap();
         fs::create_dir_all(dir.path().join(".todayd")).unwrap();
         let note = |name: &str, front: &str, body: &str| fs::write(notes.join(format!("{name}.md")), format!("---\n{front}\n---\n\n{body}")).unwrap();
-        note("Kyoto trip", "title: Kyoto\nstatus: active\ncolor: blue\nupdated: 2026-11-20", "## New\n\n- [Soba](../2026-11-30.md#10:00)\n\nA plan.\n");
+        note("Kotor trip", "title: Kotor\nstatus: active\ncolor: blue\nupdated: 2026-11-20", "## New\n\n- [Soba](../2026-11-30.md#10:00)\n\nA plan.\n");
         note("pantry", "status: active\nupdated: 2026-10-01", "Notes.\n");
         note("Docs copy", "status: active\nupdated: 2026-12-02\nsource: docs/progress.md", "Copied.\n");
         note("Old trip", "status: archived\nupdated: 2026-12-02", "Done.\n");
-        note("Top", "kind: index\nupdated: 2026-12-02", "- [Kyoto](Kyoto%20trip.md)\n");
+        note("Top", "kind: index\nupdated: 2026-12-02", "- [Kotor](Kotor%20trip.md)\n");
         note("Quiet", "status: active", "Nothing to go by.\n");
-        fs::write(notes.join("Kyoto trip/threads.md"), "<!-- entry 2026-12-01 21:44 -->\nA comment\n").unwrap();
+        fs::write(notes.join("Kotor trip/threads.md"), "<!-- entry 2026-12-01 21:44 -->\nA comment\n").unwrap();
         let row = |thread: &str, note: &str| crate::proposals::Proposal { thread: thread.into(), note: note.into(), words: "w".into(), line: "adds x".into(), proposed: "2026-12-02 00:05".into() };
         let mut waiting = crate::proposals::Proposals::default();
         waiting.add(row("2026-12-01.md#07:56", "pantry"));
         // For a log the note has already, a copy, and a note that is gone: not shown.
-        waiting.add(row("2026-11-30.md#10:00", "Kyoto trip"));
+        waiting.add(row("2026-11-30.md#10:00", "Kotor trip"));
         waiting.add(row("2026-12-01.md#07:56", "Docs copy"));
         waiting.add(row("2026-12-01.md#07:56", "Gone"));
         fs::write(dir.path().join(crate::proposals::PATH), waiting.to_json()).unwrap();
         let recent = journal.recent_notes_since("2026-11-18");
         assert_eq!(
             recent.iter().map(|r| (r.name.as_str(), r.title.as_str(), r.why, r.at.as_str(), r.new, r.proposals.len())).collect::<Vec<_>>(),
-            [("pantry", "pantry", crate::proposals::Why::Check, "2026-12-02 00:05", 0, 1), ("Kyoto trip", "Kyoto", crate::proposals::Why::Comment, "2026-12-01 21:44", 1, 0)]
+            [("pantry", "pantry", crate::proposals::Why::Check, "2026-12-02 00:05", 0, 1), ("Kotor trip", "Kotor", crate::proposals::Why::Comment, "2026-12-01 21:44", 1, 0)]
         );
         // Long past the comment: only the note with a proposal to check is recent.
         assert_eq!(journal.recent_notes_since("2027-03-01").into_iter().map(|r| r.name).collect::<Vec<_>>(), ["pantry"]);

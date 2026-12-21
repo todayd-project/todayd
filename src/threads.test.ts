@@ -436,7 +436,7 @@ describe("drawing", () => {
   });
 
   it("puts Reply… under the entry's last line, a link's icon left in the line (the developer's screenshots, 2026-11-23 and 24)", () => {
-    const linked = `<!-- entry 09:12 -->\nQ?\n[Kyoto](notes/Kyoto.md)\n`;
+    const linked = `<!-- entry 09:12 -->\nQ?\n[Kotor](notes/Kotor.md)\n`;
     const view = new EditorView({
       state: EditorState.create({ doc: linked, extensions: [markdown({ base: markdownLanguage }), entries, dayLog({ date: today, today: true, dayStart: () => 0 }), hideMarkup, markLinkKinds.of("journal")] }),
       parent: document.body,

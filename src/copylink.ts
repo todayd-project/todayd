@@ -1,7 +1,7 @@
 // Copy link (2026-11-21, the developer: copy a log's or a note's link, to
 // paste it in a note or a day and reflect on it there). What is copied is
 // a markdown link written from the journal's root, as a day writes it:
-// `[Call the dentist](2026-11-21.md#09:00)`, `[Kyoto trip](notes/Kyoto.md)`.
+// `[Call the dentist](2026-11-21.md#09:00)`, `[Kotor trip](notes/Kotor.md)`.
 // Pasted into a note's document it is rewritten from that folder
 // (`fromRootLinks`), as an image's link is (`fromFolder` in images.ts).
 //
@@ -139,7 +139,7 @@ const FROM_ROOT = /^(?:\d{4}-\d{2}-\d{2}\.md(?:#[^)\s]*)?|(?:notes|reminders|att
 
 /**
  * `text`'s links written from the journal's root, rewritten for a file in
- * `dir` (`notes/`): beside it when in the same folder (`Kyoto.md`), else
+ * `dir` (`notes/`): beside it when in the same folder (`Kotor.md`), else
  * up and over (`../2026-11-21.md#09:00`). Anything else as it is.
  */
 export function fromRootLinks(text: string, dir: string): string {

@@ -141,18 +141,18 @@ fn own_file(target: &str) -> bool {
 mod tests {
     use super::*;
 
-    const CHAT: &str = "<!-- entry 2026-11-07 09:00 done -->\nWhich train from **KIX**?\n<!-- reply 2026-11-07 09:01 by a1 \"Iris\" -->\nThe Haruka, then <b>change</b>.\n<!-- entry 2026-11-07 09:05 sent -->\nAnd back?\n";
+    const CHAT: &str = "<!-- entry 2026-11-07 09:00 done -->\nWhich train from **TIV**?\n<!-- reply 2026-11-07 09:01 by a1 \"Iris\" -->\nThe shuttle, then <b>change</b>.\n<!-- entry 2026-11-07 09:05 sent -->\nAnd back?\n";
 
     #[test]
     fn a_threads_posts_in_file_order() {
         let found = thread(CHAT, "2026-11-07T09:00");
         assert_eq!(found.iter().map(|m| (m.mine, m.at.as_str(), m.text.as_str())).collect::<Vec<_>>(), [
-            (true, "2026-11-07 09:00", "Which train from **KIX**?"),
-            (false, "2026-11-07 09:01", "The Haruka, then <b>change</b>."),
+            (true, "2026-11-07 09:00", "Which train from **TIV**?"),
+            (false, "2026-11-07 09:01", "The shuttle, then <b>change</b>."),
         ]);
-        assert_eq!(found[0].html, "<p>Which train from <strong>KIX</strong>?</p>\n");
+        assert_eq!(found[0].html, "<p>Which train from <strong>TIV</strong>?</p>\n");
         // HTML in a post is text, not markup.
-        assert_eq!(found[1].html, "<p>The Haruka, then &lt;b&gt;change&lt;/b&gt;.</p>\n");
+        assert_eq!(found[1].html, "<p>The shuttle, then &lt;b&gt;change&lt;/b&gt;.</p>\n");
         assert!(thread(CHAT, "2026-11-07T08:00").is_empty() && thread("", "09:00").is_empty());
     }
 
@@ -176,7 +176,7 @@ mod tests {
             assert!(!html.contains("<a"), "{target}: {html}");
             assert!(html.contains("See the source here"), "{target}: {html}");
         }
-        for target in ["https://example.com/a?b=c#d", "http://example.com", "mailto:kim@example.com", "../2026-11-07.md#13:54", "Kyoto%20trip.md", "#heading", "notes/a:b.md"] {
+        for target in ["https://example.com/a?b=c#d", "http://example.com", "mailto:kim@example.com", "../2026-11-07.md#13:45", "Kotor%20trip.md", "#heading", "notes/a:b.md"] {
             let html = html(&format!("[words]({target})"));
             assert!(html.contains("<a href="), "{target}: {html}");
         }

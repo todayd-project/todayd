@@ -89,7 +89,7 @@ afterEach(() => {
 
 describe("the Reminders view", () => {
   it("scrolls to a reminder opened from search and flashes it, a done one unfolding Completed", async () => {
-    rows = [row("Call mom", "today", "Today 9:00"), row("Book the ryokan", "done", "Sat 7 Nov 9:00")];
+    rows = [row("Call mom", "today", "Today 9:00"), row("Book the resort", "done", "Sat 7 Nov 9:00")];
     let flashed = 0;
     await act(async () =>
       root.render(

@@ -819,7 +819,7 @@ export interface Proposal {
 /** One link a note's text makes (core `links::Link`, epic links): to a log, a day, a note or a web page. */
 export interface NoteLink {
   kind: "log" | "day" | "note" | "web";
-  /** From the journal's root, `%20` decoded, its anchor kept: `2026-12-03.md#01:01`, `notes/Kyoto trip.md#Plan`; a page's address. */
+  /** From the journal's root, `%20` decoded, its anchor kept: `2026-12-03.md#01:01`, `notes/Kotor trip.md#Plan`; a page's address. */
   target: string;
   words: string;
 }

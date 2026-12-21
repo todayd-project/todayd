@@ -407,7 +407,7 @@ pub struct WorkflowSummary {
     #[serde(default)]
     pub gone: String,
     /// Where it was asked for: words and a link target the app opens
-    /// (`2026-11-09.md#12:28`, `notes/Kyoto%20trip.md`); `None` when gone.
+    /// (`2026-11-09.md#12:28`, `notes/Kotor%20trip.md`); `None` when gone.
     pub from: Option<WorkflowLink>,
     pub steps: Vec<WorkflowStep>,
     /// Why it stopped, how it ended, or what it waits behind.
@@ -441,7 +441,7 @@ pub struct WorkflowStep {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct WorkflowWait {
     pub title: String,
-    /// The note's page: `notes/Kyoto%20trip.md`.
+    /// The note's page: `notes/Kotor%20trip.md`.
     pub target: String,
     pub left: usize,
 }
@@ -585,7 +585,7 @@ pub struct NotePast {
 
 /// Where a change to a note's document came from: `thread` (under the
 /// note), `day` (a thread on a day) or `merge`, its first words, and a link
-/// the app opens (`notes/Kyoto%20trip/threads.md#2026-11-30T12:31`,
+/// the app opens (`notes/Kotor%20trip/threads.md#2026-11-30T12:31`,
 /// `2026-11-30.md#12:31`).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct NoteFrom {

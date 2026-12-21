@@ -247,19 +247,19 @@ function startCredits(info: AgentInfo): string {
  * narrative", a simple trip being planned): a post, a later thought in its thread, a question to the agent
  * there, and the thread become a note, which is what the app is for.
  */
-const TRIP_POST = "Thinking about **Kyoto** this spring\n- see the cherry blossoms\n- stay near the old town\n- a day trip to Nara";
+const TRIP_POST = "Thinking about **Kotor** this spring\n- see the cherry blossoms\n- stay near the old town\n- a day trip to Budva";
 const TRIP_REPLY = "Checked the forecast: the blossoms peak around March 28. Going that week, 4 nights.";
 const TRIP_ASK = "what shouldn't we miss in 4 days?";
 const TRIP_KEEP = "Yes. And keep all of this in a note.";
-const TRIP_KEPT = "Done: it's in Kyoto trip. I'll add to it as you write more.";
+const TRIP_KEPT = "Done: it's in Kotor trip. I'll add to it as you write more.";
 /** The note the thread became: every line of it from a post above. */
 const TRIP_NOTE: [string, string][] = [
   ["When", "the week of March 28, 4 nights"],
   ["Stay", "near the old town"],
-  ["See", "the Philosopher's Path, Fushimi Inari, Nishiki market"],
-  ["Day trip", "Nara"],
+  ["See", "the Ladder of Kotor, St John's fortress, the old market"],
+  ["Day trip", "Budva"],
 ];
-const TRIP_ANSWER = "The Philosopher's Path for the blossoms, Fushimi Inari early, Nishiki market, and Nara for your day trip. Want a day-by-day plan?";
+const TRIP_ANSWER = "The Ladder of Kotor for the blossoms, St John's fortress early, the old market, and Budva for your day trip. Want a day-by-day plan?";
 
 /** One post of a demo: its time, who wrote it (an agent's name, or mine), whether it is typed out or shows at once, and whether it is a reply. */
 type DemoPost = {
@@ -409,7 +409,7 @@ function MeetDialog({ name, info, lessons, onClose }: { name: string; info: Agen
       </p>
       <LogDemo
         playing={page === 0}
-        label="An example post: Thinking about Kyoto this spring, with a list: see the cherry blossoms, stay near the old town, a day trip to Nara."
+        label="An example post: Thinking about Kotor this spring, with a list: see the cherry blossoms, stay near the old town, a day trip to Budva."
         posts={[{ time: "09:12", typed: true, text: TRIP_POST }]}
       />
     </>,
@@ -418,7 +418,7 @@ function MeetDialog({ name, info, lessons, onClose }: { name: string; info: Agen
       <p>Come back to a thought any time: Reply… adds to it, right under it.</p>
       <LogDemo
         playing={page === 1}
-        label="An example thread: the morning's post about Kyoto, and a reply in the afternoon: the blossoms peak around March 28, going that week, 4 nights."
+        label="An example thread: the morning's post about Kotor, and a reply in the afternoon: the blossoms peak around March 28, going that week, 4 nights."
         posts={[
           { time: "09:12", text: TRIP_POST },
           { time: "14:40", typed: true, reply: true, text: TRIP_REPLY },
@@ -453,12 +453,12 @@ function MeetDialog({ name, info, lessons, onClose }: { name: string; info: Agen
       </p>
       <LogDemo
         playing={page === 3}
-        label={`The thread goes on: ${TRIP_KEEP} ${name} answers: ${TRIP_KEPT} The note Kyoto trip then holds: ${TRIP_NOTE.map((line) => line.join(" ")).join("; ")}.`}
+        label={`The thread goes on: ${TRIP_KEEP} ${name} answers: ${TRIP_KEPT} The note Kotor trip then holds: ${TRIP_NOTE.map((line) => line.join(" ")).join("; ")}.`}
         posts={[
-          { time: "09:12", earlier: true, text: "Thinking about Kyoto this spring" },
+          { time: "09:12", earlier: true, text: "Thinking about Kotor this spring" },
           { time: "14:43", typed: true, reply: true, text: TRIP_KEEP },
           { time: "14:43", agent: name, reply: true, text: TRIP_KEPT },
-          { time: "", text: "", note: { title: "Kyoto trip", lines: TRIP_NOTE } },
+          { time: "", text: "", note: { title: "Kotor trip", lines: TRIP_NOTE } },
         ]}
       />
     </>,

@@ -83,7 +83,7 @@ fn a_journal_comes_back_from_the_object_store_alone() {
     pod.put("2026-11-17.md", "## 09:00\nYesterday\n");
     pod.put("2026-11-18.md", "## 09:00\nFirst\n");
     pod.put("2026-11-18.md", "## 09:00\nFirst\n\n## 10:00\nSecond\n");
-    pod.put("notes/Trips.md", "# Trips\nKyoto in spring\n");
+    pod.put("notes/Trips.md", "# Trips\nKotor in spring\n");
     pod.put("attachments/2026-11-18/photo.png", "not really a png");
     let gone = pod.put("2026-11-16.md", "## 08:00\nA mistake\n");
     pod.store.delete("2026-11-16.md", gone, "desk").unwrap();
@@ -97,7 +97,7 @@ fn a_journal_comes_back_from_the_object_store_alone() {
     assert_eq!(files(&after), files(&before));
     assert_eq!(pod.text("2026-11-18.md").as_deref(), Some("## 09:00\nFirst\n\n## 10:00\nSecond\n"));
     assert_eq!(pod.text("2026-09-30.md").as_deref(), Some("## 09:00\nSeptember\n"));
-    assert_eq!(pod.text("notes/Trips.md").as_deref(), Some("# Trips\nKyoto in spring\n"));
+    assert_eq!(pod.text("notes/Trips.md").as_deref(), Some("# Trips\nKotor in spring\n"));
     assert_eq!(pod.text("2026-11-16.md"), None);
     // The text is in the folder, as the pod's code expects; an attachment
     // is left in the object store until asked for, and is no deletion.
@@ -141,8 +141,8 @@ fn a_part_of_the_prompts_log_is_never_in_the_folder_and_is_read_when_asked_for()
 fn the_object_store_holds_nothing_readable() {
     let objects = Arc::new(Memory::new());
     let pod = start(&objects);
-    pod.put("2026-11-18.md", "## 09:00\nA secret about Kyoto\n");
-    pod.put("notes/Kyoto.md", "# Kyoto\nA secret\n");
+    pod.put("2026-11-18.md", "## 09:00\nA secret about Kotor\n");
+    pod.put("notes/Kotor.md", "# Kotor\nA secret\n");
     pod.put("2026-09-30.md", "## 09:00\nAn old secret\n");
     drop(pod);
     // September is packed at the next start.
@@ -150,7 +150,7 @@ fn the_object_store_holds_nothing_readable() {
     assert!(!objects.names().is_empty());
     for name in objects.names() {
         let bytes = objects.raw(&name).unwrap();
-        for word in ["secret", "Kyoto", "2026-11-18", "notes", "desk", "sha256"] {
+        for word in ["secret", "Kotor", "2026-11-18", "notes", "desk", "sha256"] {
             assert!(!name.contains(word), "{name}");
             assert!(!bytes.windows(word.len()).any(|w| w == word.as_bytes()), "{word} in {name}");
         }
@@ -803,13 +803,13 @@ fn a_kept_journal_is_exported_to_its_repo_when_asked_and_only_then() {
     journal.store.put("2026-11-18.md", b"## 09:00\nAt work\n\n## 10:00\nStill\n", Expect::Rev(rev), None, "desk").unwrap();
     assert_eq!(git(remote.path(), &["rev-list", "--count", "main"]).trim(), "1");
     // What waits, by kind: the day changed; a note's document and its threads, once.
-    journal.store.put("notes/Kyoto.md", b"# Kyoto\n", Expect::New, None, "desk").unwrap();
-    journal.store.put("notes/Kyoto/threads.md", b"## 10:00\nWhere to stay?\n", Expect::New, None, "desk").unwrap();
+    journal.store.put("notes/Kotor.md", b"# Kotor\n", Expect::New, None, "desk").unwrap();
+    journal.store.put("notes/Kotor/threads.md", b"## 10:00\nWhere to stay?\n", Expect::New, None, "desk").unwrap();
     // The prompts log isn't exported, so it never waits.
     journal.store.put(".todayd/prompts/2026-11-18.jsonl", b"{}\n", Expect::New, None, "desk").unwrap();
     let pending = journal.storage_info().unwrap().pending.unwrap();
     assert_eq!((pending.days, pending.notes, pending.images, pending.other), (1, 1, 0, 0));
-    assert_eq!(journal.export_storage().unwrap().unwrap().written, ["2026-11-18.md", "notes/Kyoto.md", "notes/Kyoto/threads.md"]);
+    assert_eq!(journal.export_storage().unwrap().unwrap().written, ["2026-11-18.md", "notes/Kotor.md", "notes/Kotor/threads.md"]);
     assert_eq!(git(remote.path(), &["rev-list", "--count", "main"]).trim(), "2");
     assert_eq!(journal.storage_info().unwrap().pending, Some(Default::default()));
     // A deleted photo waits too: the repo still has it.

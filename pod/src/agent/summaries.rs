@@ -607,24 +607,24 @@ mod tests {
         let start = Instant::now();
         let at = |minutes: u64| start + Duration::from_secs(minutes * 60);
         // First seen (a restart): quiet.
-        assert!(changes.quiet("Kyoto", "## Stay\n", at(0)));
+        assert!(changes.quiet("Kotor", "## Stay\n", at(0)));
         // Its document changed: not quiet for 5 minutes.
-        assert!(!changes.quiet("Kyoto", "## Stay\n\nA ryokan.\n", at(5)));
-        assert!(!changes.quiet("Kyoto", "## Stay\n\nA ryokan.\n", at(8)));
-        assert!(changes.quiet("Kyoto", "## Stay\n\nA ryokan.\n", at(10)));
+        assert!(!changes.quiet("Kotor", "## Stay\n\nA resort.\n", at(5)));
+        assert!(!changes.quiet("Kotor", "## Stay\n\nA resort.\n", at(8)));
+        assert!(changes.quiet("Kotor", "## Stay\n\nA resort.\n", at(10)));
         // The routine only sees documents: a summary written changes nothing here.
-        assert!(changes.quiet("Kyoto", &notes::document("---\nsummary: A ryokan.\n---\n\n## Stay\n\nA ryokan.\n"), at(11)));
+        assert!(changes.quiet("Kotor", &notes::document("---\nsummary: A resort.\n---\n\n## Stay\n\nA resort.\n"), at(11)));
     }
 
-    const KYOTO: &str = "---\ntitle: Kyoto\nstatus: active\n---\n\n> Our stay and two dinners.\n\n## Stay\n\nA ryokan ([x](../2026-11-07.md#13:54)).\n\n## Dinners\n\n- Hanamidou\n- Mizutei\n";
+    const KOTOR: &str = "---\ntitle: Kotor\nstatus: active\n---\n\n> Our stay and two dinners.\n\n## Stay\n\nA resort ([x](../2026-11-07.md#13:45)).\n\n## Dinners\n\n- Hanamidou\n- Mizutei\n";
 
     #[test]
     fn what_the_routine_does_with_a_note() {
         // It has a line: checked only when due, however its document changed.
-        assert_eq!(next(KYOTO), Next::Check);
-        assert_eq!(next(&KYOTO.replace("- Mizutei", "- Mizutei\n- Grams\n- Ramen Taro\n\n## Bookings\n\n- flights")), Next::Check);
+        assert_eq!(next(KOTOR), Next::Check);
+        assert_eq!(next(&KOTOR.replace("- Mizutei", "- Mizutei\n- Grams\n- Ramen Taro\n\n## Bookings\n\n- flights")), Next::Check);
         // Deleted: a fresh one.
-        assert_eq!(next(&KYOTO.replace("> Our stay and two dinners.\n\n", "")), Next::Write);
+        assert_eq!(next(&KOTOR.replace("> Our stay and two dinners.\n\n", "")), Next::Write);
         // In the front matter, from before TC-8: moved into the document, with
         // no call; a `>` line I wrote already stays, mine.
         let front = "---\nsummary: \"Samarkand: the ruins.\"\nstatus: active\n---\n\n## Samarkand\n\n- The old city.\n";
@@ -644,9 +644,9 @@ mod tests {
         // its first log, waiting in New or merged (one note, Q1).
         assert_eq!(next("---\nkind: note\nstatus: active\n---\n\nmy text\n"), Next::Nothing);
         assert_eq!(next("---\nstatus: active\n---\n\nmy text\n"), Next::Nothing);
-        assert_eq!(next("---\nstatus: active\n---\n\n## New\n\n- [Ryokan](../2026-11-08.md#12:40)\n\nmy text\n"), Next::Write);
+        assert_eq!(next("---\nstatus: active\n---\n\n## New\n\n- [Resort](../2026-11-08.md#12:40)\n\nmy text\n"), Next::Write);
         // A log its document links (epic links, LINK-4).
-        assert_eq!(next("---\nstatus: active\n---\n\nmy text ([Ryokan](../2026-11-08.md#12:40))\n"), Next::Write);
+        assert_eq!(next("---\nstatus: active\n---\n\nmy text ([Resort](../2026-11-08.md#12:40))\n"), Next::Write);
     }
 
     /// A note's file with `new` waiting in New (target, mark) and `sources` merged: linked by its document.
@@ -724,10 +724,10 @@ mod tests {
     #[test]
     fn a_check_reads_the_headings_and_the_corrections_not_the_document() {
         let corrections = [Correction { target: "a".into(), label: "the chat froze".into(), missed: true }, Correction { target: "b".into(), label: "a new phone".into(), missed: false }];
-        let asked = request("Kyoto file", KYOTO, &corrections);
-        assert_eq!(asked, "<note title=\"Kyoto\"><line>Our stay and two dinners.</line></note>\n\n<headings>\nStay\nDinners\n</headings>\n\n<missed>\n- the chat froze\n</missed>\n\n<wrong>\n- a new phone\n</wrong>\n");
+        let asked = request("Kotor file", KOTOR, &corrections);
+        assert_eq!(asked, "<note title=\"Kotor\"><line>Our stay and two dinners.</line></note>\n\n<headings>\nStay\nDinners\n</headings>\n\n<missed>\n- the chat froze\n</missed>\n\n<wrong>\n- a new phone\n</wrong>\n");
         // No line yet: the document, to find what the note is for.
-        let first = request("Kyoto", &KYOTO.replace("> Our stay and two dinners.\n\n", ""), &[]);
-        assert!(first.starts_with("<note title=\"Kyoto\"></note>\n\n<document>\n## Stay\n\nA ryokan (") && !first.contains("Sources") && !first.contains("<headings>"), "{first}");
+        let first = request("Kotor", &KOTOR.replace("> Our stay and two dinners.\n\n", ""), &[]);
+        assert!(first.starts_with("<note title=\"Kotor\"></note>\n\n<document>\n## Stay\n\nA resort (") && !first.contains("Sources") && !first.contains("<headings>"), "{first}");
     }
 }

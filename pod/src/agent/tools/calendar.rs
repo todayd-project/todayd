@@ -348,9 +348,9 @@ mod tests {
         let off = draft(json!({ "title": "Day off", "date": "2026-11-06" }));
         assert!(off.link().ends_with("&dates=20261106%2F20261107"), "{}", off.link());
         assert_eq!(off.when_words(), "today, all day");
-        let trip = draft(json!({ "title": "Kyoto [trip]", "date": "2026-12-26", "end_date": "2026-12-28" }));
+        let trip = draft(json!({ "title": "Kotor [trip]", "date": "2026-12-26", "end_date": "2026-12-28" }));
         assert!(trip.link().ends_with("&dates=20261226%2F20261229"), "{}", trip.link());
-        assert!(trip.told().contains("[Add to Google Calendar: Kyoto trip]("), "{}", trip.told());
+        assert!(trip.told().contains("[Add to Google Calendar: Kotor trip]("), "{}", trip.told());
         // Over two days by the clock.
         assert_eq!(draft(json!({ "title": "Flight", "date": "2026-11-07", "start": "23:10", "end": "06:40", "end_date": "2026-11-09" })).when, When::Times(at(7, 23, 10), at(9, 6, 40)));
     }

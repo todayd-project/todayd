@@ -35,7 +35,7 @@ describe("a note's times at its foot", async () => {
   const { setNoteFoot, noteFoot } = await import("./notetimes");
 
   it("draws them after the last line, changes them, and writes nothing", () => {
-    const doc = "## Stay\n\nA ryokan.\n";
+    const doc = "## Stay\n\nA resort.\n";
     const view = new EditorView({ state: EditorState.create({ doc, extensions: noteFoot("Created 3 Nov") }), parent: document.body });
     const foot = () => view.contentDOM.querySelector(".cm-note-times");
     expect(foot()?.textContent).toBe("Created 3 Nov");
@@ -54,7 +54,7 @@ describe("a note's times at its foot", async () => {
     expect(foot()).toBeNull();
     view.dispatch({ changes: { from: 0, insert: " \n" } });
     expect(foot()).toBeNull();
-    view.dispatch({ changes: { from: 0, insert: "Kyoto" } });
+    view.dispatch({ changes: { from: 0, insert: "Kotor" } });
     expect(foot()?.textContent).toBe("Created 1 Dec");
     view.dispatch({ changes: { from: 0, to: view.state.doc.length } });
     expect(foot()).toBeNull();

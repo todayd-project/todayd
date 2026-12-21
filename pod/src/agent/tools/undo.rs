@@ -340,31 +340,31 @@ mod tests {
     #[test]
     fn cancel_says_what_it_will_undo_alike_changes_counted_together() {
         let effects = [
-            Effect::OffersBack { note: s("Kyoto"), n: 2 },
+            Effect::OffersBack { note: s("Kotor"), n: 2 },
             Effect::RemovesReminder { list: s("Default Reminders") },
-            Effect::Deletes { note: s("Osaka") },
+            Effect::Deletes { note: s("Ostia") },
             Effect::RemovesReminder { list: s("Default Reminders") },
-            Effect::OffersBack { note: s("Kyoto"), n: 1 },
-            Effect::Fields { note: s("Kyoto"), fields: vec![s("title")] },
-            Effect::Fields { note: s("Kyoto"), fields: vec![s("description"), s("title")] },
-            Effect::OutOfNew { note: s("Kyoto") },
-            Effect::OutOfNew { note: s("Kyoto") },
-            Effect::Withdraws { note: s("Kyoto"), n: 1 },
+            Effect::OffersBack { note: s("Kotor"), n: 1 },
+            Effect::Fields { note: s("Kotor"), fields: vec![s("title")] },
+            Effect::Fields { note: s("Kotor"), fields: vec![s("description"), s("title")] },
+            Effect::OutOfNew { note: s("Kotor") },
+            Effect::OutOfNew { note: s("Kotor") },
+            Effect::Withdraws { note: s("Kotor"), n: 1 },
         ];
         assert_eq!(words(&effects), [
-            "offers 3 changes back on Kyoto, for you to approve",
+            "offers 3 changes back on Kotor, for you to approve",
             "removes 2 reminders from Default Reminders",
-            "deletes the note Osaka",
-            "puts back Kyoto's title and description",
-            "takes 2 logs out of Kyoto's New",
-            "withdraws 1 suggestion waiting on Kyoto",
+            "deletes the note Ostia",
+            "puts back Kotor's title and description",
+            "takes 2 logs out of Kotor's New",
+            "withdraws 1 suggestion waiting on Kotor",
         ]);
     }
 
     #[test]
     fn what_an_undo_leaves_is_said_with_why() {
-        let effects = [Effect::Stays { what: s("the note Osaka"), why: s("changed since it was made") }, Effect::Fields { note: s("Kyoto"), fields: vec![s("title"), s("description"), s("format")] }, Effect::IntoNew { note: s("Kyoto") }];
-        assert_eq!(words(&effects), ["leaves the note Osaka as it is: changed since it was made", "puts back Kyoto's title, description and format", "puts 1 log back in Kyoto's New"]);
+        let effects = [Effect::Stays { what: s("the note Ostia"), why: s("changed since it was made") }, Effect::Fields { note: s("Kotor"), fields: vec![s("title"), s("description"), s("format")] }, Effect::IntoNew { note: s("Kotor") }];
+        assert_eq!(words(&effects), ["leaves the note Ostia as it is: changed since it was made", "puts back Kotor's title, description and format", "puts 1 log back in Kotor's New"]);
         assert!(words(&[]).is_empty());
     }
 }

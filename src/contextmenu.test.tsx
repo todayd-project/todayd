@@ -58,7 +58,7 @@ describe("the right-click menu", () => {
       const item = [...document.querySelectorAll<HTMLElement>('[role="menu"] button')].find((b) => b.textContent === "Open link")!;
       return [...item.querySelector("svg")!.classList].find((c) => c.startsWith("lucide-") && c !== "lucide-icon");
     };
-    expect([await icon("https://x.com"), await icon("2026-11-09.md#08:00"), await icon("notes/kyoto-trip.md"), await icon("reminders/Errands.md")]).toEqual([
+    expect([await icon("https://x.com"), await icon("2026-11-09.md#08:00"), await icon("notes/kotor-trip.md"), await icon("reminders/Errands.md")]).toEqual([
       "lucide-square-arrow-out-up-right", "lucide-notebook-pen", "lucide-layers", "lucide-bell-dot",
     ]);
   });

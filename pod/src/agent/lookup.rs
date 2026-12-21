@@ -409,11 +409,11 @@ mod tests {
     fn the_numbers_an_answer_names_become_links_written_here() {
         let passages = [
             passage("Dec 11, 23:14", "2026-12-11.md#23:14", "https://x.com/alexm/status/1 Saved [Notes on Slow Reading](https://writer.example/writes.html)"),
-            passage("Kyoto and Nikko trip", "notes/Kyoto%20and%20Nikko%20trip.md", "Hikari 41"),
+            passage("Kotor and Nikko trip", "notes/Kotor%20and%20Nikko%20trip.md", "Regional 41"),
         ];
         assert_eq!(
-            linked("The latest was \"Notes on Slow Reading\" [1]. It is at https://writer.example/writes.html. [1] The train is Hikari 41 [2, 1].", &passages).as_deref(),
-            Some("The latest was \"Notes on Slow Reading\" [Dec 11, 23:14](2026-12-11.md#23:14). It is at https://writer.example/writes.html. The train is Hikari 41 [Kyoto and Nikko trip](notes/Kyoto%20and%20Nikko%20trip.md) [Dec 11, 23:14](2026-12-11.md#23:14).")
+            linked("The latest was \"Notes on Slow Reading\" [1]. It is at https://writer.example/writes.html. [1] The train is Regional 41 [2, 1].", &passages).as_deref(),
+            Some("The latest was \"Notes on Slow Reading\" [Dec 11, 23:14](2026-12-11.md#23:14). It is at https://writer.example/writes.html. The train is Regional 41 [Kotor and Nikko trip](notes/Kotor%20and%20Nikko%20trip.md) [Dec 11, 23:14](2026-12-11.md#23:14).")
         );
     }
 
@@ -477,7 +477,7 @@ mod tests {
     #[test]
     fn facts_are_one_more_passage_linked_as_their_file() {
         assert_eq!(facts(" \n"), None);
-        let passage = facts("- Harbor Osaka confirmation #1000000001 ([from](../2026-11-28.md#12:30))\n").unwrap();
+        let passage = facts("- Harbor Ostia confirmation #1000000001 ([from](../2026-11-28.md#12:30))\n").unwrap();
         assert_eq!((passage.label.as_str(), passage.target.as_str()), ("Facts", "memory/Facts.md"));
         assert!(passage.text.contains("#1000000001") && !passage.text.contains("2026-11-28"), "{}", passage.text);
         assert_eq!(linked("The confirmation is #1000000001 [1].", &[passage]).as_deref(), Some("The confirmation is #1000000001 [Facts](memory/Facts.md)."));
@@ -489,20 +489,20 @@ mod tests {
         std::fs::create_dir_all(dir.path().join("memory")).unwrap();
         let write = |text: &str| std::fs::write(dir.path().join(memory::path(memory::FACTS)), text).unwrap();
         // Small: whole, whatever was typed.
-        let small = "- Harbor Osaka confirmation #1000000001\n- The bike lock opens with 4417\n";
+        let small = "- Harbor Ostia confirmation #1000000001\n- The bike pump is in the green shed\n";
         write(small);
-        let passage = facts_for(small, dir.path(), "bike lock").unwrap();
-        assert!(passage.text.contains("#1000000001") && passage.text.contains("4417"), "{}", passage.text);
+        let passage = facts_for(small, dir.path(), "bike pump").unwrap();
+        assert!(passage.text.contains("#1000000001") && passage.text.contains("green shed"), "{}", passage.text);
         // Past what a prompt takes: the lines found, without their sources, and no passage when none is.
-        let long = format!("{small}{}", (0..remembered::FACTS_GIVEN / 20).map(|n| format!("- The locker {n} is on floor {n} ([from](../2026-11-28.md#12:30))\n")).collect::<String>());
+        let long = format!("{small}{}", (0..remembered::FACTS_GIVEN / 20).map(|n| format!("- The pumpkin {n} is on shelf {n} ([from](../2026-11-28.md#12:30))\n")).collect::<String>());
         write(&long);
-        let passage = facts_for(&long, dir.path(), "what opens the bike lock").unwrap();
+        let passage = facts_for(&long, dir.path(), "where is the bike pump").unwrap();
         // The one with the most of the words first; weaker matches after it, to `MAX_FACTS` in all.
-        assert_eq!((passage.text.lines().next(), passage.text.lines().count()), (Some("- The bike lock opens with 4417"), MAX_FACTS));
+        assert_eq!((passage.text.lines().next(), passage.text.lines().count()), (Some("- The bike pump is in the green shed"), MAX_FACTS));
         assert!(!passage.text.contains("#1000000001"), "{}", passage.text);
-        let lockers = facts_for(&long, dir.path(), "locker").unwrap();
-        assert_eq!(lockers.text.lines().count(), MAX_FACTS);
-        assert!(!lockers.text.contains("2026-11-28"), "{}", lockers.text);
-        assert_eq!(facts_for(&long, dir.path(), "ryokan"), None);
+        let pumpkins = facts_for(&long, dir.path(), "pumpkin").unwrap();
+        assert_eq!(pumpkins.text.lines().count(), MAX_FACTS);
+        assert!(!pumpkins.text.contains("2026-11-28"), "{}", pumpkins.text);
+        assert_eq!(facts_for(&long, dir.path(), "resort"), None);
     }
 }

@@ -24,7 +24,7 @@ HTMLElement.prototype.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 
 HTMLElement.prototype.setPointerCapture = () => {};
 
 const note = (name: string, status: Note["status"] = "active"): Note => ({ name, title: name, summary: name, status, color: null, new: 0 });
-const notes = [note("Kyoto"), note("Issues"), note("Ideas"), note("X posts"), note("Old", "archived")];
+const notes = [note("Kotor"), note("Issues"), note("Ideas"), note("X posts"), note("Old", "archived")];
 
 async function show(onMove: (name: string, to: number) => void) {
   const { NoteList } = await import("./NoteList");
@@ -48,16 +48,16 @@ describe("the notes' order on the desktop", () => {
   it("drags a note by its handle to where it is dropped, shown at once", async () => {
     const moved: string[] = [];
     const { root, handle, order } = await show((name, to) => moved.push(`${name} ${to}`));
-    // Kyoto, from the top, dragged down past two rows (2.4 rows of 40px).
-    await act(async () => void handle("Kyoto")!.dispatchEvent(pointer("pointerdown", 100)));
-    await act(async () => void handle("Kyoto")!.dispatchEvent(pointer("pointermove", 196)));
-    await act(async () => void handle("Kyoto")!.dispatchEvent(pointer("pointerup", 196)));
-    expect(moved).toEqual(["Kyoto 2"]);
-    expect(order()).toEqual(["Issues", "Ideas", "Kyoto", "X posts"]);
+    // Kotor, from the top, dragged down past two rows (2.4 rows of 40px).
+    await act(async () => void handle("Kotor")!.dispatchEvent(pointer("pointerdown", 100)));
+    await act(async () => void handle("Kotor")!.dispatchEvent(pointer("pointermove", 196)));
+    await act(async () => void handle("Kotor")!.dispatchEvent(pointer("pointerup", 196)));
+    expect(moved).toEqual(["Kotor 2"]);
+    expect(order()).toEqual(["Issues", "Ideas", "Kotor", "X posts"]);
     // Dropped where it was: nothing moves.
     await act(async () => void handle("Issues")!.dispatchEvent(pointer("pointerdown", 100)));
     await act(async () => void handle("Issues")!.dispatchEvent(pointer("pointerup", 110)));
-    expect(moved).toEqual(["Kyoto 2"]);
+    expect(moved).toEqual(["Kotor 2"]);
     root.unmount();
   });
 
@@ -65,7 +65,7 @@ describe("the notes' order on the desktop", () => {
     const moved: string[] = [];
     const { root, handle } = await show((name, to) => moved.push(`${name} ${to}`));
     const key = (name: string, k: string) => act(async () => void handle(name)!.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true })));
-    await key("Kyoto", "ArrowUp");
+    await key("Kotor", "ArrowUp");
     await key("X posts", "ArrowDown");
     await key("Issues", "ArrowUp");
     expect(moved).toEqual(["Issues 0"]);
@@ -78,15 +78,15 @@ describe("the notes' order on a phone", () => {
   it("shows the handles only while Reorder is on", async () => {
     vi.doMock("./device", async (original) => ({ ...(await original<typeof import("./device")>()), isPhone: true }));
     const { host, root, handle } = await show(() => {});
-    expect(handle("Kyoto")).toBeNull();
+    expect(handle("Kotor")).toBeNull();
     const reorder = () => host.querySelector<HTMLButtonElement>('button[title="Reorder"]')!;
     // At the top, on the line with the filter and the "+": seen without scrolling to the list's end.
     expect(reorder().parentElement!.querySelector('[aria-label="Make a note"]')).not.toBeNull();
     await act(async () => reorder().click());
-    expect(handle("Kyoto")).not.toBeNull();
+    expect(handle("Kotor")).not.toBeNull();
     expect(reorder().textContent).toBe("Done");
     await act(async () => reorder().click());
-    expect(handle("Kyoto")).toBeNull();
+    expect(handle("Kotor")).toBeNull();
     root.unmount();
   });
 });

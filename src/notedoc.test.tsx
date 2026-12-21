@@ -11,7 +11,7 @@ import { describe, expect, it, vi } from "vitest";
 
 let loads = 0;
 /** What the note's file holds, for the next load. */
-let content = "## Stay\n\nA ryokan.\n";
+let content = "## Stay\n\nA resort.\n";
 let editorProps: Record<string, unknown> = {};
 vi.mock("./api", () => ({
   api: {
@@ -42,7 +42,7 @@ const filled: boolean[] = [];
 async function render(version = 0) {
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
-  const props = { name: "Kyoto", version, dark: false, sectionView: {} as never, onSectionView: () => {}, onDayLink: () => {}, onFileLink: () => {}, onTakeOutLog: () => Promise.resolve(), onError: () => {}, viewRef: { current: null }, today: "2026-11-21", onFilled: (f: boolean) => void filled.push(f) };
+  const props = { name: "Kotor", version, dark: false, sectionView: {} as never, onSectionView: () => {}, onDayLink: () => {}, onFileLink: () => {}, onTakeOutLog: () => Promise.resolve(), onError: () => {}, viewRef: { current: null }, today: "2026-11-21", onFilled: (f: boolean) => void filled.push(f) };
   await act(async () => root.render(<NoteDoc {...props} />));
   const again = (version: number) => act(async () => root.render(<NoteDoc {...props} version={version} />));
   return { host, root, again };
@@ -54,7 +54,7 @@ describe("a note's document over its thread", () => {
     expect(host.firstElementChild?.hasAttribute("data-editor")).toBe(true);
     expect(host.querySelector("button")).toBeNull();
     expect(editorProps.flow).toBe(true);
-    expect(editorProps.note).toBe("Kyoto");
+    expect(editorProps.note).toBe("Kotor");
     root.unmount();
   });
 
@@ -72,7 +72,7 @@ describe("a note's document over its thread", () => {
     await act(async () => (editorProps.onChange as () => void)());
     expect(filled).toEqual([false, true, false]);
     root.unmount();
-    content = "## Stay\n\nA ryokan.\n";
+    content = "## Stay\n\nA resort.\n";
     filled.length = 0;
     const again = await render();
     expect(filled).toEqual([true]);

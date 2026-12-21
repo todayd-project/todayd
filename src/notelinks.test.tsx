@@ -15,12 +15,12 @@ import { NoteFootLine, NoteLinkList, deleteMessage, footParts, type FootList } f
 
 const LINKS: Links = {
   sources: [
-    { kind: "log", target: "2026-12-03.md#01:01", words: "the ryokan's price" },
+    { kind: "log", target: "2026-12-03.md#01:01", words: "the resort's price" },
     { kind: "note", target: "notes/Packing.md#Coats", words: "Packing" },
     { kind: "web", target: "https://kadensho.example", words: "its site" },
   ],
   linked_from: [
-    { path: "notes/Osaka.md", title: "Osaka", index: false, archived: false, color: "teal" },
+    { path: "notes/Ostia.md", title: "Ostia", index: false, archived: false, color: "teal" },
     { path: "2026-12-02.md", title: "Wednesday, December 2", index: false, archived: false, color: null },
   ],
   said: "Linked from 1 note and 1 day",
@@ -88,14 +88,14 @@ describe("a foot part's list", () => {
   it("lists each link by its words with its kind, and opens each by a click", () => {
     list("sources");
     const sources = [...host.querySelectorAll("[data-sources] li")];
-    expect(sources.map((li) => li.textContent)).toEqual(["the ryokan's price", "Packing", "its site"]);
+    expect(sources.map((li) => li.textContent)).toEqual(["the resort's price", "Packing", "its site"]);
     expect(sources.map((li) => li.querySelector("[aria-label]")?.getAttribute("aria-label"))).toEqual(["A log", "A note", "A web page"]);
     for (const li of sources) click(li.querySelector("button"));
     list("linked_from");
     const from = [...host.querySelectorAll("[data-linked-from] li")];
-    expect(from.map((li) => li.textContent)).toEqual(["Osaka", "Wednesday, December 2"]);
+    expect(from.map((li) => li.textContent)).toEqual(["Ostia", "Wednesday, December 2"]);
     for (const li of from) click(li.querySelector("button"));
-    expect(opened).toEqual(["log 2026-12-03.md#01:01", "note notes/Packing.md#Coats", "web https://kadensho.example", "from notes/Osaka.md", "from 2026-12-02.md"]);
+    expect(opened).toEqual(["log 2026-12-03.md#01:01", "note notes/Packing.md#Coats", "web https://kadensho.example", "from notes/Ostia.md", "from 2026-12-02.md"]);
   });
 
   it("has an X on a log's row alone, which takes the log out; none on an archived note", () => {

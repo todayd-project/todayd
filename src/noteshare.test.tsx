@@ -58,8 +58,8 @@ const show = (ask = 0) =>
   act(async () =>
     root.render(
       <>
-        <NoteShare name="Kyoto trip" ask={ask} save={async () => void calls.push("saved")} onCanShare={(c) => can.push(c)} />
-        <NoteDot name="Kyoto trip" color="teal" />
+        <NoteShare name="Kotor trip" ask={ask} save={async () => void calls.push("saved")} onCanShare={(c) => can.push(c)} />
+        <NoteDot name="Kotor trip" color="teal" />
       </>,
     ),
   );
@@ -93,9 +93,9 @@ it("shares from the menu's line, saving first, then says so plainly", async () =
 
   await show(1);
   expect($("[data-share-box]")!.textContent).toContain("Anyone with the link can read this note");
-  await type("  Our week in Kyoto, for the grandparents. ");
+  await type("  Our week in Kotor, for the grandparents. ");
   await press("Share");
-  expect(calls).toEqual(["saved", "share Kyoto trip:   Our week in Kyoto, for the grandparents. "]);
+  expect(calls).toEqual(["saved", "share Kotor trip:   Our week in Kotor, for the grandparents. "]);
   // The mark by the title, the link in the box, and the row's mark in the list.
   expect($("[data-note-shared]")!.textContent).toContain("shared");
   expect($("[data-share-link]")!.textContent).toBe(LINK);
@@ -125,15 +125,15 @@ it("changes the description of a shared note, and holds one that is too long", a
   await type("x".repeat(501));
   expect(document.body.textContent).toContain("501 characters: 500 at most.");
   expect([...document.querySelectorAll("button")].find((b) => b.textContent === "Save description")!.disabled).toBe(true);
-  await type("Our week in Kyoto.");
+  await type("Our week in Kotor.");
   await press("Save description");
-  expect(calls).toEqual(["describe Kyoto trip: Our week in Kyoto."]);
+  expect(calls).toEqual(["describe Kotor trip: Our week in Kotor."]);
   expect(document.body.textContent).not.toContain("Save description");
 });
 
 it("stops sharing only after asking once more", async () => {
   pod = { offered: true, shared: { link: LINK, description: "", failed: "A picture is over 10 MB" } };
-  sharedNames = ["Kyoto trip"];
+  sharedNames = ["Kotor trip"];
   setSharedNotes(sharedNames);
   await show();
   expect($("[data-shared]")).not.toBeNull();
@@ -145,7 +145,7 @@ it("stops sharing only after asking once more", async () => {
   await press("Keep");
   await press("Stop sharing…");
   await press("Stop");
-  expect(calls).toEqual(["stop Kyoto trip"]);
+  expect(calls).toEqual(["stop Kotor trip"]);
   expect($("[data-note-shared]")).toBeNull();
   expect($("[data-share-box]")).toBeNull();
   expect($("[data-shared]")).toBeNull();
@@ -158,7 +158,7 @@ const { Dialogs } = await import("./dialog");
 
 it("archives a note that isn't shared without a word", async () => {
   await act(async () => root.render(<Dialogs />));
-  expect(await beforeArchive("Kyoto trip", "Kyoto trip")).toBe(true);
+  expect(await beforeArchive("Kotor trip", "Kotor trip")).toBe(true);
   expect(document.querySelector("[role=alertdialog]")).toBeNull();
   expect(calls).toEqual([]);
 });
@@ -166,13 +166,13 @@ it("archives a note that isn't shared without a word", async () => {
 it("asks before a shared note is archived: stop sharing, keep sharing, or neither", async () => {
   await act(async () => root.render(<Dialogs />));
   const asked = async (answer: string) => {
-    sharedNames = ["Kyoto trip"];
+    sharedNames = ["Kotor trip"];
     setSharedNotes(sharedNames);
     calls = [];
     let go: Promise<boolean>;
-    await act(async () => void (go = beforeArchive("Kyoto trip", "Kyoto")));
+    await act(async () => void (go = beforeArchive("Kotor trip", "Kotor")));
     const box = document.querySelector("[role=alertdialog]")!;
-    expect(box.textContent).toContain('"Kyoto" is shared on the web');
+    expect(box.textContent).toContain('"Kotor" is shared on the web');
     expect(box.textContent).toContain("Archived, it stays readable by its link.");
     await press(answer);
     return go!;
@@ -182,9 +182,9 @@ it("asks before a shared note is archived: stop sharing, keep sharing, or neithe
   expect(await asked("Archive, keep sharing")).toBe(true);
   expect(calls).toEqual([]);
   expect(await asked("Stop sharing and archive")).toBe(true);
-  expect(calls).toEqual(["stop Kyoto trip"]);
+  expect(calls).toEqual(["stop Kotor trip"]);
   // Stopped, its row has its dot again.
-  await act(async () => root.render(<NoteDot name="Kyoto trip" color="teal" />));
+  await act(async () => root.render(<NoteDot name="Kotor trip" color="teal" />));
   expect($("[data-shared]")).toBeNull();
 });
 
@@ -193,7 +193,7 @@ const { SharedNotes } = await import("./NoteShare");
 
 it("lists every shared note in settings, and stops one after asking once more", async () => {
   const all = [
-    { name: "Kyoto trip", title: "Kyoto", link: LINK, description: "" },
+    { name: "Kotor trip", title: "Kotor", link: LINK, description: "" },
     { name: "Foodies", title: "Foodies", link: "https://share.example.org/n/Yk3vP9aQ2mLr7TbY0cHd5w", description: "", failed: "A picture is over 10 MB" },
   ];
   let listed = { offered: true, shares: all };
@@ -207,11 +207,11 @@ it("lists every shared note in settings, and stops one after asking once more", 
   const opened: string[] = [];
   await act(async () => root.render(<SharedNotes onOpen={(name) => opened.push(name)} />));
   const rows = () => [...document.querySelectorAll<HTMLElement>("[data-shared-note]")];
-  expect(rows().map((r) => r.dataset.sharedNote)).toEqual(["Kyoto trip", "Foodies"]);
+  expect(rows().map((r) => r.dataset.sharedNote)).toEqual(["Kotor trip", "Foodies"]);
   expect(rows()[0].textContent).toContain(LINK);
   expect(rows()[1].textContent).toContain("A picture is over 10 MB");
-  await press("Kyoto");
-  expect(opened).toEqual(["Kyoto trip"]);
+  await press("Kotor");
+  expect(opened).toEqual(["Kotor trip"]);
 
   const inRow = (row: HTMLElement, words: string) => act(async () => [...row.querySelectorAll("button")].find((b) => b.textContent?.trim() === words)!.click());
   await inRow(rows()[1], "Stop sharing…");
@@ -221,7 +221,7 @@ it("lists every shared note in settings, and stops one after asking once more", 
   await inRow(rows()[1], "Stop sharing…");
   await inRow(rows()[1], "Stop");
   expect(calls).toEqual(["stop Foodies"]);
-  expect(rows().map((r) => r.dataset.sharedNote)).toEqual(["Kyoto trip"]);
+  expect(rows().map((r) => r.dataset.sharedNote)).toEqual(["Kotor trip"]);
 
   // None shared: said in a line. A pod that doesn't share: nothing at all.
   listed = { offered: true, shares: [] };

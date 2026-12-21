@@ -32,7 +32,7 @@ pub const IMAGE_MOST: usize = 10 * 1024 * 1024;
 pub const IMAGES_MOST: usize = 25 * 1024 * 1024;
 
 /// The journal's file that says which notes are shared, by their names
-/// (`{"notes": ["Kyoto trip"]}`). The pod alone writes it, from its own
+/// (`{"notes": ["Kotor trip"]}`). The pod alone writes it, from its own
 /// list, and it syncs: the app's list and the MCP server read it. It
 /// starts nothing: what is shared is what the pod's own list holds, and a
 /// name written here by another hand shares no note.
@@ -807,7 +807,7 @@ mod tests {
         bytes.windows(needle.len()).any(|w| w == needle)
     }
 
-    const NOTE: &str = "---\ntitle: Kyoto <trip>\nstatus: active\ncolor: amber\ncreated: 2026-11-03\nupdated: 2026-12-19\nmine: a line of my own\n---\n\n## New\n- [the ryokan answered](../2026-11-07.md#13:54)\n\n> A week in Kyoto in spring, what is booked and what isn't.\n\n## Plan\n\nFly to **KIX**, see [the log](../2026-11-07.md#13:54), [the day](../2026-11-08.md), [Osaka](Osaka%20trip.md) and [the temple](https://example.com/temple?a=1).\n\n<b>bold</b> and <script>alert(1)</script>\n\n[run](javascript:alert(1)) [mail](mailto:kim@example.com)\n\n![the gate](../attachments/2026-11-08/gate.png) <!-- shown -->\n![a drawing](../attachments/2026-11-08/plan.svg)\n![outside](../../outside/secret.png)\n![far](https://evil.example/p.png)\n\n[keep.zip](upload:7f3a9c21) <!-- 48 MB -->\n\n- [ ] book the train\n";
+    const NOTE: &str = "---\ntitle: Kotor <trip>\nstatus: active\ncolor: amber\ncreated: 2026-11-03\nupdated: 2026-12-19\nmine: a line of my own\n---\n\n## New\n- [the resort answered](../2026-11-07.md#13:45)\n\n> A week in Kotor in spring, what is booked and what isn't.\n\n## Plan\n\nFly to **TIV**, see [the log](../2026-11-07.md#13:45), [the day](../2026-11-08.md), [Ostia](Ostia%20trip.md) and [the temple](https://example.com/temple?a=1).\n\n<b>bold</b> and <script>alert(1)</script>\n\n[run](javascript:alert(1)) [mail](mailto:kim@example.com)\n\n![the gate](../attachments/2026-11-08/gate.png) <!-- shown -->\n![a drawing](../attachments/2026-11-08/plan.svg)\n![outside](../../outside/secret.png)\n![far](https://evil.example/p.png)\n\n[keep.zip](upload:7f3a9c21) <!-- 48 MB -->\n\n- [ ] book the train\n";
 
     fn load(path: &str) -> Option<Vec<u8>> {
         match path {
@@ -820,26 +820,26 @@ mod tests {
     #[test]
     fn a_notes_page_holds_what_the_epics_table_says() {
         let mut asked = Vec::new();
-        let page = page("Kyoto trip", NOTE, "", ID, &mut |path| {
+        let page = page("Kotor trip", NOTE, "", ID, &mut |path| {
             asked.push(path.to_owned());
             load(path)
         })
         .unwrap();
         let html = &page.html;
         // The title, escaped, and the two days; nothing else of the front matter.
-        assert!(html.contains("<title>Kyoto &lt;trip&gt;</title>") && html.contains("<h1>Kyoto &lt;trip&gt;</h1>"), "{html}");
+        assert!(html.contains("<title>Kotor &lt;trip&gt;</title>") && html.contains("<h1>Kotor &lt;trip&gt;</h1>"), "{html}");
         assert!(html.contains("Created <time datetime=\"2026-11-03\">Nov 3, 2026</time> · Updated <time datetime=\"2026-12-19\">Dec 19, 2026</time>"), "{html}");
-        for gone in ["amber", "a line of my own", "status", "A week in Kyoto", "the ryokan answered", "## New", "keep.zip", "48 MB", "shown", "upload:"] {
+        for gone in ["amber", "a line of my own", "status", "A week in Kotor", "the resort answered", "## New", "keep.zip", "48 MB", "shown", "upload:"] {
             assert!(!html.contains(gone), "{gone}: {html}");
         }
         // The document, HTML in it as text.
-        assert!(html.contains("<h2>Plan</h2>") && html.contains("<strong>KIX</strong>"), "{html}");
+        assert!(html.contains("<h2>Plan</h2>") && html.contains("<strong>TIV</strong>"), "{html}");
         assert!(html.contains("&lt;b&gt;bold&lt;/b&gt; and &lt;script&gt;alert(1)&lt;/script&gt;"), "{html}");
         assert!(!html.contains("<script"), "{html}");
         // Links: the web and mail kept, the journal's own as words.
         assert!(html.contains("<a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://example.com/temple?a=1\">the temple</a>") && html.contains("<a href=\"mailto:kim@example.com\">mail</a>"), "{html}");
-        assert!(html.contains("see the log, the day, Osaka and"), "{html}");
-        assert!(!html.contains("javascript:") && !html.contains("2026-11-07") && !html.contains("Osaka%20trip"), "{html}");
+        assert!(html.contains("see the log, the day, Ostia and"), "{html}");
+        assert!(!html.contains("javascript:") && !html.contains("2026-11-07") && !html.contains("Ostia%20trip"), "{html}");
         // Pictures: the journal's PNG, cleaned and named by its content.
         assert_eq!(page.images.len(), 1);
         let image = &page.images[0];
@@ -857,10 +857,10 @@ mod tests {
 
     #[test]
     fn the_description_is_on_the_page_and_in_its_preview() {
-        let with = page("Kyoto trip", NOTE, "For Jun & Mina:\nour <plan>", ID, &mut load).unwrap().html;
+        let with = page("Kotor trip", NOTE, "For Jun & Mina:\nour <plan>", ID, &mut load).unwrap().html;
         assert!(with.contains("<p class=\"about\">For Jun &amp; Mina:<br>\nour &lt;plan&gt;</p>"), "{with}");
         assert!(with.contains("<meta name=\"description\" content=\"For Jun &amp; Mina: our &lt;plan&gt;\">"), "{with}");
-        let without = page("Kyoto trip", NOTE, "  ", ID, &mut load).unwrap().html;
+        let without = page("Kotor trip", NOTE, "  ", ID, &mut load).unwrap().html;
         assert!(!without.contains("class=\"about\"") && !without.contains("name=\"description\""), "{without}");
         assert!(check_description(&"가".repeat(DESCRIPTION_MOST)).is_ok());
         assert!(check_description(&"a".repeat(DESCRIPTION_MOST + 1)).is_err());
@@ -963,8 +963,8 @@ mod tests {
 
     #[test]
     fn the_shared_notes_file_is_read_back_and_anything_else_names_none() {
-        let file = shared_file(&["Kyoto trip".into(), "A".into(), "Kyoto trip".into()]);
-        assert_eq!(shared_names(&file), ["A", "Kyoto trip"]);
+        let file = shared_file(&["Kotor trip".into(), "A".into(), "Kotor trip".into()]);
+        assert_eq!(shared_names(&file), ["A", "Kotor trip"]);
         assert!(shared_names(b"not json").is_empty() && shared_names(b"{}").is_empty() && shared_names(b"[1]").is_empty());
         let dir = tempfile::tempdir().unwrap();
         assert!(!is_shared(dir.path(), "A"));

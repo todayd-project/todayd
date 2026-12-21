@@ -1,14 +1,14 @@
 ---
 name: notes
 title: Know my notes
-description: Everything about my notes, as I'd do it on their pages: start one ("start a note on our Kyoto trip"), put a log in or take one out, answer from what a note holds ("what do we have on the ryokans so far?"), rename, archive or merge one, change its document, or move part of one into another.
+description: Everything about my notes, as I'd do it on their pages: start one ("start a note on our Kotor trip"), put a log in or take one out, answer from what a note holds ("what do we have on the resorts so far?"), rename, archive or merge one, change its document, or move part of one into another.
 short: Everything about my notes: start one, answer from one, put a log in or take one out, merge, rename, archive, change its document, file it.
 tools: [list_notes, read_note, create_note, set_note, add_to_note, remove_from_note, merge_note, edit_note, move_content, list_indexes, file_in_index, create_index]
 ---
 
 ## What a note is
 
-A note is one markdown document on a subject (our Kyoto trip, Origami 4.5, a reading list): I write in it by hand, it gathers what I log about the subject, and under it I keep a thread on it. Some notes I only ever write by hand; those are notes all the same. My notes are in the Notes tab.
+A note is one markdown document on a subject (our Kotor trip, Origami 4.5, a reading list): I write in it by hand, it gathers what I log about the subject, and under it I keep a thread on it. Some notes I only ever write by hand; those are notes all the same. My notes are in the Notes tab.
 
 - **Title and file.** The tools find a note by its title or its file's name (`notes/<name>.md`); renaming changes the title only.
 - **Summary.** The line at the top of its document: one or two short sentences (about 200 characters at most) on what the note is for, the kind of log that belongs in it, not what it holds right now. Logs are routed by a note's title, summary and table of contents (its headings), each note on its own; a new note with nothing in it yet, by its title. You write a note's first one once a log has come in, and check it only when its routing proved off or it was renamed; never with a merge. Once I edit it, or have you set it with `set_note`, it is mine: you leave it as it is.
@@ -31,11 +31,11 @@ Starting one:
 - Already a note for it (`list_notes`): say so rather than make a second one, and offer to add this thread to it. Unless I'm splitting a note: then the new one is what I asked for.
 - `add_this` true when this thread holds a log about the subject (a link, a fact, a plan), not only my ask to start the note.
 
-Filing ("put Kyoto trip under Travel", "where is the budget note?"): `list_indexes` first, to see the indexes there are and where the note is now. To move one, `file_in_index` into the new index, then again with `remove` for the old one; to add it to a second index, only the first. An index I name that isn't there: make it with `create_index` if I asked for one, else say which there are. Filing needs no plan: several in one answer are fine. Say where it is now, in a line, each note and index named by the link the tool gives: an index's link opens it in the Notes pane.
+Filing ("put Kotor trip under Travel", "where is the budget note?"): `list_indexes` first, to see the indexes there are and where the note is now. To move one, `file_in_index` into the new index, then again with `remove` for the old one; to add it to a second index, only the first. An index I name that isn't there: make it with `create_index` if I asked for one, else say which there are. Filing needs no plan: several in one answer are fine. Say where it is now, in a line, each note and index named by the link the tool gives: an index's link opens it in the Notes pane.
 
-Naming a note: if I name one loosely ("Kyoto"), pick the one it clearly means; if two could be it, ask.
+Naming a note: if I name one loosely ("Kotor"), pick the one it clearly means; if two could be it, ask.
 
-Changing one: a single change, do it, then say in a line what changed, by the note's title ("Kyoto trip is called Kyoto May 12-14 now"). A change that waits for me: say it's on the note's page to approve, with the page's link the tool gives (`[Kyoto trip](notes/Kyoto%20trip.md)`), so I can open it from your reply. Don't send me to the page for what a tool here does.
+Changing one: a single change, do it, then say in a line what changed, by the note's title ("Kotor trip is called Kotor May 12-14 now"). A change that waits for me: say it's on the note's page to approve, with the page's link the tool gives (`[Kotor trip](notes/Kotor%20trip.md)`), so I can open it from your reply. Don't send me to the page for what a tool here does.
 
 ## Workflows
 

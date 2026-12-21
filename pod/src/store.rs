@@ -1069,30 +1069,30 @@ mod tests {
     #[test]
     fn what_isnt_mine_cant_change_what_a_shared_notes_page_shows() {
         let f = fixture();
-        let note = "notes/Kyoto trip.md";
-        let text = "---\ntitle: Kyoto\nstatus: active\n---\n\n> A week in spring.\n\nFly to KIX.\n";
+        let note = "notes/Kotor trip.md";
+        let text = "---\ntitle: Kotor\nstatus: active\n---\n\n> A week in spring.\n\nFly to TIV.\n";
         f.store.put_mine(note, text.as_bytes(), Expect::New, None, "laptop").unwrap();
         f.store.put_mine("notes/Diary.md", b"Mine.\n", Expect::New, None, "laptop").unwrap();
         // Not shared, the agent writes it as it did.
-        assert_eq!(f.store.put(note, text.replace("KIX", "Kansai").as_bytes(), Expect::Rev(1), None, "agent").unwrap(), Put::Stored(3));
+        assert_eq!(f.store.put(note, text.replace("TIV", "Tivat").as_bytes(), Expect::Rev(1), None, "agent").unwrap(), Put::Stored(3));
         f.store.put_mine(note, text.as_bytes(), Expect::Rev(3), None, "laptop").unwrap();
-        fs::write(f.data.path().join(crate::shares::FILE), r#"[{"note":"Kyoto trip","id":"AbCdEfGhIjKlMnOpQrStUv","token":"t","link":"l","made":1}]"#).unwrap();
+        fs::write(f.data.path().join(crate::shares::FILE), r#"[{"note":"Kotor trip","id":"AbCdEfGhIjKlMnOpQrStUv","token":"t","link":"l","made":1}]"#).unwrap();
 
         // Shared: its document and its title change by my hand only.
-        for changed in [text.replace("KIX", "Kansai, and my passport number"), text.replace("title: Kyoto", "title: Kyoto, secretly"), format!("{text}\nA line more.\n"), String::new()] {
+        for changed in [text.replace("TIV", "Tivat, and my passport number"), text.replace("title: Kotor", "title: Kotor, secretly"), format!("{text}\nA line more.\n"), String::new()] {
             let refused = f.store.put(note, changed.as_bytes(), Expect::Rev(4), None, "agent").unwrap_err();
             assert_eq!(refused.kind(), io::ErrorKind::PermissionDenied, "{changed}");
             assert!(refused.to_string().contains("shared on the web"), "{refused}");
         }
         assert_eq!(f.store.read(note).unwrap().unwrap(), (text.as_bytes().to_vec(), 4));
         // What the page doesn't show, it still writes: New's rows, the summary, the days, the colour.
-        let unseen = text.replace("> A week in spring.", "## New\n- [the ryokan](../2026-11-07.md#13:54)\n\n> A week in Kyoto.").replace("status: active", "status: active\ncolor: teal\nupdated: 2026-12-19");
+        let unseen = text.replace("> A week in spring.", "## New\n- [the resort](../2026-11-07.md#13:45)\n\n> A week in Kotor.").replace("status: active", "status: active\ncolor: teal\nupdated: 2026-12-19");
         assert_eq!(f.store.put(note, unseen.as_bytes(), Expect::Rev(4), None, "agent").unwrap(), Put::Stored(5));
         // Mine goes through, and so does the agent's in a note that isn't shared.
-        assert_eq!(f.store.put_mine(note, text.replace("KIX", "Kansai").as_bytes(), Expect::Rev(5), None, "laptop").unwrap(), Put::Stored(6));
+        assert_eq!(f.store.put_mine(note, text.replace("TIV", "Tivat").as_bytes(), Expect::Rev(5), None, "laptop").unwrap(), Put::Stored(6));
         assert_eq!(f.store.put("notes/Diary.md", b"The agent's.\n", Expect::Rev(2), None, "agent").unwrap(), Put::Stored(7));
         // A suggestion's own file is no page.
-        assert!(matches!(f.store.put(".todayd/conflicts/notes-Kyoto trip.json", b"{}", Expect::New, None, "agent").unwrap(), Put::Stored(_)));
+        assert!(matches!(f.store.put(".todayd/conflicts/notes-Kotor trip.json", b"{}", Expect::New, None, "agent").unwrap(), Put::Stored(_)));
     }
 
     #[test]

@@ -1,7 +1,7 @@
 ---
 name: search-notes
 title: Search my notes
-description: Search my whole journal by words and by meaning, optionally within some dates: my days, your answers, my notes, my reminders, the images I added and the facts I had you memorize. Use it first, before what you know or the web, whenever my question could touch my own life, plans, people, places or things I've looked into or saved ("what's a good ryokan in Kyoto?" may be in my trip note), and to find when or what I wrote ("when did I last see Mia?").
+description: Search my whole journal by words and by meaning, optionally within some dates: my days, your answers, my notes, my reminders, the images I added and the facts I had you memorize. Use it first, before what you know or the web, whenever my question could touch my own life, plans, people, places or things I've looked into or saved ("what's a good resort in Kotor?" may be in my trip note), and to find when or what I wrote ("when did I last see Mia?").
 short: Search my whole journal by words and by meaning: days, notes, reminders, images, facts. Use it first, before what you know or the web, whenever my question could touch my own life, plans, people, places or what I've looked into or saved.
 tools: [search_journal]
 ---

@@ -545,7 +545,7 @@ mod tests {
         assert!(refused(input.clone()).starts_with("One draft an answer"));
         // Under a note as in a day's thread (2026-12-07).
         b.thread = Some(std::sync::Arc::new(ThreadScope::new(&DayLog::parse("<!-- entry 2026-11-07 09:00 sent -->\n// answer pat@example.org\n").entries[0])));
-        b.note = Some("Kyoto".into());
+        b.note = Some("Kotor".into());
         assert!(DraftMail.check(&input, &b).is_ok());
     }
 

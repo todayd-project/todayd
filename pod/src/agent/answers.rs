@@ -1700,7 +1700,7 @@ mod tests {
 
     #[test]
     fn a_notes_thread_goes_to_the_model_alone_without_the_notes_other_threads() {
-        let threads = "<!-- entry 2026-11-20 09:00 done -->\n// Which ryokan?\n<!-- reply 2026-11-20 09:01 by a1 -->\nThe one by the river.\n<!-- entry 2026-11-30 12:31 sent -->\nThe chart's losses aren't red.\n// can you fix it?\n";
+        let threads = "<!-- entry 2026-11-20 09:00 done -->\n// Which resort?\n<!-- reply 2026-11-20 09:01 by a1 -->\nThe one by the river.\n<!-- entry 2026-11-30 12:31 sent -->\nThe chart's losses aren't red.\n// can you fix it?\n";
         let log = DayLog::parse(threads);
         let request = requests::unanswered(&log, "a1", &requests::Triggers::new(&["//".to_owned()], "")).remove(0);
         assert_eq!(request.entry, 1);
@@ -1709,13 +1709,13 @@ mod tests {
         let said = &turns[0].text;
         assert!(said.starts_with("Today is ") && said.contains("the thread I started under my note on 2026-11-30 12:31") && said.ends_with("starts here:\n\nThe chart's losses aren't red.\n// can you fix it?"), "{said}");
         // Nothing of the earlier thread, and no day.
-        assert!(!said.contains("ryokan") && !said.contains("river") && !said.contains("<day>"), "{said}");
+        assert!(!said.contains("resort") && !said.contains("river") && !said.contains("<day>"), "{said}");
     }
 
     #[test]
     fn a_notes_long_thread_goes_with_its_earlier_posts_in_outline() {
         let long = "word ".repeat(200);
-        let mut threads = format!("<!-- entry 2026-11-01 09:00 done -->\n// Which ryokan? {long}\n<!-- reply 2026-11-01 09:01 by a1 -->\nThe one by the river. {long}\n");
+        let mut threads = format!("<!-- entry 2026-11-01 09:00 done -->\n// Which resort? {long}\n<!-- reply 2026-11-01 09:01 by a1 -->\nThe one by the river. {long}\n");
         for n in 2..9 {
             threads.push_str(&format!("<!-- reply 2026-11-0{n} 10:00 -->\nnote number {n}\n"));
         }
@@ -1727,10 +1727,10 @@ mod tests {
         let said = &turns[0].text;
         // The last six whole, the two of the last day among them; the five before in outline, the long ones cut.
         let (outline, whole) = said.split_once("</earlier>").expect(said);
-        assert!(outline.contains("2026-11-01 09:00 me: // Which ryokan? word") && outline.contains("2026-11-01 09:01 by a1: The one by the river."), "{outline}");
+        assert!(outline.contains("2026-11-01 09:00 me: // Which resort? word") && outline.contains("2026-11-01 09:01 by a1: The one by the river."), "{outline}");
         assert!(outline.contains("2026-11-04 10:00 me: note number 4") && !outline.contains("note number 5"), "{outline}");
         assert!(outline.contains("read_note with `comments`") && outline.chars().count() < 1500, "{outline}");
-        assert!(whole.contains("note number 5") && whole.contains("yesterday evening") && whole.ends_with("// which one did we book?") && !whole.contains("ryokan"), "{whole}");
+        assert!(whole.contains("note number 5") && whole.contains("yesterday evening") && whole.ends_with("// which one did we book?") && !whole.contains("resort"), "{whole}");
         // A short thread, or one all of the last day, goes whole with no outline.
         let turns = note_conversation(&log.entries[0], &ready(), &request, "2026-10-01 00:00");
         assert!(!turns[0].text.contains("<earlier>") && turns[1].agent && turns[1].text.starts_with("The one by the river."));

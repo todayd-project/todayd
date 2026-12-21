@@ -388,7 +388,7 @@ fn a_changed_day_changes_the_hints() {
     assert_eq!(hints(&index, "pl"), ["plasterer"]);
 }
 
-/// On a journal ten times the developer's of 2026-11 (8 MB of text): run
+/// On a large journal (8 MB of text): run
 /// by hand, `cargo test -p todayd-core hints_are_quick -- --ignored --nocapture`.
 #[test]
 #[ignore = "builds an 8 MB journal"]

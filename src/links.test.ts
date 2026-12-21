@@ -49,11 +49,11 @@ describe("a link in a note", () => {
     await openTarget("<memory/Memories.md>".slice(1, -1), () => {}, false, open);
     await openTarget("memory/Other.md", () => {}, false, open);
     // WF-1: a post from a note's chat links back to the note.
-    await openTarget("notes/Kyoto%20trip.md", () => {}, false, open);
+    await openTarget("notes/Kotor%20trip.md", () => {}, false, open);
     await openTarget("../notes/Origami.md", () => {}, false, open);
-    await openTarget("notes/Kyoto trip/chat.md", () => {}, false, open);
-    expect(files).toEqual(["memory About me", "memory Memories", "note Kyoto trip", "note Origami"]);
-    expect(opened).toEqual(["memory/Other.md", "notes/Kyoto trip/chat.md"]);
+    await openTarget("notes/Kotor trip/chat.md", () => {}, false, open);
+    expect(files).toEqual(["memory About me", "memory Memories", "note Kotor trip", "note Origami"]);
+    expect(opened).toEqual(["memory/Other.md", "notes/Kotor trip/chat.md"]);
   });
 
   it("to anything else goes to the browser", async () => {

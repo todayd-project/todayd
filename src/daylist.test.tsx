@@ -537,7 +537,7 @@ describe("the Days, Notes and Reminders tabs (REM-1, TOP-9)", () => {
 
 describe("the Notes tab (TOP-9, TOP-1)", () => {
   const notes = [
-    { name: "Kyoto and Nikko trip", title: "Kyoto and Nikko trip", summary: "A week away in the spring", status: "active" as const, color: "teal", new: 2, full: false },
+    { name: "Kotor and Nikko trip", title: "Kotor and Nikko trip", summary: "A week away in the spring", status: "active" as const, color: "teal", new: 2, full: false },
     { name: "Origami 4.5", title: "Origami 4.5", summary: "What's in Origami 4.5", status: "active" as const, color: "blue", new: 0, full: false },
     { name: "Garden", title: "Garden", summary: "The spring garden", status: "archived" as const, color: null, new: 0, full: false },
   ];
@@ -556,10 +556,10 @@ describe("the Notes tab (TOP-9, TOP-1)", () => {
 
   it("lists the active notes with their counts of New, the archived folded", async () => {
     await render(journal, { tab: "notes", notes, activeNote: "Origami 4.5" });
-    expect(rows().map((r) => r.textContent)).toEqual(["Kyoto and Nikko trip2", "Origami 4.5"]);
+    expect(rows().map((r) => r.textContent)).toEqual(["Kotor and Nikko trip2", "Origami 4.5"]);
     expect(rows()[1].dataset.active).toBe("true");
     await act(async () => rows()[0].click());
-    expect(openedNotes).toEqual(["Kyoto and Nikko trip"]);
+    expect(openedNotes).toEqual(["Kotor and Nikko trip"]);
     await act(async () => button("Archived · 1").click());
     expect(rows().map((r) => r.textContent)).toContain("Garden");
   });
@@ -601,24 +601,24 @@ describe("the Notes tab (TOP-9, TOP-1)", () => {
     // No description or format to fill in.
     expect(document.querySelectorAll("[role=dialog] textarea").length).toBe(0);
     expect(button("Create").disabled).toBe(true);
-    await type("  Kyoto   trip ");
+    await type("  Kotor   trip ");
     await act(async () => button("Create").click());
-    expect([created, asked]).toEqual([["Kyoto trip"], 0]);
-    expect(openedNotes).toEqual(["made Kyoto trip"]);
+    expect([created, asked]).toEqual([["Kotor trip"], 0]);
+    expect(openedNotes).toEqual(["made Kotor trip"]);
   });
 
   it("says in the box why a note wasn't made, until I change its name", async () => {
     created = [];
     await render(journal, { tab: "notes" });
     await act(async () => newNote().click());
-    await type("Kyoto/Osaka");
+    await type("Kotor/Ostia");
     await act(async () => button("Create").click());
     expect(created).toEqual([]);
     expect(document.querySelector("[role=dialog] [role=alert]")?.textContent).toContain("A note's title can't have /");
-    await type("Kyoto and Nikko");
+    await type("Kotor and Nikko");
     expect(document.querySelector("[role=dialog] [role=alert]")).toBeNull();
     await act(async () => button("Create").click());
-    expect(created).toEqual(["Kyoto and Nikko"]);
+    expect(created).toEqual(["Kotor and Nikko"]);
   });
 
   it("opens the box from a log, the agent's name filled in, the log going in once it is made", async () => {
@@ -641,13 +641,13 @@ describe("the Notes tab (TOP-9, TOP-1)", () => {
     created = [];
     let answer: (v: { title: string }) => void = () => {};
     noteCheck = () => new Promise((resolve) => (answer = resolve));
-    await render(journal, { tab: "notes", noteStart: { label: "the ryokan is booked", target: "2026-11-07.md#11:02", n: 1 } });
+    await render(journal, { tab: "notes", noteStart: { label: "the resort is booked", target: "2026-11-07.md#11:02", n: 1 } });
     expect(box().placeholder).toBe("Naming it…");
-    await type("Kyoto");
-    await act(async () => answer({ title: "Kyoto and Nikko trip" }));
-    expect(box().value).toBe("Kyoto");
+    await type("Kotor");
+    await act(async () => answer({ title: "Kotor and Nikko trip" }));
+    expect(box().value).toBe("Kotor");
     await act(async () => button("Create").click());
-    expect(created).toEqual(["Kyoto"]);
+    expect(created).toEqual(["Kotor"]);
     // No agent: the box waits for my name.
     created = [];
     noteCheck = () => Promise.reject(new Error("no pod"));
@@ -680,7 +680,7 @@ describe("the Notes tab", () => {
   it("counts the notes of Recent with logs in their New, the agent's and mine alike", async () => {
     // The developer's screenshot, 2026-12-02: the tab said 3 over a list where five notes said "N new".
     const recent = (name: string, kept: number, threads: string[]) => ({ name, title: name, color: null, at: "2026-10-26 00:05", why: "check" as const, new: kept, proposals: threads.map((thread) => ({ thread, note: name, words: "w", line: "adds x", proposed: "2026-10-26 00:05" })) });
-    await render(journal, { recentNotes: [recent("Kyoto", 0, ["2026-10-25.md#09:00", "2026-10-25.md#10:00"]), recent("X posts", 1, []), recent("Feature ideas", 2, ["2026-10-25.md#09:00"]), recent("Done", 0, [])] });
+    await render(journal, { recentNotes: [recent("Kotor", 0, ["2026-10-25.md#09:00", "2026-10-25.md#10:00"]), recent("X posts", 1, []), recent("Feature ideas", 2, ["2026-10-25.md#09:00"]), recent("Done", 0, [])] });
     expect(document.querySelector('[aria-label="3 notes with new logs"]')?.textContent).toBe("3");
     await render(journal, { recentNotes: [recent("Done", 0, [])] });
     expect(document.querySelector('[aria-label$="with new logs"]')).toBeNull();

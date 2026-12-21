@@ -204,7 +204,7 @@ fn tools() -> Value {
         },
         {
             "name": "edit_index",
-            "description": "Change an index of the user's Todayd journal: its rows, a link a line (`- [Kyoto trip](Kyoto%20trip.md)`, the file's name percent-encoded), in the order the Notes pane shows them, and any other line in it. Read it first with `read_note`. Give `old` and `new` to replace one piece of text, or `content` for the whole body. A row's link names a file in `notes/`; one that names no file shows nothing. Taking a note's row out of every index leaves it in Unsorted, never deletes it.",
+            "description": "Change an index of the user's Todayd journal: its rows, a link a line (`- [Kotor trip](Kotor%20trip.md)`, the file's name percent-encoded), in the order the Notes pane shows them, and any other line in it. Read it first with `read_note`. Give `old` and `new` to replace one piece of text, or `content` for the whole body. A row's link names a file in `notes/`; one that names no file shows nothing. Taking a note's row out of every index leaves it in Unsorted, never deletes it.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

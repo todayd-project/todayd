@@ -1,7 +1,7 @@
 ---
 name: workflows
 title: Run a task of several steps
-description: Do a larger task in my journal, one that changes more than one note or takes more than three changes ("split the feature ideas out of Product issues", "start a note for Osaka and move the Osaka logs from Kyoto there"): plan its steps, show me the plan to start, and carry it out, waiting where a step needs my approval; and start, pause or cancel a plan at my word ("go ahead"), or undo a finished one ("undo that import").
+description: Do a larger task in my journal, one that changes more than one note or takes more than three changes ("split the feature ideas out of Product issues", "start a note for Ostia and move the Ostia logs from Kotor there"): plan its steps, show me the plan to start, and carry it out, waiting where a step needs my approval; and start, pause or cancel a plan at my word ("go ahead"), or undo a finished one ("undo that import").
 short: A larger task in my journal, planned, shown to me to start and carried out; start, pause, cancel or undo a plan.
 tools: [start_workflow, steer_workflow, list_workflows, undo_workflow]
 switch: yes

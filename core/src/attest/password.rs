@@ -84,10 +84,10 @@ pub fn derive(password: &str, salt: &str, kdf: Kdf) -> Result<Made, String> {
     }
     let salt_bytes = from_hex(salt).filter(|s| s.len() >= 16).ok_or("The keyring's salt isn't 16 bytes or more in hex")?;
     let params = argon2::Params::new(kdf.m_kib, kdf.t, kdf.p, Some(32)).map_err(|e| e.to_string())?;
-    let argon = argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params);
+    let basalt = argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params);
     let mut key = [0u8; 32];
     let password: String = password.nfc().collect();
-    argon.hash_password_into(password.as_bytes(), &salt_bytes, &mut key).map_err(|e| e.to_string())?;
+    basalt.hash_password_into(password.as_bytes(), &salt_bytes, &mut key).map_err(|e| e.to_string())?;
     Ok(Made { key: hex(&key), salt: salt.to_owned(), kdf })
 }
 

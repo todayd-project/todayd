@@ -83,7 +83,7 @@ describe("a modal box", () => {
   const typeIn = () =>
     act(() => {
       const field = document.querySelector<HTMLInputElement>('input[aria-label="name"]')!;
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "Kyoto");
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "Kotor");
       field.dispatchEvent(new Event("input", { bubbles: true }));
     });
 

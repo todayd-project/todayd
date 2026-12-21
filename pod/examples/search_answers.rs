@@ -13,7 +13,7 @@
 //! A third column, when there is one, says where the answer is, so a miss
 //! can be told apart: `2026-12-11#22:31` (a day's entry by its first
 //! post's time), `2026-12-11#Markets` (a day's section by its title),
-//! `note:Osaka` (a note); several apart by `|` when any one holds it,
+//! `note:Ostia` (a note); several apart by `|` when any one holds it,
 //! joined by `+` when all are needed.
 //!
 //! For each question: the search a device runs (an index built in a folder

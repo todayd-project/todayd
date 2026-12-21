@@ -21,8 +21,8 @@ const note = (name: string, more: Partial<Note> = {}): Note => ({ name, title: n
 const index = (name: string, rows: string[], more: Partial<NoteIndex> = {}): NoteIndex => ({ name, title: name, rows, waiting: 0, unread: 0, review: false, ...more });
 
 const notes = [
-  note("Kyoto trip", { new: 2, oldest: "2020-01-01", color: "blue" }),
-  note("Osaka"),
+  note("Kotor trip", { new: 2, oldest: "2020-01-01", color: "blue" }),
+  note("Ostia"),
   note("Budget", { title: "Money" }),
   note("Scratch"),
   note("Loose"),
@@ -31,9 +31,9 @@ const notes = [
 const pane: NotesPane = {
   indexes: [
     index("index", ["Travel", "Budget", "Old trip", "Gone"]),
-    index("Travel", ["Trips", "Kyoto trip", "Scratch"]),
+    index("Travel", ["Trips", "Kotor trip", "Scratch"]),
     // In two indexes, and a loop back to Travel.
-    index("Trips", ["Kyoto trip", "Osaka", "Travel", "Trips"]),
+    index("Trips", ["Kotor trip", "Ostia", "Travel", "Trips"]),
     index("Shelf", []),
   ],
   unsorted: ["Loose", "Shelf"],
@@ -45,7 +45,7 @@ describe("graphOf", () => {
   const edges = g.edges.map((e) => `${e.from} > ${e.to}`);
 
   it("has a node for each index and note, once, and none for the archived", () => {
-    expect(g.nodes.map((n) => n.name).sort()).toEqual(["Budget", "Kyoto trip", "Loose", "Osaka", "Scratch", "Shelf", "Travel", "Trips", "index"]);
+    expect(g.nodes.map((n) => n.name).sort()).toEqual(["Budget", "Kotor trip", "Loose", "Ostia", "Scratch", "Shelf", "Travel", "Trips", "index"]);
     expect(node("index")).toMatchObject({ kind: "top", title: "Top" });
     expect(node("Travel")?.kind).toBe("index");
     expect(node("Scratch")?.kind).toBe("note");
@@ -53,7 +53,7 @@ describe("graphOf", () => {
   });
 
   it("has an edge for each row, so a note in two indexes has two and a loop is two edges", () => {
-    expect(edges).toEqual(["index > Travel", "index > Budget", "Travel > Trips", "Travel > Kyoto trip", "Travel > Scratch", "Trips > Kyoto trip", "Trips > Osaka", "Trips > Travel"]);
+    expect(edges).toEqual(["index > Travel", "index > Budget", "Travel > Trips", "Travel > Kotor trip", "Travel > Scratch", "Trips > Kotor trip", "Trips > Ostia", "Trips > Travel"]);
   });
 
   it("gives no edge to an archived note, a file that is gone, or an index's link to itself", () => {
@@ -61,8 +61,8 @@ describe("graphOf", () => {
   });
 
   it("draws a note linking another as a muted edge of its own (epic links, LINK-8), not to an archived note", () => {
-    const linked = graphOf({ ...pane, links: [{ from: "Kyoto trip", to: "Osaka" }, { from: "Osaka", to: "Old trip" }] }, notes);
-    expect(linked.edges.filter((e) => e.kind === "note")).toEqual([{ from: "Kyoto trip", to: "Osaka", kind: "note" }]);
+    const linked = graphOf({ ...pane, links: [{ from: "Kotor trip", to: "Ostia" }, { from: "Ostia", to: "Old trip" }] }, notes);
+    expect(linked.edges.filter((e) => e.kind === "note")).toEqual([{ from: "Kotor trip", to: "Ostia", kind: "note" }]);
     expect(linked.edges.filter((e) => e.kind !== "note").length).toBe(g.edges.length);
   });
 
@@ -71,8 +71,8 @@ describe("graphOf", () => {
   });
 
   it("carries a note's colour and its logs waiting", () => {
-    expect(node("Kyoto trip")).toMatchObject({ color: "blue", waiting: 2, stale: false });
-    expect(node("Osaka")).toMatchObject({ waiting: 0, stale: false });
+    expect(node("Kotor trip")).toMatchObject({ color: "blue", waiting: 2, stale: false });
+    expect(node("Ostia")).toMatchObject({ waiting: 0, stale: false });
   });
 });
 
@@ -105,7 +105,7 @@ describe("the graph", () => {
 
   const draw = (more: { pane?: NotesPane; notes?: Note[] } = {}) =>
     act(async () =>
-      root.render(<NoteGraph notes={more.notes ?? notes} pane={more.pane ?? pane} active="Osaka" onOpen={(n) => opened.push(n)} onIndex={(n) => shown.push(n)} onClose={() => closed++} />),
+      root.render(<NoteGraph notes={more.notes ?? notes} pane={more.pane ?? pane} active="Ostia" onOpen={(n) => opened.push(n)} onIndex={(n) => shown.push(n)} onClose={() => closed++} />),
     );
   const node = (name: string) => host.querySelector<SVGGElement>(`[data-node="${name}"]`)!;
   // jsdom's events carry no pointerId: one is set on the event.
@@ -141,27 +141,27 @@ describe("the graph", () => {
 
   it("opens a note on a click, and shows an index in the pane", async () => {
     await draw();
-    await tap(node("Kyoto trip"));
+    await tap(node("Kotor trip"));
     await tap(node("Scratch"));
     await tap(node("Trips"));
     await tap(node("index"));
-    expect(opened).toEqual(["Kyoto trip", "Scratch"]);
+    expect(opened).toEqual(["Kotor trip", "Scratch"]);
     expect(shown).toEqual(["Trips", "index"]);
   });
 
   it("rings a note with logs waiting, and no other", async () => {
     await draw();
-    expect(node("Kyoto trip").querySelectorAll("circle").length).toBe(2);
-    expect(node("Kyoto trip").querySelector("circle")!.getAttribute("class")).toContain("stroke-accent");
-    expect(node("Osaka").querySelectorAll("circle").length).toBe(1);
+    expect(node("Kotor trip").querySelectorAll("circle").length).toBe(2);
+    expect(node("Kotor trip").querySelector("circle")!.getAttribute("class")).toContain("stroke-accent");
+    expect(node("Ostia").querySelectorAll("circle").length).toBe(1);
   });
 
   it("keeps the nodes where they are when only a count changes", async () => {
     await draw();
     const first = places();
-    await draw({ notes: notes.map((t) => (t.name === "Osaka" ? { ...t, new: 1 } : t)) });
+    await draw({ notes: notes.map((t) => (t.name === "Ostia" ? { ...t, new: 1 } : t)) });
     expect(places()).toEqual(first);
-    expect(node("Osaka").querySelectorAll("circle").length).toBe(2);
+    expect(node("Ostia").querySelectorAll("circle").length).toBe(2);
   });
 
   it("takes in a note filed while it is open", async () => {
@@ -189,8 +189,8 @@ describe("the graph", () => {
     await press("pointerup", 1, 100, 100);
     await press("pointerdown", 1, 100, 100);
     await press("pointerup", 1, 100, 100);
-    await tap(node("Osaka"));
-    expect(opened).toEqual(["Osaka"]);
+    await tap(node("Ostia"));
+    expect(opened).toEqual(["Ostia"]);
   });
 
   // The dev build draws under React's StrictMode, which works a layout out twice and keeps one: the

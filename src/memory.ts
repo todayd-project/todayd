@@ -79,7 +79,7 @@ export type JournalFile = {
   rev?: number;
 };
 
-/** The start of the link to a note's History at the version before a change, `todayd:history/Kyoto%20trip/412` (pod `agent::changes::history_link`). */
+/** The start of the link to a note's History at the version before a change, `todayd:history/Kotor%20trip/412` (pod `agent::changes::history_link`). */
 export const HISTORY_LINK = "todayd:history/";
 
 /** The start of the link the agent gives to a skill, `todayd:skill/research` (pod `tools::skill::link`). */
@@ -117,10 +117,10 @@ export const TEMPLATE_LINK = "todayd:template";
 
 /**
  * The journal file a link's `target` opens in the app: one of the agent's
- * memory files, a note (`notes/Kyoto%20trip.md`, or `../notes/…`
+ * memory files, a note (`notes/Kotor%20trip.md`, or `../notes/…`
  * from a file one folder down) or a reminder list (`reminders/…`), or `null`.
  * `inNotes`: the link is written in a file of `notes/` (a note's
- * document, an index), where a bare `Kyoto%20trip.md` is the file beside
+ * document, an index), where a bare `Kotor%20trip.md` is the file beside
  * it (note indexes); a bare date stays a day.
  */
 export function journalFileOf(target: string, inNotes = false): JournalFile | null {

@@ -150,7 +150,7 @@ describe("where a link goes", () => {
     expect(linkKind("2026-11-08.md")).toBe("day");
     expect(linkKind("2026-11-08.md#weekly")).toBe("day");
     expect(linkKind("notes/Garden%20plans%20for%20spring.md")).toBe("note");
-    expect(linkKind("../notes/Kyoto.md")).toBe("note");
+    expect(linkKind("../notes/Kotor.md")).toBe("note");
     expect(linkKind("reminders/Reminders.md")).toBe("reminders");
     expect(linkKind("https://naver.me/xAbCdEfG")).toBe("web");
     expect(linkKind("www.example.com")).toBe("web");
@@ -161,7 +161,7 @@ describe("where a link goes", () => {
   });
 
   it("is marked after a link's words in a note's document, and a click on the mark opens it", () => {
-    const doc = "- [네이버지도](https://naver.me/x) [log](../2026-11-08.md#00:43) [Kyoto](../notes/Kyoto.md) [Reminders](../reminders/Reminders.md) [me](../memory/About%20me.md)\nnext";
+    const doc = "- [네이버지도](https://naver.me/x) [log](../2026-11-08.md#00:43) [Kotor](../notes/Kotor.md) [Reminders](../reminders/Reminders.md) [me](../memory/About%20me.md)\nnext";
     const make = (on: "all" | "journal" | null, text = doc) => {
       const view = new EditorView({
         state: EditorState.create({ doc: text, selection: { anchor: text.length }, extensions: [markdown({ base: markdownLanguage }), hideMarkup, on ? markLinkKinds.of(on) : []] }),
@@ -183,7 +183,7 @@ describe("where a link goes", () => {
     // Off where not asked for (a template, a list).
     expect(make(null).contentDOM.querySelectorAll(".cm-link-kind").length).toBe(0);
     // A day's: its links into the journal, from its root, not the web's (2026-11-21).
-    const day = make("journal", "- [w](https://naver.me/x) [log](2026-11-08.md#00:43-2) [Kyoto](notes/Kyoto.md#stay)\nnext");
+    const day = make("journal", "- [w](https://naver.me/x) [log](2026-11-08.md#00:43-2) [Kotor](notes/Kotor.md#stay)\nnext");
     expect([...day.contentDOM.querySelectorAll<HTMLElement>(".cm-link-kind")].map((m) => m.title)).toEqual(["A day's log", "A note"]);
   });
 

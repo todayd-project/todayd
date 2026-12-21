@@ -4,16 +4,16 @@
 //!
 //! ```markdown
 //! ---
-//! title: Kyoto trip
+//! title: Kotor trip
 //! status: active
 //! color: teal
 //! ---
 //!
 //! ## New
 //!
-//! - [Ryokan near Arashiyama](../2026-11-08.md#12:40)
+//! - [Resort near Perast](../2026-11-08.md#12:40)
 //!
-//! > Our Kyoto stay May 12-14 with my cousins: the ryokan, two dinners booked, a day plan for each day.
+//! > Our Kotor stay May 12-14 with my cousins: the resort, two dinners booked, a day plan for each day.
 //!
 //! ## Stay
 //! ```
@@ -625,7 +625,7 @@ pub fn grouped(pieces: &[Piece]) -> String {
 /// same parents), at the end of what is there; its headings made where
 /// they are missing. List items join a list a line apart, the rest a blank
 /// line apart. What `move_content` writes into the note the items go to
-/// (the developer's Kyoto split, 2026-11-09: a second move made a second
+/// (the developer's Kotor split, 2026-11-09: a second move made a second
 /// `## Bookings`, and the weather, a `###` under another section, landed
 /// under Bookings).
 pub fn with_pieces(doc: &str, add: &[Piece]) -> String {
@@ -884,7 +884,7 @@ pub struct Logged {
     pub forced: bool,
     /// How the log bears on the note, one line by the agent, after the
     /// link and a colon (`- [words](../2026-11-08.md#12:40): adds the
-    /// ryokan's price`): written when the agent matched it (a proposal I
+    /// resort's price`): written when the agent matched it (a proposal I
     /// kept, Route now); in New alone, a merge leaving the link's words (epic
     /// links). Empty for a
     /// log I picked the note for myself.
@@ -1422,14 +1422,14 @@ mod tests {
     #[test]
     fn a_note_file_shown_in_a_code_block_is_an_example_not_the_notes_own() {
         // The mirror of the topics epic, 2026-11-28: its example's New read as a log waiting.
-        let note = "---\nstatus: active\n---\n\nThe document:\n\n```markdown\n## New\n\n- [Ryokan near Arashiyama from Jane](../2026-11-08.md#12:40)\n\n## Where we stay\n\nTwo nights ([the plan](../2026-11-02.md#21:10))\n\n## Sources\n\n- [Kyoto in winter](../2026-11-05.md#08:15)\n```\n\n~~~\n## New\n~~~\n\nAfter, 한글 too.\n";
+        let note = "---\nstatus: active\n---\n\nThe document:\n\n```markdown\n## New\n\n- [Resort near Perast from Jane](../2026-11-08.md#12:40)\n\n## Where we stay\n\nTwo nights ([the plan](../2026-11-02.md#21:10))\n\n## Sources\n\n- [Kotor in winter](../2026-11-05.md#08:15)\n```\n\n~~~\n## New\n~~~\n\nAfter, 한글 too.\n";
         assert!(new_items(note).is_empty() && cited(note).is_empty());
         assert!(linked_entries(note).is_empty());
         assert_eq!(document(note), body(note));
         // Logged to it for real: New goes on top and the example stays as it was.
         let added = with_new(note, "Dinner", "2026-11-28.md#19:00").unwrap();
         assert_eq!(new_items(&added).iter().map(|l| l.target.as_str()).collect::<Vec<_>>(), ["2026-11-28.md#19:00"]);
-        assert!(added.contains("```markdown\n## New\n\n- [Ryokan near Arashiyama from Jane](../2026-11-08.md#12:40)\n"), "{added}");
+        assert!(added.contains("```markdown\n## New\n\n- [Resort near Perast from Jane](../2026-11-08.md#12:40)\n"), "{added}");
         assert_eq!(document(&added), body(note));
         assert_eq!(without_log(&added, "2026-11-28.md#19:00").as_deref(), Some(note));
         // A fence that isn't closed runs to the end; one indented four spaces is no fence.
@@ -1441,24 +1441,24 @@ mod tests {
     #[test]
     fn a_point_a_merged_log_revises_in_place_is_not_touched() {
         let new_log = vec!["2026-11-12.md#10:00".to_owned()];
-        let old = "## Flights\n\n- TPA to KIX, not booked ([f](../2026-11-07.md#13:52)).\n- My own note.\n";
+        let old = "## Flights\n\n- TPA to TIV, not booked ([f](../2026-11-07.md#13:52)).\n- My own note.\n";
         // Brought up to date: its link kept, the new log's added.
-        let revised = "## Flights\n\n- TPA to KIX, booked for the 12th ([f](../2026-11-07.md#13:52), [booked](../2026-11-12.md#10:00)).\n- My own note.\n";
+        let revised = "## Flights\n\n- TPA to TIV, booked for the 12th ([f](../2026-11-07.md#13:52), [booked](../2026-11-12.md#10:00)).\n- My own note.\n";
         assert!(touched_lines(old, revised, &new_log).is_empty());
         // Its old link lost, or no merged log cited: still touched.
-        let lost = "## Flights\n\n- TPA to KIX, booked for the 12th ([booked](../2026-11-12.md#10:00)).\n- My own note.\n";
-        assert_eq!(touched_lines(old, lost, &new_log), ["- TPA to KIX, not booked ([f](../2026-11-07.md#13:52))."]);
-        let reworded = "## Flights\n\n- Tampa to Kansai, not booked ([f](../2026-11-07.md#13:52)).\n- My own note.\n- New ([booked](../2026-11-12.md#10:00)).\n";
-        assert_eq!(touched_lines(old, reworded, &new_log), ["- TPA to KIX, not booked ([f](../2026-11-07.md#13:52))."]);
+        let lost = "## Flights\n\n- TPA to TIV, booked for the 12th ([booked](../2026-11-12.md#10:00)).\n- My own note.\n";
+        assert_eq!(touched_lines(old, lost, &new_log), ["- TPA to TIV, not booked ([f](../2026-11-07.md#13:52))."]);
+        let reworded = "## Flights\n\n- Tampa to Tivat, not booked ([f](../2026-11-07.md#13:52)).\n- My own note.\n- New ([booked](../2026-11-12.md#10:00)).\n";
+        assert_eq!(touched_lines(old, reworded, &new_log), ["- TPA to TIV, not booked ([f](../2026-11-07.md#13:52))."]);
         // A line of mine, linking no log, is never revised by a merge.
-        let mine = "## Flights\n\n- TPA to KIX, not booked ([f](../2026-11-07.md#13:52)).\n- My own note, now changed ([booked](../2026-11-12.md#10:00)).\n";
+        let mine = "## Flights\n\n- TPA to TIV, not booked ([f](../2026-11-07.md#13:52)).\n- My own note, now changed ([booked](../2026-11-12.md#10:00)).\n";
         assert_eq!(touched_lines(old, mine, &new_log), ["- My own note."]);
     }
 
     #[test]
     fn a_line_a_merge_copied_wrong_is_put_back_and_a_rewording_is_not() {
         let new_log = vec!["2026-11-13.md#16:31".to_owned()];
-        let old = "## Mid tier\n\n- Muse Spark 1.3: mid-priced, very fast. Sources: [OpenRouter](https://openrouter.ai/compare/anthropic/claude-sonnet-5.5/meta/muse-spark-1.3).\n  - A note of mine under it.\n\n## Notes\n\nCousins come to Kyoto only.\n";
+        let old = "## Mid tier\n\n- Muse Spark 1.3: mid-priced, very fast. Sources: [OpenRouter](https://openrouter.ai/compare/anthropic/claude-sonnet-5.5/meta/muse-spark-1.3).\n  - A note of mine under it.\n\n## Notes\n\nCousins come to Kotor only.\n";
         // One character of a link changed in a line the log doesn't bear on.
         let slipped = old.replace("muse-spark-1.3", "muse-spark-1-3").replace("  - A note of mine under it.", "  - A note of mine under it\n- Hydrogen: faster ([bench](../2026-11-13.md#16:31))");
         assert_eq!(touched_lines(old, &slipped, &new_log).len(), 2);
@@ -1466,7 +1466,7 @@ mod tests {
         assert!(touched_lines(old, &back, &new_log).is_empty());
         assert_eq!(back, old.replace("  - A note of mine under it.", "  - A note of mine under it.\n- Hydrogen: faster ([bench](../2026-11-13.md#16:31))"));
         // A rewording, and a line taken out, stay for me to see.
-        let reworded = old.replace("Cousins come to Kyoto only.", "Only the cousins come to Kyoto.");
+        let reworded = old.replace("Cousins come to Kotor only.", "Only the cousins come to Kotor.");
         assert_eq!(with_slips_put_back(old, &reworded, &new_log), reworded);
         let gone = old.replace("  - A note of mine under it.\n", "");
         assert_eq!(with_slips_put_back(old, &gone, &new_log), gone);
@@ -1496,25 +1496,25 @@ mod tests {
 
     #[test]
     fn a_merge_may_add_lines_and_change_only_those_of_the_logs_it_merges() {
-        let old = "## Hotels\n\n- Harbor Osaka ([c](../2026-11-07.md#13:54))\n- Ryokan ([r](../2026-11-07.md#09:00))\n\n## Food\n\nRamen near the station.\n";
-        let merging = ["2026-11-07.md#13:54".to_owned(), "2026-11-08.md#10:00".to_owned()];
+        let old = "## Hotels\n\n- Harbor Ostia ([c](../2026-11-07.md#13:45))\n- Resort ([r](../2026-11-07.md#09:00))\n\n## Food\n\nRamen near the station.\n";
+        let merging = ["2026-11-07.md#13:45".to_owned(), "2026-11-08.md#10:00".to_owned()];
         // Added lines, and the merged log's line reworded: fine.
-        let new = "## Hotels\n\n- Harbor Osaka, check-in 3pm ([c](../2026-11-07.md#13:54))\n- Ryokan ([r](../2026-11-07.md#09:00))\n\n## Food\n\nRamen near the station.\n- Okonomiyaki ([o](../2026-11-08.md#10:00))\n";
+        let new = "## Hotels\n\n- Harbor Ostia, check-in 3pm ([c](../2026-11-07.md#13:45))\n- Resort ([r](../2026-11-07.md#09:00))\n\n## Food\n\nRamen near the station.\n- Burek ([o](../2026-11-08.md#10:00))\n";
         assert!(touched_lines(old, new, &merging).is_empty());
         // Another point reworded, a heading renamed: touched.
-        let new = "## Where we stay\n\n- Harbor Osaka ([c](../2026-11-07.md#13:54))\n- A ryokan ([r](../2026-11-07.md#09:00))\n\nRamen near the station.\n";
-        assert_eq!(touched_lines(old, new, &merging), ["## Hotels", "- Ryokan ([r](../2026-11-07.md#09:00))", "## Food"]);
+        let new = "## Where we stay\n\n- Harbor Ostia ([c](../2026-11-07.md#13:45))\n- A resort ([r](../2026-11-07.md#09:00))\n\nRamen near the station.\n";
+        assert_eq!(touched_lines(old, new, &merging), ["## Hotels", "- Resort ([r](../2026-11-07.md#09:00))", "## Food"]);
         // A heading whose every point is taken out may go with them.
-        let old = "## Flights\n\nTPA to KIX ([f](../2026-11-07.md#13:52)).\n\n## Merged (unverified)\n\n- Papertree fell ([c](../2026-11-07.md#00:02)).\n";
+        let old = "## Flights\n\nTPA to TIV ([f](../2026-11-07.md#13:52)).\n\n## Merged (unverified)\n\n- Papertree fell ([c](../2026-11-07.md#00:02)).\n";
         let out = ["2026-11-07.md#00:02".to_owned()];
-        assert!(touched_lines(old, "## Flights\n\nTPA to KIX ([f](../2026-11-07.md#13:52)).\n", &out).is_empty());
-        assert_eq!(touched_lines(old, "- Papertree fell ([c](../2026-11-07.md#00:02)).\n", &out), ["## Flights", "TPA to KIX ([f](../2026-11-07.md#13:52))."]);
+        assert!(touched_lines(old, "## Flights\n\nTPA to TIV ([f](../2026-11-07.md#13:52)).\n", &out).is_empty());
+        assert_eq!(touched_lines(old, "- Papertree fell ([c](../2026-11-07.md#00:02)).\n", &out), ["## Flights", "TPA to TIV ([f](../2026-11-07.md#13:52))."]);
     }
 
     #[test]
     fn what_changed_since_i_read_it_is_the_new_or_changed_paragraphs() {
-        let old = "## Hotels\n\nHarbor Osaka, two nights.\n\n## Flights\n\nTPA to KIX.\n";
-        let new = "## Hotels\n\nHarbor Osaka, two nights.\nCheck-in at 3pm.\n\n## Flights\n\nTPA to KIX.\n\n## Food\n\n- Ramen\n- Okonomiyaki\n";
+        let old = "## Hotels\n\nHarbor Ostia, two nights.\n\n## Flights\n\nTPA to TIV.\n";
+        let new = "## Hotels\n\nHarbor Ostia, two nights.\nCheck-in at 3pm.\n\n## Flights\n\nTPA to TIV.\n\n## Food\n\n- Ramen\n- Burek\n";
         assert_eq!(changed_lines(old, new), [(3, 4), (10, 10), (12, 13)]);
         assert!(changed_lines(new, new).is_empty());
         assert_eq!(changed_lines("", "One.\n"), [(1, 1)]);
@@ -1533,13 +1533,13 @@ mod tests {
         assert_eq!(toc(&most).len(), TOC_MOST);
     }
 
-    const KYOTO: &str = "---\nsummary: Our trip to Kyoto, February 16 to 21\nstatus: active\ncolor: teal\nicon: plane\n---\n\n## New\n\n- [Ryokan](../2026-11-08.md#12:40)\n- [JR pass](../2026-11-09.md#08:00)\n\n## Where we stay\n\n- Two nights\n";
+    const KOTOR: &str = "---\nsummary: Our trip to Kotor, February 16 to 21\nstatus: active\ncolor: teal\nicon: plane\n---\n\n## New\n\n- [Resort](../2026-11-08.md#12:40)\n- [Bus pass](../2026-11-09.md#08:00)\n\n## Where we stay\n\n- Two nights\n";
 
     #[test]
     fn reads_the_front_matter_and_the_body() {
-        assert_eq!(meta(KYOTO), Meta { title: String::new(), summary: "Our trip to Kyoto, February 16 to 21".into(), status: Status::Active, color: Some("teal".into()), order: None, index: false, created: None, updated: None, source: None });
-        assert!(body(KYOTO).starts_with("## New\n"));
-        assert_eq!(new_count(KYOTO), 2);
+        assert_eq!(meta(KOTOR), Meta { title: String::new(), summary: "Our trip to Kotor, February 16 to 21".into(), status: Status::Active, color: Some("teal".into()), order: None, index: false, created: None, updated: None, source: None });
+        assert!(body(KOTOR).starts_with("## New\n"));
+        assert_eq!(new_count(KOTOR), 2);
         assert_eq!(meta("Just text\n"), Meta { title: String::new(), summary: String::new(), status: Status::Active, color: None, order: None, index: false, created: None, updated: None, source: None });
         assert_eq!(body("Just text\n"), "Just text\n");
         assert_eq!(meta("---\nstatus: archived\ncolor: mauve\n---\n").status, Status::Archived);
@@ -1547,7 +1547,7 @@ mod tests {
         // A file from before: its description read as its summary, until it has one.
         let old = "---\ndescription: Old words\nformat: a list\nnightly: off\n---\n";
         assert_eq!(meta(old).summary, "Old words");
-        assert!(has_legacy(old) && !has_legacy(KYOTO));
+        assert!(has_legacy(old) && !has_legacy(KOTOR));
         assert_eq!(meta(&format!("---\nsummary: New words\n{}", &old[4..])).summary, "New words");
         let written = with_summary(old, "Seven places").unwrap();
         assert_eq!(written, "---\n---\n\n> Seven places\n");
@@ -1576,16 +1576,16 @@ mod tests {
     #[test]
     fn a_row_carries_its_line_through_new_and_a_merge() {
         let fresh = new_file("blue");
-        let text = with_new_line(&fresh, "Ryokan", "2026-11-08.md#12:40", "Adds the ryokan's [price].\nAnd more").unwrap();
-        assert!(text.contains("- [Ryokan](../2026-11-08.md#12:40): Adds the ryokan's price. And more\n"), "{text}");
+        let text = with_new_line(&fresh, "Resort", "2026-11-08.md#12:40", "Adds the resort's [price].\nAnd more").unwrap();
+        assert!(text.contains("- [Resort](../2026-11-08.md#12:40): Adds the resort's price. And more\n"), "{text}");
         let row = new_items(&text).remove(0);
-        assert_eq!((row.label.as_str(), row.line.as_str(), row.updated), ("Ryokan", "Adds the ryokan's price. And more", false));
+        assert_eq!((row.label.as_str(), row.line.as_str(), row.updated), ("Resort", "Adds the resort's price. And more", false));
         // A mark, then the line; words after the link that aren't a line make it no log.
         assert_eq!(logged("- [a](../2026-11-08.md#12:40) (updated): grew by a reply").map(|l| (l.updated, l.line)), Some((true, "grew by a reply".to_owned())));
         assert_eq!(logged("- [a](../2026-11-08.md#12:40) and a thought of mine"), None);
         assert_eq!(fit_line(&"x".repeat(400)).chars().count(), LINE_MOST);
         // Merged: the line lived in New alone (epic links, LINK-5); the document has the link's words.
-        let merged = with_merged(&text, "- A ryokan ([log](../2026-11-08.md#12:40))", &new_items(&text), &[]);
+        let merged = with_merged(&text, "- A resort ([log](../2026-11-08.md#12:40))", &new_items(&text), &[]);
         assert_eq!(new_count(&merged), 0);
         assert_eq!(cited_logs(&merged).remove(0).label, "log");
         assert!(!merged.contains("price"), "{merged}");
@@ -1646,20 +1646,20 @@ mod tests {
 
     #[test]
     fn a_new_body_keeps_the_front_matter_whole() {
-        let text = with_body(KYOTO, "## Plan\n");
-        assert!(text.starts_with("---\nsummary: Our trip to Kyoto, February 16 to 21\nstatus: active\ncolor: teal\nicon: plane\n---\n\n## Plan\n"));
+        let text = with_body(KOTOR, "## Plan\n");
+        assert!(text.starts_with("---\nsummary: Our trip to Kotor, February 16 to 21\nstatus: active\ncolor: teal\nicon: plane\n---\n\n## Plan\n"));
         assert_eq!(body(&text), "## Plan\n");
         assert_eq!(with_body("No front\n", "New\n"), "New\n");
     }
 
     #[test]
     fn sets_a_field_in_place_or_adds_it() {
-        let text = with_field(KYOTO, "status", "archived");
+        let text = with_field(KOTOR, "status", "archived");
         assert_eq!(meta(&text).status, Status::Archived);
         assert!(text.contains("icon: plane\n---\n\n## New"));
-        let text = with_field(KYOTO, "summary", "Kyoto: the plan\n for us");
-        assert_eq!(meta(&text).summary, "Kyoto: the plan for us");
-        assert!(text.contains("summary: \"Kyoto: the plan for us\"\n"));
+        let text = with_field(KOTOR, "summary", "Kotor: the plan\n for us");
+        assert_eq!(meta(&text).summary, "Kotor: the plan for us");
+        assert!(text.contains("summary: \"Kotor: the plan for us\"\n"));
         let made = with_field("Body\n", "color", "red");
         assert_eq!((meta(&made).color.as_deref(), body(&made)), (Some("red"), "Body\n"));
     }
@@ -1674,11 +1674,11 @@ mod tests {
 
     #[test]
     fn new_waits_out_of_the_document_and_comes_back_on_a_save() {
-        assert_eq!(new_items(KYOTO), [Logged { label: "Ryokan".into(), target: "2026-11-08.md#12:40".into(), ..Logged::default() }, Logged { label: "JR pass".into(), target: "2026-11-09.md#08:00".into(), ..Logged::default() }]);
-        assert_eq!(document(KYOTO), "## Where we stay\n\n- Two nights\n");
-        let saved = with_document(KYOTO, "## Where we stay\n\n- Two nights in Kyoto\n");
+        assert_eq!(new_items(KOTOR), [Logged { label: "Resort".into(), target: "2026-11-08.md#12:40".into(), ..Logged::default() }, Logged { label: "Bus pass".into(), target: "2026-11-09.md#08:00".into(), ..Logged::default() }]);
+        assert_eq!(document(KOTOR), "## Where we stay\n\n- Two nights\n");
+        let saved = with_document(KOTOR, "## Where we stay\n\n- Two nights in Kotor\n");
         assert_eq!(new_count(&saved), 2);
-        assert!(saved.contains("- [JR pass](../2026-11-09.md#08:00)\n\n## Where we stay\n\n- Two nights in Kyoto\n"), "{saved}");
+        assert!(saved.contains("- [Bus pass](../2026-11-09.md#08:00)\n\n## Where we stay\n\n- Two nights in Kotor\n"), "{saved}");
         // With nothing waiting, the document is the whole body.
         assert_eq!(document("---\n---\n\nIntro\n"), "Intro\n");
     }
@@ -1686,62 +1686,62 @@ mod tests {
     #[test]
     fn a_log_is_added_to_new_once_and_dismissed() {
         let fresh = new_file("teal");
-        let one = with_new(&fresh, "Ryokan [near] Arashiyama", "2026-11-08.md#12:40").unwrap();
-        assert!(one.ends_with("---\n\n## New\n\n- [Ryokan near Arashiyama](../2026-11-08.md#12:40)\n\n"), "{one}");
+        let one = with_new(&fresh, "Resort [near] Perast", "2026-11-08.md#12:40").unwrap();
+        assert!(one.ends_with("---\n\n## New\n\n- [Resort near Perast](../2026-11-08.md#12:40)\n\n"), "{one}");
         assert_eq!(with_new(&one, "again", "2026-11-08.md#12:40"), None);
-        let two = with_new(&one, "JR pass", "2026-11-09.md#08:00").unwrap();
+        let two = with_new(&one, "Bus pass", "2026-11-09.md#08:00").unwrap();
         assert_eq!(new_count(&two), 2);
         let doc = with_document(&two, "## Plan\n");
         let three = with_new(&doc, "Ferry", "2026-11-10.md#09:00").unwrap();
         assert_eq!(document(&three), "## Plan\n");
         assert_eq!(new_count(&three), 3);
         let fewer = without_new(&three, "2026-11-09.md#08:00").unwrap();
-        assert_eq!(new_items(&fewer).iter().map(|l| l.label.as_str()).collect::<Vec<_>>(), ["Ryokan near Arashiyama", "Ferry"]);
+        assert_eq!(new_items(&fewer).iter().map(|l| l.label.as_str()).collect::<Vec<_>>(), ["Resort near Perast", "Ferry"]);
         assert_eq!(without_new(&fewer, "2026-11-09.md#08:00"), None);
         // The last one gone takes the heading with it.
         let none = without_new(&without_new(&fewer, "2026-11-08.md#12:40").unwrap(), "2026-11-10.md#09:00").unwrap();
         assert_eq!(body(&none), "## Plan\n");
         // Merged, the document linking it: not added again. Its point deleted: added.
-        let merged = with_document(&fresh, "A ryokan ([Ryokan](../2026-11-08.md#12:40)).\n");
-        assert_eq!(with_new(&merged, "Ryokan", "2026-11-08.md#12:40"), None);
+        let merged = with_document(&fresh, "A resort ([Resort](../2026-11-08.md#12:40)).\n");
+        assert_eq!(with_new(&merged, "Resort", "2026-11-08.md#12:40"), None);
         let deleted = with_document(&fresh, "Nothing left.\n");
-        assert_eq!(new_count(&with_new(&deleted, "Ryokan", "2026-11-08.md#12:40").unwrap()), 1);
+        assert_eq!(new_count(&with_new(&deleted, "Resort", "2026-11-08.md#12:40").unwrap()), 1);
     }
 
     #[test]
     fn a_merged_log_comes_back_to_new_as_an_update_and_merges_into_its_place() {
         let fresh = new_file("teal");
-        let merged = with_document(&fresh, "## Plan\n\nRyokan ([Ryokan booking](../2026-11-07.md#13:54)).\n");
+        let merged = with_document(&fresh, "## Plan\n\nResort ([Resort booking](../2026-11-07.md#13:45)).\n");
         // Not merged yet, or in New already: no update.
-        assert_eq!(with_update(&fresh, "x", "2026-11-07.md#13:54"), None);
-        let updated = with_update(&merged, "ignored", "2026-11-07.md#13:54").unwrap();
-        assert!(updated.contains("## New\n\n- [Ryokan booking](../2026-11-07.md#13:54) (updated)\n"), "{updated}");
-        assert_eq!(new_items(&updated), [Logged { label: "Ryokan booking".into(), target: "2026-11-07.md#13:54".into(), updated: true, ..Logged::default() }]);
-        assert_eq!(with_update(&updated, "x", "2026-11-07.md#13:54"), None);
+        assert_eq!(with_update(&fresh, "x", "2026-11-07.md#13:45"), None);
+        let updated = with_update(&merged, "ignored", "2026-11-07.md#13:45").unwrap();
+        assert!(updated.contains("## New\n\n- [Resort booking](../2026-11-07.md#13:45) (updated)\n"), "{updated}");
+        assert_eq!(new_items(&updated), [Logged { label: "Resort booking".into(), target: "2026-11-07.md#13:45".into(), updated: true, ..Logged::default() }]);
+        assert_eq!(with_update(&updated, "x", "2026-11-07.md#13:45"), None);
         // Skipped: out of New, still linked.
-        let skipped = without_new(&updated, "2026-11-07.md#13:54").unwrap();
+        let skipped = without_new(&updated, "2026-11-07.md#13:45").unwrap();
         assert_eq!(skipped, merged);
         // Merged again: the document as the merge wrote it, nothing listed after it.
-        let again = with_merged(&updated, "## Plan\n\nRyokan, two rooms ([booked](../2026-11-07.md#13:54)).\n", &new_items(&updated), &[]);
-        assert_eq!(document(&again), "## Plan\n\nRyokan, two rooms ([booked](../2026-11-07.md#13:54)).\n");
+        let again = with_merged(&updated, "## Plan\n\nResort, two rooms ([booked](../2026-11-07.md#13:45)).\n", &new_items(&updated), &[]);
+        assert_eq!(document(&again), "## Plan\n\nResort, two rooms ([booked](../2026-11-07.md#13:45)).\n");
     }
 
     #[test]
     fn a_merge_writes_no_list_of_its_logs() {
         let fresh = new_file("teal");
-        let text = with_new(&fresh, "Ryokan", "2026-11-08.md#12:40").unwrap();
-        let doc = "## Flights\n\nTPA to KIX ([Flights](../2026-11-07.md#13:52)), the Harbor ([Osaka hotel](../2026-11-07.md#13:54)).\n\nA ryokan ([Ryokan](../2026-11-08.md#12:40)).\n";
+        let text = with_new(&fresh, "Resort", "2026-11-08.md#12:40").unwrap();
+        let doc = "## Flights\n\nTPA to TIV ([Flights](../2026-11-07.md#13:52)), the Harbor ([Ostia hotel](../2026-11-07.md#13:45)).\n\nA resort ([Resort](../2026-11-08.md#12:40)).\n";
         let merged = with_merged(&text, doc, &new_items(&text), &[]);
         assert_eq!(body(&merged), doc);
-        assert_eq!(cited(&merged), ["2026-11-07.md#13:52", "2026-11-07.md#13:54", "2026-11-08.md#12:40"]);
+        assert_eq!(cited(&merged), ["2026-11-07.md#13:52", "2026-11-07.md#13:45", "2026-11-08.md#12:40"]);
     }
 
     #[test]
     fn a_log_the_merge_left_out_waits_in_new_and_can_be_merged_anyway() {
         let fresh = new_file("teal");
-        let text = with_new(&with_new(&fresh, "Ryokan", "2026-11-08.md#12:40").unwrap(), "Lunch", "2026-11-08.md#13:00").unwrap();
+        let text = with_new(&with_new(&fresh, "Resort", "2026-11-08.md#12:40").unwrap(), "Lunch", "2026-11-08.md#13:00").unwrap();
         let used = vec![new_items(&text)[0].clone()];
-        let merged = with_merged(&text, "## Where we stay\n\nA ryokan ([Ryokan](../2026-11-08.md#12:40)).\n", &used, &["2026-11-08.md#13:00".to_owned()]);
+        let merged = with_merged(&text, "## Where we stay\n\nA resort ([Resort](../2026-11-08.md#12:40)).\n", &used, &["2026-11-08.md#13:00".to_owned()]);
         assert!(merged.contains("## New\n\n- [Lunch](../2026-11-08.md#13:00) (left out)\n"), "{merged}");
         assert_eq!(cited(&merged).len(), 1);
         assert!(new_items(&merged)[0].left_out);
@@ -1756,50 +1756,50 @@ mod tests {
     #[test]
     fn a_log_taken_out_leaves_new_and_the_documents_links() {
         let fresh = new_file("teal");
-        let doc = "## Where we stay\n\nA ryokan ([booking](../2026-11-07.md#13:54)), then the Harbor ([flights](../2026-11-07.md#13:52)).\n";
+        let doc = "## Where we stay\n\nA resort ([booking](../2026-11-07.md#13:45)), then the Harbor ([flights](../2026-11-07.md#13:52)).\n";
         let text = with_new(&with_document(&fresh, doc), "Ferry", "2026-11-10.md#09:00").unwrap();
-        let out = without_log(&text, "2026-11-07.md#13:54").unwrap();
-        assert_eq!(document(&out), "## Where we stay\n\nA ryokan (booking), then the Harbor ([flights](../2026-11-07.md#13:52)).\n");
+        let out = without_log(&text, "2026-11-07.md#13:45").unwrap();
+        assert_eq!(document(&out), "## Where we stay\n\nA resort (booking), then the Harbor ([flights](../2026-11-07.md#13:52)).\n");
         assert_eq!(new_count(&out), 1);
-        assert!(!linked_entries(&out).contains(&"2026-11-07.md#13:54".to_owned()));
+        assert!(!linked_entries(&out).contains(&"2026-11-07.md#13:45".to_owned()));
         let out = without_log(&out, "2026-11-07.md#13:52").unwrap();
-        assert_eq!(document(&out), "## Where we stay\n\nA ryokan (booking), then the Harbor (flights).\n");
+        assert_eq!(document(&out), "## Where we stay\n\nA resort (booking), then the Harbor (flights).\n");
         // Out of New, its heading too.
         let out = without_log(&out, "2026-11-10.md#09:00").unwrap();
-        assert_eq!(body(&out), "## Where we stay\n\nA ryokan (booking), then the Harbor (flights).\n");
+        assert_eq!(body(&out), "## Where we stay\n\nA resort (booking), then the Harbor (flights).\n");
         assert_eq!(without_log(&out, "2026-11-10.md#09:00"), None);
     }
 
     #[test]
     fn a_merge_takes_its_logs_out_of_new_and_keeps_what_came_meanwhile() {
-        let merged = new_items(KYOTO)[..1].to_vec();
-        let text = with_merged(KYOTO, "## Where we stay\n\nA ryokan near Arashiyama ([Ryokan](../2026-11-08.md#12:40)).\n\n## New\n\n- junk\n", &merged, &[]);
-        assert_eq!(new_items(&text).iter().map(|l| l.label.as_str()).collect::<Vec<_>>(), ["JR pass"]);
-        assert!(text.contains("color: teal\nicon: plane\n---\n\n## New\n\n- [JR pass](../2026-11-09.md#08:00)\n\n## Where we stay\n\nA ryokan"), "{text}");
-        assert_eq!(document(&text), "## Where we stay\n\nA ryokan near Arashiyama ([Ryokan](../2026-11-08.md#12:40)).\n");
+        let merged = new_items(KOTOR)[..1].to_vec();
+        let text = with_merged(KOTOR, "## Where we stay\n\nA resort near Perast ([Resort](../2026-11-08.md#12:40)).\n\n## New\n\n- junk\n", &merged, &[]);
+        assert_eq!(new_items(&text).iter().map(|l| l.label.as_str()).collect::<Vec<_>>(), ["Bus pass"]);
+        assert!(text.contains("color: teal\nicon: plane\n---\n\n## New\n\n- [Bus pass](../2026-11-09.md#08:00)\n\n## Where we stay\n\nA resort"), "{text}");
+        assert_eq!(document(&text), "## Where we stay\n\nA resort near Perast ([Resort](../2026-11-08.md#12:40)).\n");
         // Again with the other: New goes.
-        let again = with_merged(&text, "## Where we stay\n\nA ryokan ([Ryokan](../2026-11-08.md#12:40)), by JR ([pass](../2026-11-09.md#08:00)).", &new_items(&text), &[]);
+        let again = with_merged(&text, "## Where we stay\n\nA resort ([Resort](../2026-11-08.md#12:40)), by bus ([pass](../2026-11-09.md#08:00)).", &new_items(&text), &[]);
         assert_eq!(new_count(&again), 0);
         assert_eq!(cited(&again).len(), 2);
     }
 
     #[test]
     fn a_notes_threads() {
-        assert_eq!(threads_path("Kyoto trip"), "notes/Kyoto trip/threads.md");
-        assert_eq!(threads_of("notes/Kyoto trip/threads.md"), Some("Kyoto trip"));
-        assert_eq!(threads_of("notes/Kyoto trip/threads"), Some("Kyoto trip"));
-        assert_eq!(threads_of("notes/Kyoto trip.md"), None);
-        assert_eq!(threads_of("notes/Kyoto trip/chat.md"), None);
-        assert!(is_note_file("notes/Kyoto trip/threads.md"));
+        assert_eq!(threads_path("Kotor trip"), "notes/Kotor trip/threads.md");
+        assert_eq!(threads_of("notes/Kotor trip/threads.md"), Some("Kotor trip"));
+        assert_eq!(threads_of("notes/Kotor trip/threads"), Some("Kotor trip"));
+        assert_eq!(threads_of("notes/Kotor trip.md"), None);
+        assert_eq!(threads_of("notes/Kotor trip/chat.md"), None);
+        assert!(is_note_file("notes/Kotor trip/threads.md"));
         // From before the threads: still a note's file, so it syncs and its deletion does.
-        assert!(is_note_file("notes/Kyoto trip/chat.md") && is_note_file("notes/Kyoto trip/memory.md"));
-        assert!(!is_note_file("notes/Kyoto trip/other.md") && !is_note_file("notes/.x/threads.md") && !is_note_file("notes/a/b/threads.md"));
+        assert!(is_note_file("notes/Kotor trip/chat.md") && is_note_file("notes/Kotor trip/memory.md"));
+        assert!(!is_note_file("notes/Kotor trip/other.md") && !is_note_file("notes/.x/threads.md") && !is_note_file("notes/a/b/threads.md"));
     }
 
     #[test]
     fn every_linked_entry() {
-        let doc = "## Stay\n\nA ryokan ([the plan](../2026-11-02.md#21:10)).\n";
-        assert_eq!(linked_entries(KYOTO), ["2026-11-08.md#12:40", "2026-11-09.md#08:00"]);
+        let doc = "## Stay\n\nA resort ([the plan](../2026-11-02.md#21:10)).\n";
+        assert_eq!(linked_entries(KOTOR), ["2026-11-08.md#12:40", "2026-11-09.md#08:00"]);
         assert_eq!(linked_entries(&format!("{doc}Again [x](../2026-11-08.md#12:40), a day [d](../2026-11-03.md), the web [w](https://x.org), code `[c](../2026-11-04.md#09:00)`")), ["2026-11-02.md#21:10", "2026-11-08.md#12:40"]);
     }
 
@@ -1829,34 +1829,34 @@ mod tests {
 
     #[test]
     fn items_join_their_headings_where_the_other_document_has_them() {
-        let kyoto = "## Bookings\n\n- Kyoto hotel\n- Osaka hotel\n\n## Ideas not placed yet\n\n### Weather and packing\n\n- Osaka is mild\n\n## Dec 29\n\n- Nothing yet\n";
-        let all = pieces(kyoto);
+        let kotor = "## Bookings\n\n- Kotor hotel\n- Ostia hotel\n\n## Ideas not placed yet\n\n### Weather and packing\n\n- Ostia is mild\n\n## May 29\n\n- Nothing yet\n";
+        let all = pieces(kotor);
         assert_eq!(all[2].path, ["## Ideas not placed yet", "### Weather and packing"]);
         // Into an empty document: the full path of headings.
         let first = with_pieces("", &[all[1].clone(), all[2].clone()]);
-        assert_eq!(first, "## Bookings\n\n- Osaka hotel\n\n## Ideas not placed yet\n\n### Weather and packing\n\n- Osaka is mild\n");
+        assert_eq!(first, "## Bookings\n\n- Ostia hotel\n\n## Ideas not placed yet\n\n### Weather and packing\n\n- Ostia is mild\n");
         // A second move: under the headings there already, one Bookings.
-        let flight = Piece { path: vec!["## Bookings".into()], text: "- Flight, Dec 30".into(), lines: (0, 0) };
+        let flight = Piece { path: vec!["## Bookings".into()], text: "- Flight, May 30".into(), lines: (0, 0) };
         let day = all[3].clone();
         let second = with_pieces(&first, &[flight, day]);
-        assert_eq!(second, "## Bookings\n\n- Osaka hotel\n- Flight, Dec 30\n\n## Ideas not placed yet\n\n### Weather and packing\n\n- Osaka is mild\n\n## Dec 29\n\n- Nothing yet\n");
+        assert_eq!(second, "## Bookings\n\n- Ostia hotel\n- Flight, May 30\n\n## Ideas not placed yet\n\n### Weather and packing\n\n- Ostia is mild\n\n## May 29\n\n- Nothing yet\n");
         // A paragraph above the first heading goes there.
-        let intro = Piece { path: vec![], text: "Osaka, Dec 28 to 30.".into(), lines: (0, 0) };
-        assert!(with_pieces(&second, &[intro]).starts_with("Osaka, Dec 28 to 30.\n\n## Bookings\n"));
+        let intro = Piece { path: vec![], text: "Ostia, May 28 to 30.".into(), lines: (0, 0) };
+        assert!(with_pieces(&second, &[intro]).starts_with("Ostia, May 28 to 30.\n\n## Bookings\n"));
     }
 
     #[test]
     fn names_and_paths() {
-        assert_eq!(name_of("notes/Kyoto trip.md"), Some("Kyoto trip"));
+        assert_eq!(name_of("notes/Kotor trip.md"), Some("Kotor trip"));
         assert_eq!(name_of("notes/.hidden.md"), None);
-        assert_eq!(name_of("notes/Kyoto trip/chat.md"), None);
-        assert_eq!(name_of("reminders/Kyoto.md"), None);
+        assert_eq!(name_of("notes/Kotor trip/chat.md"), None);
+        assert_eq!(name_of("reminders/Kotor.md"), None);
         assert!(!is_name(" padded") && !is_name("a/b") && !is_name("what?") && is_name("Origami 4.5"));
     }
 
     #[test]
     fn a_title_from_the_first_words() {
-        assert_eq!(title_from("Our family trip to Kyoto and Nikko, February 16 to 21"), "Our family trip to Kyoto and Nikko");
+        assert_eq!(title_from("Our family trip to Kotor and Nikko, February 16 to 21"), "Our family trip to Kotor and Nikko");
         assert_eq!(title_from("What's in Origami 4.5?"), "What's in Origami 4.5");
         assert_eq!(title_from("///"), "Note");
     }
@@ -1869,9 +1869,9 @@ mod tests {
 
     #[test]
     fn a_drafted_change_adds_no_links_to_logs() {
-        let old = "## Stay\n\n- A ryokan. [Booking](../2026-11-07.md#13:52)\n";
-        let new = "## Stay\n\n- A ryokan. [Booking](../2026-11-07.md#13:52)\n- Dinner at the hotel. [Dinner](../2026-11-07.md#20:15) [Menu](https://example.com)\n";
-        assert_eq!(without_new_links(old, new, None), "## Stay\n\n- A ryokan. [Booking](../2026-11-07.md#13:52)\n- Dinner at the hotel. Dinner [Menu](https://example.com)\n");
+        let old = "## Stay\n\n- A resort. [Booking](../2026-11-07.md#13:52)\n";
+        let new = "## Stay\n\n- A resort. [Booking](../2026-11-07.md#13:52)\n- Dinner at the hotel. [Dinner](../2026-11-07.md#20:15) [Menu](https://example.com)\n";
+        assert_eq!(without_new_links(old, new, None), "## Stay\n\n- A resort. [Booking](../2026-11-07.md#13:52)\n- Dinner at the hotel. Dinner [Menu](https://example.com)\n");
         // The log it was asked in is its citation, and stays.
         assert_eq!(without_new_links(old, new, Some("2026-11-07.md#20:15")), new);
     }
@@ -1905,28 +1905,28 @@ mod tests {
         let old = with_field(&with_field(&new_file("teal"), CREATED, "2019-04-01"), UPDATED_ON, "2020-01-02");
         assert_eq!(stamped(None, &old, "2026-11-03"), old);
         // The document changed, on a later day: `updated` alone moves.
-        let written = with_document(&made, "## Stay\n\n- The ryokan.\n");
+        let written = with_document(&made, "## Stay\n\n- The resort.\n");
         let after = stamped(Some(&made), &written, "2026-11-05");
         let m = meta(&after);
         assert_eq!((m.created.as_deref(), m.updated.as_deref()), (Some("2026-11-03"), Some("2026-11-05")));
-        assert_eq!(document(&after), "## Stay\n\n- The ryokan.\n");
+        assert_eq!(document(&after), "## Stay\n\n- The resort.\n");
         // The same day again: nothing is written anew.
-        let more = with_document(&after, "## Stay\n\n- The ryokan, booked.\n");
+        let more = with_document(&after, "## Stay\n\n- The resort, booked.\n");
         assert_eq!(stamped(Some(&after), &more, "2026-11-05"), more);
         // What isn't the document doesn't count: a log in New, the summary,
         // the title, the colour.
-        let new = with_new(&after, "Ryokan", "2026-11-08.md#12:40").unwrap();
+        let new = with_new(&after, "Resort", "2026-11-08.md#12:40").unwrap();
         assert_eq!(stamped(Some(&after), &new, "2026-11-09"), new);
-        let summed = with_summary(&after, "Our Kyoto stay: the ryokan and the dinners booked.").unwrap();
+        let summed = with_summary(&after, "Our Kotor stay: the resort and the dinners booked.").unwrap();
         assert_eq!(stamped(Some(&after), &summed, "2026-11-09"), summed);
-        let titled = with_field(&after, "title", "Kyoto");
+        let titled = with_field(&after, "title", "Kotor");
         assert_eq!(stamped(Some(&after), &titled, "2026-11-09"), titled);
         // A file from before the times gets `updated` at its next change, and no `created`.
         let plain = "---\nstatus: active\n---\n\nOld.\n";
         let m = meta(&stamped(Some(plain), "---\nstatus: active\n---\n\nOld, and new.\n", "2026-11-09"));
         assert_eq!((m.created, m.updated.as_deref()), (None, Some("2026-11-09")));
         // An index has neither; a line that isn't a date is read as none.
-        let index = "---\nkind: index\n---\n\n- [Kyoto](Kyoto.md)\n";
+        let index = "---\nkind: index\n---\n\n- [Kotor](Kotor.md)\n";
         assert_eq!(stamped(None, index, "2026-11-09"), index);
         assert_eq!(meta("---\nupdated: soon\ncreated: 2026-13-40\n---\n").updated, None);
         assert_eq!(meta("---\nupdated: soon\ncreated: 2026-13-40\n---\n").created, None);
@@ -1954,10 +1954,10 @@ mod tests {
 
     #[test]
     fn links_a_model_copied_from_a_day_point_from_notes() {
-        let doc = "- Gap. [the bug](2026-11-18.md#18:27)\n  ![shot](attachments/2026-11-18/a%20b.jpg)\n- [Kept](../2026-11-17.md#09:00), [web](https://x.com/2026-11-18.md), [note](Kyoto.md), ![old](./attachments/x.png)\n";
+        let doc = "- Gap. [the bug](2026-11-18.md#18:27)\n  ![shot](attachments/2026-11-18/a%20b.jpg)\n- [Kept](../2026-11-17.md#09:00), [web](https://x.com/2026-11-18.md), [note](Kotor.md), ![old](./attachments/x.png)\n";
         assert_eq!(
             links_from_notes(doc),
-            "- Gap. [the bug](../2026-11-18.md#18:27)\n  ![shot](../attachments/2026-11-18/a%20b.jpg)\n- [Kept](../2026-11-17.md#09:00), [web](https://x.com/2026-11-18.md), [note](Kyoto.md), ![old](../attachments/x.png)\n"
+            "- Gap. [the bug](../2026-11-18.md#18:27)\n  ![shot](../attachments/2026-11-18/a%20b.jpg)\n- [Kept](../2026-11-17.md#09:00), [web](https://x.com/2026-11-18.md), [note](Kotor.md), ![old](../attachments/x.png)\n"
         );
     }
 

@@ -15,7 +15,7 @@ const { articleSectionLink } = await import("./articles");
 const { noteLink } = await import("./copylink");
 const { dayLog, entries, noteThreads } = await import("./entries");
 
-const KEY = "notes/Kyoto trip/threads";
+const KEY = "notes/Kotor trip/threads";
 const views: EditorView[] = [];
 afterEach(() => views.splice(0).forEach((v) => v.destroy()));
 
@@ -31,8 +31,8 @@ const NOW = new Date(2026, 11, 9, 10, 30);
 
 describe("the quote a comment starts with", () => {
   it("is the selection as a blockquote, its section's link under it, a line to write under", () => {
-    const link = noteLink("Kyoto trip", "Kyoto trip", "Where to eat");
-    expect(commentQuote("Ramen near the station.\n\n- Ichiran\n", link)).toBe("> Ramen near the station.\n>\n> - Ichiran\n\n[Kyoto trip › Where to eat](notes/Kyoto%20trip.md#where-to-eat)\n\n");
+    const link = noteLink("Kotor trip", "Kotor trip", "Where to eat");
+    expect(commentQuote("Ramen near the station.\n\n- Ichiran\n", link)).toBe("> Ramen near the station.\n>\n> - Ichiran\n\n[Kotor trip › Where to eat](notes/Kotor%20trip.md#where-to-eat)\n\n");
     // The link is under the quote, not in it: it isn't the note's words.
     expect(commentQuote("One line", null)).toBe("> One line\n\n");
   });
@@ -46,7 +46,7 @@ describe("the quote a comment starts with", () => {
   });
 
   it("reads the main selection, trimmed, and nothing from a cursor", () => {
-    const doc = "# Kyoto\n\n  Ramen near the station.  \n";
+    const doc = "# Kotor\n\n  Ramen near the station.  \n";
     expect(selectedText(EditorState.create({ doc, selection: { anchor: 9, head: doc.length } }))).toBe("Ramen near the station.");
     expect(selectedText(EditorState.create({ doc, selection: { anchor: 9 } }))).toBe("");
   });
@@ -121,10 +121,10 @@ describe("a passage of an article quoted on today", () => {
       const view = day("<!-- entry 08:00 -->\nMorning.\n");
       view.focus();
       view.contentDOM.dispatchEvent(new FocusEvent("focus"));
-      expect(quoteOnDay(view, "2026-12-11", 0, "> Search: kyoto\n>\n> May 12\n\n// ", new Date(2026, 11, 11, 10, 30))).toBe(true);
+      expect(quoteOnDay(view, "2026-12-11", 0, "> Search: kotor\n>\n> May 12\n\n// ", new Date(2026, 11, 11, 10, 30))).toBe(true);
       const end = view.state.doc.length;
       vi.advanceTimersByTime(50);
-      expect(view.state.doc.toString()).toBe("<!-- entry 08:00 -->\nMorning.\n<!-- entry 10:30 -->\n> Search: kyoto\n>\n> May 12\n\n// ");
+      expect(view.state.doc.toString()).toBe("<!-- entry 08:00 -->\nMorning.\n<!-- entry 10:30 -->\n> Search: kotor\n>\n> May 12\n\n// ");
       expect(view.state.selection.main.head).toBe(end);
       // A focus on its own, later, is coming back: the next entry's line is where the cursor goes.
       vi.advanceTimersByTime(1000);

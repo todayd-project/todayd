@@ -183,7 +183,7 @@ impl Query {
     /// Where the query's words come closest together in `text`: the
     /// shortest run of its words that holds every query word the text has,
     /// the first of the shortest. `None` if no word matches. What a snippet
-    /// shows, and what tells words standing together ("argon krypton", as
+    /// shows, and what tells words standing together ("basalt granite", as
     /// typed) from the same words apart (the developer, 2026-12-20: a
     /// section saying both was shown by an earlier line with one of them).
     pub fn nearest(&self, text: &str) -> Option<Near> {
@@ -349,22 +349,22 @@ mod tests {
 
     #[test]
     fn a_question_or_a_phrase_asks_and_a_word_or_two_looked_up_does_not() {
-        for lookup in ["", "  ", "Otis", "Josephine", "travel", "dentist", "alex morgan", "kyoto trip", "to do", "how", "치과", "교토 여행", "?"] {
+        for lookup in ["", "  ", "Otis", "Josephine", "travel", "dentist", "alex morgan", "kotor trip", "to do", "how", "치과", "코토르 여행", "?"] {
             assert!(!Query::asks(lookup), "{lookup}");
         }
         for asked in [
             "josephine's arrival time",
-            "kyoto sunday plan",
+            "kotor sunday plan",
             "rain or sun this week",
             "loss last week",
-            "harbor osaka confirmation number",
+            "harbor ostia confirmation number",
             "when josephine",
             "Josephine when",
             "is otis",
             "josephine?",
-            "kyoto trip ?",
+            "kotor trip ?",
             "치과 언제야",
-            "교토 어디서",
+            "코토르 어디서",
             "비용 얼마？",
             "여권 재발급 신청은 어떻게 해",
             "What time does josephine arrive in seoul?",
@@ -422,21 +422,21 @@ mod tests {
 
     #[test]
     fn the_words_are_found_where_they_come_closest_together() {
-        let text = "Argon was the fast one. Later the lab put Krypton beside it.\nThen Argon Krypton came out, and Argon stayed.";
+        let text = "Basalt was the fast one. Later the lab put Granite beside it.\nThen Basalt Granite came out, and Basalt stayed.";
         let near = |query: &str, text: &str| Query::parse(query).nearest(text).map(|n| (n.at, n.span, n.held));
-        // Not the first "Argon": the two side by side, in either order.
-        assert_eq!(near("argon krypton ", text), Some((text.find("Argon Krypton").unwrap(), 2, 2)));
-        assert_eq!(near("krypton argon ", text), Some((text.find("Argon Krypton").unwrap(), 2, 2)));
-        assert!(Query::parse("argon krypton ").together(text));
+        // Not the first "Basalt": the two side by side, in either order.
+        assert_eq!(near("basalt granite ", text), Some((text.find("Basalt Granite").unwrap(), 2, 2)));
+        assert_eq!(near("granite basalt ", text), Some((text.find("Basalt Granite").unwrap(), 2, 2)));
+        assert!(Query::parse("basalt granite ").together(text));
         // Apart: the shortest run with both, the first of the shortest.
-        let apart = "Argon came first of all. Krypton came much later than Argon did, and Krypton stayed.";
-        assert_eq!(near("argon krypton ", apart), Some((apart.find("Argon did").unwrap(), 4, 2)));
-        assert!(!Query::parse("argon krypton ").together(apart));
+        let apart = "Basalt came first of all. Granite came much later than Basalt did, and Granite stayed.";
+        assert_eq!(near("basalt granite ", apart), Some((apart.find("Basalt did").unwrap(), 4, 2)));
+        assert!(!Query::parse("basalt granite ").together(apart));
         // One word, or a text with only some of them: the first match of those it has.
-        assert_eq!(near("krypton ", text), Some((text.find("Krypton").unwrap(), 1, 1)));
-        assert_eq!(near("argon xenon ", text), Some((0, 1, 1)));
-        assert!(!Query::parse("argon ").together(text) && !Query::parse("argon xenon ").together(text));
-        assert_eq!(near("xenon ", text), None);
+        assert_eq!(near("granite ", text), Some((text.find("Granite").unwrap(), 1, 1)));
+        assert_eq!(near("basalt marble ", text), Some((0, 1, 1)));
+        assert!(!Query::parse("basalt ").together(text) && !Query::parse("basalt marble ").together(text));
+        assert_eq!(near("marble ", text), None);
         // Other forms and Korean pairs count as the index matches them.
         assert!(Query::parse("book covers ").together("three books, covered"));
         assert_eq!(near("자동차 ", "자동 세차, 그리고 자동차를 샀다"), Some(("자동 세차, 그리고 ".len(), 2, 2)));

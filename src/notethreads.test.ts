@@ -29,7 +29,7 @@ afterEach(() => {
 });
 
 /** The key that stands for a date in a note's thread. */
-const KEY = "notes/Kyoto trip/threads";
+const KEY = "notes/Kotor trip/threads";
 
 function open(doc: string): EditorView {
   const state = EditorState.create({
@@ -46,13 +46,13 @@ const text = (view: EditorView) => view.state.doc.toString();
 const shown = (view: EditorView) => [...view.dom.querySelectorAll(".cm-line")].map((l) => l.textContent).join("\n");
 const fold = (view: EditorView) => view.dom.querySelector<HTMLElement>(".cm-note-fold button");
 
-const THREAD = "<!-- entry 2026-11-20 09:00 -->\nWhich ryokan?\n<!-- reply 2026-11-20 09:01 by a1 -->\nThe one by the river.\n<!-- reply 2026-11-28 12:31 -->\nThe second night isn't booked.\n";
+const THREAD = "<!-- entry 2026-11-20 09:00 -->\nWhich resort?\n<!-- reply 2026-11-20 09:01 by a1 -->\nThe one by the river.\n<!-- reply 2026-11-28 12:31 -->\nThe second night isn't booked.\n";
 
 describe("a note's thread", () => {
   it("is folded to one line when the note opens: its replies and the last one's time", () => {
     const view = open(THREAD);
     expect(threadOpen(view.state)).toBe(false);
-    expect(shown(view)).not.toContain("Which ryokan?");
+    expect(shown(view)).not.toContain("Which resort?");
     expect(shown(view)).not.toContain("The second night isn't booked.");
     expect(fold(view)!.textContent).toMatch(/^3 comments · 1d ago$/);
     expect(view.dom.textContent).not.toContain("Back to the day");
@@ -67,7 +67,7 @@ describe("a note's thread", () => {
     expect(fold(view)!.textContent).toBe("3 comments");
     expect(view.dom.querySelector(".cm-entry-header .cm-ask-lit")).toBeNull();
     // Comments the agent never answered: none.
-    const mine = open("<!-- entry 2026-11-20 09:00 -->\nWhich ryokan?\n<!-- reply 2026-11-28 12:31 ask -->\nAnd the trains?\n");
+    const mine = open("<!-- entry 2026-11-20 09:00 -->\nWhich resort?\n<!-- reply 2026-11-28 12:31 ask -->\nAnd the trains?\n");
     expect(fold(mine)!.querySelector(".cm-fold-lit")).toBeNull();
   });
 
@@ -75,7 +75,7 @@ describe("a note's thread", () => {
     const view = open(THREAD);
     fold(view)!.click();
     expect(threadOpen(view.state)).toBe(true);
-    expect(shown(view)).toContain("Which ryokan?");
+    expect(shown(view)).toContain("Which resort?");
     expect(shown(view)).toContain("The one by the river.");
     expect(shown(view)).toContain("The second night isn't booked.");
     // The cursor is at the end of its text: a reply goes there.
@@ -88,7 +88,7 @@ describe("a note's thread", () => {
     expect(view.dom.querySelector(".cm-fold")).toBeNull();
     fold(view)!.click();
     expect(threadOpen(view.state)).toBe(false);
-    expect(shown(view)).not.toContain("Which ryokan?");
+    expect(shown(view)).not.toContain("Which resort?");
     fold(view)!.click();
     // What closes a day's thread (Esc) folds it.
     expect(closeThread(view)).toBe(true);
@@ -98,7 +98,7 @@ describe("a note's thread", () => {
 
   it("draws a mail's draft with Send and Discard in the comments, and Send puts its word on the marker there (2026-12-07)", async () => {
     // The developer: a mail asked for under a note is drafted in its comments, as in a day's thread.
-    const doc = '<!-- entry 2026-11-30 11:00 done -->\n// mail this note to pat@example.org\n<!-- reply 2026-11-30 11:01 by a1 "Ada" mail-draft mail=19a -->\nTo: pat@example.org\nSubject: Kyoto\n\nThe plan.\n';
+    const doc = '<!-- entry 2026-11-30 11:00 done -->\n// mail this note to pat@example.org\n<!-- reply 2026-11-30 11:01 by a1 "Ada" mail-draft mail=19a -->\nTo: pat@example.org\nSubject: Kotor\n\nThe plan.\n';
     const state = EditorState.create({ doc, extensions: [history(), entries, noteThreads.of(true), dayLog({ date: KEY, today: true, dayStart: () => 0 }), mailDrafts()] });
     const view = new EditorView({ state, parent: document.body });
     views.push(view);
@@ -210,7 +210,7 @@ describe("a note's thread", () => {
     const view = open(`${THREAD}<!-- entry 2026-11-29 08:00 -->\nFrom the phone.\n`);
     expect(fold(view)!.textContent).toMatch(/^4 comments · /);
     fold(view)!.click();
-    expect(shown(view)).toContain("Which ryokan?");
+    expect(shown(view)).toContain("Which resort?");
     expect(shown(view)).toContain("From the phone.");
     expect(startEntry(view, KEY, 0, new Date(2026, 10, 30, 9, 5))).toBe(true);
     expect(text(view).endsWith("From the phone.\n<!-- reply 2026-11-30 09:05 -->\n")).toBe(true);
@@ -222,7 +222,7 @@ describe("a note's thread", () => {
     const waiting = open(plan("waiting"));
     expect(threadOpen(waiting.state)).toBe(true);
     expect(shown(waiting)).toContain("**Plan: Split it**");
-    expect(shown(waiting)).not.toContain("Which ryokan?");
+    expect(shown(waiting)).not.toContain("Which resort?");
     for (const state of ["planned", "running", "paused"]) expect(threadOpen(open(plan(state)).state)).toBe(true);
     expect(threadOpen(open(plan("finished")).state)).toBe(false);
   });
@@ -236,12 +236,12 @@ describe("a note's thread", () => {
     expect(threadOpen(view.state)).toBe(true);
     expect(shown(view)).toContain("Booked it.");
     expect(shown(view)).toContain("Good.");
-    expect(shown(view)).not.toContain("Which ryokan?");
+    expect(shown(view)).not.toContain("Which resort?");
     expect(shown(view)).not.toContain("The second night isn't booked.");
     expect(fold(view)!.textContent).toBe("3 earlier comments");
     // The earlier ones by a click; then the line folds the whole thread.
     fold(view)!.click();
-    expect(shown(view)).toContain("Which ryokan?");
+    expect(shown(view)).toContain("Which resort?");
     expect(fold(view)!.textContent).toBe("5 comments");
     fold(view)!.click();
     expect(threadOpen(view.state)).toBe(false);
@@ -254,7 +254,7 @@ describe("a note's thread", () => {
     expect(deletePost(view, 0)).toBe(true);
     expect(text(view)).toBe(THREAD.slice(THREAD.indexOf("<!-- reply 2026-11-20 09:01")).replace("<!-- reply 2026-11-20 09:01 by a1 -->", "<!-- entry 2026-11-20 09:01 by a1 -->"));
     expect(threadOpen(view.state)).toBe(true);
-    expect(shown(view)).not.toContain("Which ryokan?");
+    expect(shown(view)).not.toContain("Which resort?");
   });
 
   it("folds when its file is emptied under it", () => {
@@ -317,7 +317,7 @@ describe("a note's thread", () => {
     const view = open(`${THREAD}<!-- reply 2026-11-30 09:00 by a1 -->\nGood.\n`);
     view.dom.scrollIntoView = () => {};
     expect(showNoteThreadAt(view, "2026-11-20 09:00")).toBe(true);
-    expect(shown(view)).toContain("Which ryokan?");
+    expect(shown(view)).toContain("Which resort?");
     expect(shown(view)).toContain("Good.");
   });
 });

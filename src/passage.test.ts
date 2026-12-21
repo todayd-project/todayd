@@ -41,16 +41,16 @@ describe("the passage a link names", () => {
   });
 
   it("goes after the section's anchor, in a note's link and an article's alike", () => {
-    expect(withPassage(noteLink("Kyoto trip", "Kyoto trip", "Where to eat"), "Ramen near the station.")).toBe("[Kyoto trip › Where to eat](notes/Kyoto%20trip.md#where-to-eat:~:text=Ramen%20near%20the%20station.)");
-    expect(withPassage(noteLink("Kyoto trip", "Kyoto trip"), "Ramen near the station.")).toBe("[Kyoto trip](notes/Kyoto%20trip.md#:~:text=Ramen%20near%20the%20station.)");
+    expect(withPassage(noteLink("Kotor trip", "Kotor trip", "Where to eat"), "Ramen near the station.")).toBe("[Kotor trip › Where to eat](notes/Kotor%20trip.md#where-to-eat:~:text=Ramen%20near%20the%20station.)");
+    expect(withPassage(noteLink("Kotor trip", "Kotor trip"), "Ramen near the station.")).toBe("[Kotor trip](notes/Kotor%20trip.md#:~:text=Ramen%20near%20the%20station.)");
     expect(withPassage(articleSectionLink("The Cost of Looking", "https://example.com/looking", "Why now"), "A second look.")).toBe("[The Cost of Looking › Why now](https://example.com/looking#why-now:~:text=A%20second%20look.)");
     expect(withPassage(articleLink("On Running a Meeting", "https://example.com/democracy"), "A second look.")).toBe("[On Running a Meeting](https://example.com/democracy#:~:text=A%20second%20look.)");
   });
 
   it("is read back from the link, the rest of it as it was", () => {
-    expect(splitPassage("notes/Kyoto%20trip.md#where-to-eat:~:text=Ramen%20near,the%20station.")).toEqual({ rest: "notes/Kyoto%20trip.md#where-to-eat", passage: { start: "Ramen near", end: "the station." } });
+    expect(splitPassage("notes/Kotor%20trip.md#where-to-eat:~:text=Ramen%20near,the%20station.")).toEqual({ rest: "notes/Kotor%20trip.md#where-to-eat", passage: { start: "Ramen near", end: "the station." } });
     expect(splitPassage("https://example.com/democracy#:~:text=a%2C%20b")).toEqual({ rest: "https://example.com/democracy", passage: { start: "a, b", end: null } });
-    expect(splitPassage("notes/Kyoto%20trip.md#where-to-eat")).toEqual({ rest: "notes/Kyoto%20trip.md#where-to-eat", passage: null });
+    expect(splitPassage("notes/Kotor%20trip.md#where-to-eat")).toEqual({ rest: "notes/Kotor%20trip.md#where-to-eat", passage: null });
     // The web's fuller form: the words around it aren't needed.
     expect(splitPassage("https://example.com/a#:~:text=before-,start,end,-after")).toEqual({ rest: "https://example.com/a", passage: { start: "start", end: "end" } });
   });
@@ -61,9 +61,9 @@ describe("the passage a link names", () => {
     expect(journalFileOf(article)).toEqual({ kind: "article", name: "On Running a Meeting", passage: { start: "When a club", end: "closer rowers?" } });
     expect(linkKind(article)).toBe("article");
     expect(journalFileOf("https://example.com/democracy#part-two:~:text=When")).toEqual({ kind: "article", name: "On Running a Meeting", anchor: "part-two", passage: { start: "When", end: null } });
-    expect(journalFileOf("notes/Kyoto%20trip.md#where-to-eat:~:text=Ramen%20near,the%20station.")).toEqual({ kind: "note", name: "Kyoto trip", anchor: "where-to-eat", passage: { start: "Ramen near", end: "the station." } });
-    expect(journalFileOf("notes/Kyoto%20trip.md#:~:text=Ramen")).toEqual({ kind: "note", name: "Kyoto trip", passage: { start: "Ramen", end: null } });
-    expect(linkKind("notes/Kyoto%20trip.md#:~:text=Ramen")).toBe("note");
+    expect(journalFileOf("notes/Kotor%20trip.md#where-to-eat:~:text=Ramen%20near,the%20station.")).toEqual({ kind: "note", name: "Kotor trip", anchor: "where-to-eat", passage: { start: "Ramen near", end: "the station." } });
+    expect(journalFileOf("notes/Kotor%20trip.md#:~:text=Ramen")).toEqual({ kind: "note", name: "Kotor trip", passage: { start: "Ramen", end: null } });
+    expect(linkKind("notes/Kotor%20trip.md#:~:text=Ramen")).toBe("note");
   });
 });
 
@@ -85,7 +85,7 @@ describe("finding the passage", () => {
   });
 
   it("lands on the passage's line; on its section's heading once the words are rewritten; at the top with neither", () => {
-    const note = "# Kyoto\n\nIntro.\n\n## Where to eat\n\nSomething else first.\n\nRamen near the station.\n\n## Stay\n\nA ryokan.\n";
+    const note = "# Kotor\n\nIntro.\n\n## Where to eat\n\nSomething else first.\n\nRamen near the station.\n\n## Stay\n\nA resort.\n";
     const passage = named("Ramen near the station.");
     expect(landingLine(note, "where-to-eat", passage)).toBe(9);
     expect(landingLine(note, "#where-to-eat", null)).toBe(5);

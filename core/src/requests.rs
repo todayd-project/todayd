@@ -560,7 +560,7 @@ mod tests {
     #[test]
     fn in_a_notes_thread_a_post_of_mine_asks_only_as_on_a_day() {
         // Its markers carry their date; the rule is the day's.
-        let threads = "<!-- entry 2026-11-07 09:00 sent -->\nWhich ryokan near Arashiyama?\n<!-- entry 2026-11-07 09:10 sent -->\n// And the trains\n<!-- reply 2026-11-07 09:11 by a1 \"Iris\" -->\nTwo lines.\n<!-- reply 2026-11-07 09:15 -->\nPrices?\n";
+        let threads = "<!-- entry 2026-11-07 09:00 sent -->\nWhich resort near Perast?\n<!-- entry 2026-11-07 09:10 sent -->\n// And the trains\n<!-- reply 2026-11-07 09:11 by a1 \"Iris\" -->\nTwo lines.\n<!-- reply 2026-11-07 09:15 -->\nPrices?\n";
         let found = unanswered(&DayLog::parse(threads), "a1", &triggers());
         // The first thread never asked; in the second, which the agent is in, my reply speaks to it.
         assert_eq!(found.len(), 1);

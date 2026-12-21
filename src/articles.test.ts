@@ -8,7 +8,7 @@ afterEach(() => (setKept({}), setReadable([]), setOnWeb([])));
 describe("a search for the Articles page", () => {
   it("is one by any of its names, or the start of one", () => {
     for (const query of ["Articles", "article", "artic", " reading  list ", "reading", "my reading list", "read later", "to read", "essays", "읽을거리", "아티"]) expect(asksForArticles(query), query).toBe(true);
-    for (const query of ["", "art", "rea", "articles about kyoto", "riemann", "list", "읽"]) expect(asksForArticles(query), query).toBe(false);
+    for (const query of ["", "art", "rea", "articles about kotor", "riemann", "list", "읽"]) expect(asksForArticles(query), query).toBe(false);
   });
 });
 
@@ -18,7 +18,7 @@ describe("a search for a memory file", () => {
     for (const query of ["Memories", "memorie", "기억"]) expect(memoryAsked(query), query).toEqual(["Memories"]);
     for (const query of ["Facts", "fact", "my facts", "사실"]) expect(memoryAsked(query), query).toEqual(["Facts"]);
     for (const query of ["memory", "memo", "my memory"]) expect(memoryAsked(query), query).toEqual(["About me", "Memories", "Facts"]);
-    for (const query of ["", "me", "mem", "fac", "facts about kyoto", "riemann"]) expect(memoryAsked(query), query).toEqual([]);
+    for (const query of ["", "me", "mem", "fac", "facts about kotor", "riemann"]) expect(memoryAsked(query), query).toEqual([]);
   });
 });
 
