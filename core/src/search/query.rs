@@ -260,16 +260,10 @@ impl Term {
     /// Whether an indexed `word` matches this term, as the index matches
     /// it (`SearchIndex::clause`).
     pub fn matches(&self, word: &str) -> bool {
-        self.matches_plain(word) || self.stem.as_ref().is_some_and(|own| stem(word).as_ref() == Some(own))
-    }
-
-    /// `matches`, for a word whose stem (`stem`) is already worked out.
-    pub(super) fn matches_stemmed(&self, word: &str, stemmed: Option<&str>) -> bool {
-        self.matches_plain(word) || self.stem.as_deref().is_some_and(|own| stemmed == Some(own))
-    }
-
-    fn matches_plain(&self, word: &str) -> bool {
-        word == self.text || (self.prefix && word.starts_with(self.text.as_str())) || (self.typos > 0 && within(word, &self.text, self.typos as usize))
+        word == self.text
+            || (self.prefix && word.starts_with(self.text.as_str()))
+            || (self.typos > 0 && within(word, &self.text, self.typos as usize))
+            || self.stem.as_ref().is_some_and(|own| stem(word).as_ref() == Some(own))
     }
 }
 

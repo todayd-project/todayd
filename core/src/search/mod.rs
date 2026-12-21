@@ -9,10 +9,16 @@
 //! file with the file's size and mtime, from which `catch_up` tells which
 //! days changed while the app was closed.
 //!
+//! My notes and the articles kept from the web have an index of their own
+//! beside it, in the same folder (`beyond`), kept in step by the same
+//! `catch_up`: the days' index, and so the days' order, is as it would be
+//! without them.
+//!
 //! A missing or damaged index, or one written by another version of this
 //! module (`VERSION`, in each commit's payload), is deleted and made anew
 //! by `open`; `catch_up` then builds it from the day files.
 
+mod beyond;
 mod found;
 mod hints;
 pub mod links;
@@ -219,6 +225,8 @@ pub struct SearchIndex {
     links: Mutex<links::Links>,
     /// Indexed without them (`without_links`): the logs by their own words alone.
     plain: bool,
+    /// The index of my notes and of the articles, beside this one.
+    beyond: beyond::Beyond,
 }
 
 /// What a day was indexed at: its file's stamp, and what the notes said of its logs.
@@ -244,7 +252,7 @@ impl SearchIndex {
                 fs::create_dir_all(dir)?;
                 let (schema, _) = schema();
                 let index = tantivy::Index::create_in_dir(dir, schema).map_err(search_error)?;
-                let this = Self::with(index, root).map_err(|e| match e {
+                let this = Self::with(index, dir, root).map_err(|e| match e {
                     Unopened::Busy(e) => e,
                     Unopened::Unusable(why) => Error::new("search", why),
                 })?;
@@ -269,10 +277,10 @@ impl SearchIndex {
         if index.schema() != schema().0 {
             return Err(Unopened::Unusable("another schema".into()));
         }
-        Self::with(index, root)
+        Self::with(index, dir, root)
     }
 
-    fn with(index: tantivy::Index, root: &Path) -> std::result::Result<Self, Unopened> {
+    fn with(index: tantivy::Index, dir: &Path, root: &Path) -> std::result::Result<Self, Unopened> {
         index.tokenizers().register(TOKENIZER, words::Words);
         index.tokenizers().register(hints::TOKENIZER, hints::Mine);
         let writer = index.writer_with_num_threads(1, WRITER_MEMORY).map_err(|e| match e {
@@ -284,6 +292,8 @@ impl SearchIndex {
             .reload_policy(ReloadPolicy::Manual)
             .try_into()
             .map_err(|e: TantivyError| Unopened::Unusable(e.to_string()))?;
+        // Made anew on its own when it is the one missing or unusable; what stops it stops the search.
+        let beyond = beyond::Beyond::open(&dir.join(beyond::FOLDER)).map_err(Unopened::Busy)?;
         Ok(Self {
             root: root.to_owned(),
             reader,
@@ -295,6 +305,7 @@ impl SearchIndex {
             link_index: crate::links::Shared::default(),
             links: Mutex::new(links::Links::default()),
             plain: false,
+            beyond,
         })
     }
 
@@ -327,8 +338,8 @@ impl SearchIndex {
     /// Brings the index in step with the day files: reindexes every day
     /// whose file's size or mtime differs from when it was indexed (all of
     /// them in a new index), newest first, and drops the days whose file is
-    /// gone. Commits as it goes and at the end. Returns how many days
-    /// changed.
+    /// gone; then the notes and the articles likewise (`beyond`). Commits
+    /// as it goes and at the end. Returns how many files changed.
     ///
     /// The first one reads the indexed days from the index; after that it
     /// stats the day files and compares (a few ms for ten years of days),
@@ -341,7 +352,8 @@ impl SearchIndex {
         }
         let stamps = stamps.as_mut().expect("read above");
         // The notes first: a log one links since, or no longer, is a day to read again.
-        let links = if self.plain { links::Links::default() } else { self.link_index.with(&self.root, links::Links::from_index) };
+        let (linked, indexes) = self.link_index.with(&self.root, |index| (links::Links::from_index(index), beyond::indexes(index)));
+        let links = if self.plain { links::Links::default() } else { linked };
         *self.links.lock().unwrap() = links.clone();
         let files = day_files(&self.root)?;
         let present: HashSet<&str> = files.iter().map(|(date, _)| date.as_str()).collect();
@@ -358,6 +370,7 @@ impl SearchIndex {
                 committed = Instant::now();
             }
         }
+        changed += self.catch_up_beyond(&indexes, &mut committed)?;
         self.commit()?;
         self.ready.store(true, Ordering::SeqCst);
         Ok(changed)
@@ -460,6 +473,7 @@ impl SearchIndex {
     /// Commits the changes written since the last commit, if any, and makes
     /// them visible to searches.
     pub fn commit(&self) -> Result<()> {
+        self.beyond.commit()?;
         let mut writer = self.writer.lock().unwrap();
         if !self.dirty.swap(false, Ordering::SeqCst) {
             return Ok(());
@@ -570,52 +584,7 @@ impl SearchIndex {
         if !term.prefix && term.typos == 0 && term.stem.is_none() {
             return Ok(self.term(&term.text));
         }
-        // Each word with its document count and how it matched.
-        let mut words: HashMap<String, (u32, Matched)> = HashMap::new();
-        let mut add = |word: &[u8], docs: u32, matched: Matched| {
-            let Ok(word) = std::str::from_utf8(word) else { return };
-            let matched = if word == term.text { Matched::Itself } else { matched };
-            let entry = words.entry(word.to_owned()).or_insert((0, matched));
-            entry.0 += docs;
-            entry.1 = entry.1.min(matched);
-        };
-        let typos = (term.typos > 0).then(|| typo_automaton(term));
-        // The words with the same stem start with all of it but its last
-        // letter (study, studies: studi), or with all of a short stem.
-        let stem_start = term.stem.as_deref().map(|stem| {
-            let shorter = stem.char_indices().last().map_or(stem, |(i, _)| &stem[..i]);
-            if shorter.chars().count() >= 3 { shorter } else { stem }
-        });
-        for segment in searcher.segment_readers() {
-            let index = segment.inverted_index(self.f.text).map_err(search_error)?;
-            let dict = index.terms();
-            if term.prefix {
-                let mut stream = dict.range().ge(term.text.as_bytes()).into_stream()?;
-                while stream.advance() && stream.key().starts_with(term.text.as_bytes()) {
-                    add(stream.key(), stream.value().doc_freq, Matched::Prefix);
-                }
-            } else if let Some(info) = dict.get(term.text.as_bytes())? {
-                add(term.text.as_bytes(), info.doc_freq, Matched::Itself);
-            }
-            if let (Some(stem), Some(start)) = (&term.stem, stem_start) {
-                let mut stream = dict.range().ge(start.as_bytes()).into_stream()?;
-                while stream.advance() && stream.key().starts_with(start.as_bytes()) {
-                    let Ok(word) = std::str::from_utf8(stream.key()) else { continue };
-                    if query::stem(word).as_ref() == Some(stem) {
-                        add(stream.key(), stream.value().doc_freq, Matched::Stem);
-                    }
-                }
-            }
-            if let Some(typos) = &typos {
-                let mut stream = dict.search(Typos(typos)).into_stream()?;
-                while stream.advance() {
-                    add(stream.key(), stream.value().doc_freq, Matched::Typo);
-                }
-            }
-        }
-        let mut words: Vec<(String, (u32, Matched))> = words.into_iter().collect();
-        words.sort_by(|a, b| a.1.1.cmp(&b.1.1).then_with(|| b.1.0.cmp(&a.1.0)).then_with(|| a.0.cmp(&b.0)));
-        words.truncate(EXPANDED_WORDS);
+        let words = expand(searcher, self.f.text, term)?;
         let all = searcher.num_docs() as f64;
         let idf = |docs: u32| (1.0 + (all - docs as f64 + 0.5) / (docs as f64 + 0.5)).ln();
         let itself = words.iter().find(|w| w.1.1 == Matched::Itself).map_or(1, |w| w.1.0);
@@ -656,6 +625,59 @@ impl SearchIndex {
     pub fn root(&self) -> &Path {
         &self.root
     }
+}
+
+/// The words indexed in `field` a query word stands for, as `SearchIndex::clause`
+/// says, each with how many documents have it and how it matched: the
+/// first `EXPANDED_WORDS`, the word itself first.
+fn expand(searcher: &tantivy::Searcher, field: Field, term: &query::Term) -> Result<Vec<(String, (u32, Matched))>> {
+    // Each word with its document count and how it matched.
+    let mut words: HashMap<String, (u32, Matched)> = HashMap::new();
+    let mut add = |word: &[u8], docs: u32, matched: Matched| {
+        let Ok(word) = std::str::from_utf8(word) else { return };
+        let matched = if word == term.text { Matched::Itself } else { matched };
+        let entry = words.entry(word.to_owned()).or_insert((0, matched));
+        entry.0 += docs;
+        entry.1 = entry.1.min(matched);
+    };
+    let typos = (term.typos > 0).then(|| typo_automaton(term));
+    // The words with the same stem start with all of it but its last
+    // letter (study, studies: studi), or with all of a short stem.
+    let stem_start = term.stem.as_deref().map(|stem| {
+        let shorter = stem.char_indices().last().map_or(stem, |(i, _)| &stem[..i]);
+        if shorter.chars().count() >= 3 { shorter } else { stem }
+    });
+    for segment in searcher.segment_readers() {
+        let index = segment.inverted_index(field).map_err(search_error)?;
+        let dict = index.terms();
+        if term.prefix {
+            let mut stream = dict.range().ge(term.text.as_bytes()).into_stream()?;
+            while stream.advance() && stream.key().starts_with(term.text.as_bytes()) {
+                add(stream.key(), stream.value().doc_freq, Matched::Prefix);
+            }
+        } else if let Some(info) = dict.get(term.text.as_bytes())? {
+            add(term.text.as_bytes(), info.doc_freq, Matched::Itself);
+        }
+        if let (Some(stem), Some(start)) = (&term.stem, stem_start) {
+            let mut stream = dict.range().ge(start.as_bytes()).into_stream()?;
+            while stream.advance() && stream.key().starts_with(start.as_bytes()) {
+                let Ok(word) = std::str::from_utf8(stream.key()) else { continue };
+                if query::stem(word).as_ref() == Some(stem) {
+                    add(stream.key(), stream.value().doc_freq, Matched::Stem);
+                }
+            }
+        }
+        if let Some(typos) = &typos {
+            let mut stream = dict.search(Typos(typos)).into_stream()?;
+            while stream.advance() {
+                add(stream.key(), stream.value().doc_freq, Matched::Typo);
+            }
+        }
+    }
+    let mut words: Vec<(String, (u32, Matched))> = words.into_iter().collect();
+    words.sort_by(|a, b| a.1.1.cmp(&b.1.1).then_with(|| b.1.0.cmp(&a.1.0)).then_with(|| a.0.cmp(&b.0)));
+    words.truncate(EXPANDED_WORDS);
+    Ok(words)
 }
 
 /// How an indexed word matched a query word, the best first.

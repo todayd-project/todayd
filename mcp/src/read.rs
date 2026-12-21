@@ -39,15 +39,14 @@ pub fn search(journal: &Journal, cache: &Path, query: &str, limit: usize) -> Res
     if parsed.is_empty() {
         return Err("`query` has no words to search for.".into());
     }
-    let days = {
+    let (days, notes) = {
         // Open for this search only, so a server left running in another
         // session doesn't keep the next one out.
         let index = open(&index_dir(cache, root), root)?.with_link_index(journal);
         index.catch_up().map_err(|e| e.message)?;
         let hits = index.search(&parsed, &today, limit).map_err(|e| e.message)?;
-        search::show(root, &hits, &parsed, &today)
+        (search::show(root, &hits, &parsed, &today), index.notes(&parsed, limit).map_err(|e| e.message)?)
     };
-    let notes = search::more::notes(root, &parsed, limit);
     if days.is_empty() && notes.is_empty() {
         return Ok("Nothing found.".into());
     }

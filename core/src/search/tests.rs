@@ -602,7 +602,8 @@ fn a_log_a_note_links_is_found_by_the_notes_title_and_not_one_only_proposed() {
     assert!(entries("pantry").is_empty() && entries("dedupes").is_empty());
     // Linked in its document: found by the note's name.
     fs::write(&note, "---\ntitle: pantry\nstatus: active\n---\n\n- People are told apart by employer ([Two Alex Kims](../2026-10-20.md#09:00)).\n").unwrap();
-    assert_eq!(index.catch_up().unwrap(), 1);
+    // The note, and the day it now links.
+    assert_eq!(index.catch_up().unwrap(), 2);
     assert_eq!(entries("pantry"), ["09:00"]);
     assert_eq!(entries("pantry alex"), ["09:00"]);
     assert_eq!(index.links().of("2026-10-20.md#09:00").len(), 1);
@@ -613,7 +614,7 @@ fn a_log_a_note_links_is_found_by_the_notes_title_and_not_one_only_proposed() {
     assert_eq!(index.catch_up().unwrap(), 0);
     // Unlinked: by its own words alone again.
     fs::write(&note, "---\ntitle: pantry\nstatus: active\n---\n\n- People are told apart by employer.\n").unwrap();
-    assert_eq!(index.catch_up().unwrap(), 1);
+    assert_eq!(index.catch_up().unwrap(), 2);
     let entries = |query: &str| found(&index, query).into_iter().map(|(_, _, label, _)| label).collect::<Vec<_>>();
     assert!(entries("pantry").is_empty());
     assert_eq!(entries("alex"), ["09:00"]);

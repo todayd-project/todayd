@@ -172,7 +172,7 @@ async fn main() {
         let query = Query::with_dates(question, journal::parse_date(&today).expect("today"), journal_settings.week_start);
         let words = query.when.as_ref().map_or_else(|| question.to_owned(), |when| Query::without(question, when));
         let hits = index.search(&query, &today, LIMIT).expect("searched");
-        let mut notes = more::notes(&root, &query, MAX_MORE);
+        let mut notes = index.notes(&query, MAX_MORE).expect("the notes searched");
         let found = match (&embedder, &by_meaning) {
             (Some(embedder), Some(vectors)) if !words.trim().is_empty() => {
                 let q = embedder.embed_query(words.trim()).await.expect("the query embedded");

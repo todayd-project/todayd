@@ -1,13 +1,19 @@
 //! Generates a ten-year journal of day files, for measuring search and
 //! other work over a large journal (docs/epics/search.md, "Benchmark").
 //!
-//! cargo run --release -p todayd-core --example gen_journal -- <empty-dir> [heavy|large|xl]
+//! cargo run --release -p todayd-core --example gen_journal -- <empty-dir> [heavy|large|xl] [notes] [articles]
 //!
 //! - heavy (about 20 MB): template sections and 8 to 25 entries a day, a
 //!   pasted article on one day in ten.
 //! - large (about 125 MB): also a meeting transcript on most workdays, and
 //!   an article on a third of days.
 //! - xl (about 330 MB): two transcripts every workday, an article every day.
+//!
+//! With `notes` and `articles` (numbers; none by default), also that many
+//! notes in `notes/` (about 12 KB each in five or six sections, one in
+//! twenty an index of the next nineteen, under a top index) and that many
+//! articles in `articles/` (about 30 KB each): what search reads beyond
+//! the days (`search_speed`).
 //!
 //! Words are made up, English-like and Korean, drawn with Zipf frequencies
 //! from vocabularies of 50,000 and 40,000 words, so the index sees a
@@ -21,7 +27,10 @@ use std::fs;
 use std::path::Path;
 
 use chrono::{Datelike, Days, NaiveDate};
-use todayd_core::daylog::{SectionFields, marker_line, section_marker_line};
+use todayd_core::{
+    articles,
+    daylog::{SectionFields, marker_line, section_marker_line},
+};
 
 /// xorshift64*: deterministic and dependency-free.
 struct Rng(u64);
@@ -280,10 +289,101 @@ impl Gen {
     }
 }
 
+impl Gen {
+    /// A few words with their first letter large: a title or a heading.
+    fn title(&mut self, words: usize) -> String {
+        let mut out = String::new();
+        for i in 0..words {
+            let w = self.en.pick(&mut self.rng).to_owned();
+            if i > 0 {
+                out.push(' ');
+            }
+            let mut chars = w.chars();
+            out.extend(chars.next().into_iter().flat_map(char::to_uppercase));
+            out.push_str(chars.as_str());
+        }
+        out
+    }
+
+    /// Paragraphs up to about `size` bytes.
+    fn text(&mut self, size: usize, out: &mut String) {
+        let start = out.len();
+        while out.len() - start < size {
+            let korean = self.rng.chance(0.3);
+            self.needles(out);
+            let n = self.rng.range(2, 6);
+            self.paragraph(korean, n, out);
+            out.push('\n');
+        }
+    }
+
+    /// A note's file: a summary, then five or six sections, last changed on `updated`.
+    fn note(&mut self, updated: NaiveDate) -> String {
+        let mut s = format!("---\nstatus: {}\nupdated: {updated}\n---\n\n> ", if self.rng.chance(0.1) { "archived" } else { "active" });
+        self.english_sentence(&mut s);
+        s.push_str("\n\n");
+        for _ in 0..self.rng.range(5, 6) {
+            let words = self.rng.range(1, 3);
+            writeln!(s, "## {}\n", self.title(words)).unwrap();
+            let size = self.rng.range(1_000, 3_500);
+            self.text(size, &mut s);
+        }
+        s
+    }
+}
+
+/// `count` notes in `out`'s `notes/`, and `count` articles in its `articles/`.
+fn beyond_days(g: &mut Gen, out: &Path, notes: usize, articles_n: usize, last: NaiveDate) {
+    let mut total = 0;
+    if notes > 0 {
+        fs::create_dir_all(out.join("notes")).unwrap();
+        let mut top = String::from("---\nkind: index\n---\n\n");
+        // The index the notes being written are filed under, and its rows so far.
+        let mut filing: Option<(String, String)> = None;
+        let file = |filing: &mut Option<(String, String)>| {
+            if let Some((name, rows)) = filing.take() {
+                fs::write(out.join(format!("notes/{name}.md")), format!("---\nkind: index\n---\n\n{rows}")).unwrap();
+            }
+        };
+        for n in 0..notes {
+            let name = format!("{} {n}", g.title(2));
+            if n % 20 == 0 {
+                file(&mut filing);
+                writeln!(top, "- [{name}]({}.md)", name.replace(' ', "%20")).unwrap();
+                filing = Some((name, String::new()));
+                continue;
+            }
+            let ago = g.rng.range(0, 1500) as u64;
+            let text = g.note(last - Days::new(ago));
+            total += text.len();
+            fs::write(out.join(format!("notes/{name}.md")), text).unwrap();
+            if let Some((_, rows)) = &mut filing {
+                writeln!(rows, "- [{name}]({}.md)", name.replace(' ', "%20")).unwrap();
+            }
+        }
+        file(&mut filing);
+        fs::write(out.join("notes/index.md"), top).unwrap();
+    }
+    if articles_n > 0 {
+        fs::create_dir_all(out.join("articles")).unwrap();
+        for n in 0..articles_n {
+            let title = format!("{} {n}", g.title(4));
+            let kept = last - Days::new(g.rng.range(0, 700) as u64);
+            let meta = articles::Meta { url: format!("https://articles.example/{n}"), title: title.clone(), site: "Example".into(), kept: Some(kept.to_string()), ..Default::default() };
+            let mut body = String::new();
+            let size = g.rng.range(15_000, 45_000);
+            g.text(size, &mut body);
+            total += body.len();
+            fs::write(out.join(articles::path(&title)), articles::file(&meta, &body)).unwrap();
+        }
+    }
+    eprintln!("{notes} notes and {articles_n} articles, {:.1} MB", total as f64 / 1e6);
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let (Some(out), profile) = (args.get(1), args.get(2).map(String::as_str).unwrap_or("large")) else {
-        eprintln!("usage: gen_journal <empty-dir> [heavy|large|xl]");
+        eprintln!("usage: gen_journal <empty-dir> [heavy|large|xl] [notes] [articles]");
         std::process::exit(2);
     };
     let profile = match profile {
@@ -316,4 +416,6 @@ fn main() {
         fs::write(out.join(format!("{day}.md")), text).unwrap();
     }
     eprintln!("3653 days, {:.1} MB, in {}", total as f64 / 1e6, out.display());
+    let count = |at: usize| args.get(at).and_then(|n| n.parse().ok()).unwrap_or(0);
+    beyond_days(&mut g, out, count(3), count(4), last);
 }

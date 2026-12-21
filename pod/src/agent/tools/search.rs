@@ -128,7 +128,7 @@ impl Checked for SearchCall {
         // distilled answer, the days its raw material (TOP-7).
         // The notes already followed by their proposals: once a note, whatever its sections found.
         let mut proposed_said: Vec<String> = Vec::new();
-        let notes_found = if query.when.is_some() { Vec::new() } else { more::with_meaning(root, more::notes(root, &query, MAX_RESULTS), &meant_notes, &query, MAX_NOTES, MAX_NOTES) };
+        let notes_found = if query.when.is_some() { Vec::new() } else { more::with_meaning(root, index.notes(&query, MAX_RESULTS).map_err(|e| io::Error::other(e.message))?, &meant_notes, &query, MAX_NOTES, MAX_NOTES) };
         for t in notes_found {
             let Some((bytes, _)) = journal.store.read(&notes::path(&t.note))? else { continue };
             let text = String::from_utf8_lossy(&bytes);

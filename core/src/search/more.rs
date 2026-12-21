@@ -2,28 +2,22 @@
 //! documents, a heading's section as one result, and my reminders, one
 //! line each. Shown over the days' results, notes first.
 //!
-//! They aren't in the index, which stays one of days, kept up by their
-//! stamps. The reminders, the facts and the articles are read and matched
-//! at each search (small files, a few ms). The notes' words are kept in
-//! memory from one search to the next (`Shelf`), a note read again when
-//! its file changed: read and matched whole at each search they took
-//! seconds once there were a few hundred. A result has every word of the
-//! query, matched as the index matches (`Term::matches`).
+//! The notes and the articles are found through the index (`beyond`),
+//! which holds their words; what is here shows a result from its file
+//! (its snippet, its title) and mixes in what the pod found by meaning.
+//! The reminders and the facts are a few small files, read and matched at
+//! each search. A result has every word of the query, matched as the
+//! index matches (`Term::matches`).
 
-use std::{
-    fs,
-    path::{Path, PathBuf},
-    sync::{LazyLock, Mutex},
-    time::SystemTime,
-};
+use std::{fs, path::Path};
 
 use chrono::NaiveDateTime;
 use serde::Serialize;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use super::{Piece, found::snippet_of, meaning::NoteHit, query::Query, words};
-use crate::{articles, indexes, memory, reminders, notes};
+use crate::{articles, memory, reminders, notes};
 
 /// A section of a note's document, or the note itself (its title and summary), found.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -84,12 +78,12 @@ fn score(query: &Query, text: &str) -> Option<usize> {
     Some(words.iter().filter(|w| query.terms.iter().any(|t| t.matches(w))).count())
 }
 
-/// `score` over all of a search's texts, each different word matched
-/// once: they say the same words over and over, and a match is a stem and
-/// a typo's distance worked out for each of the query's words.
+/// Which of a query's words each of a search's texts has, each different
+/// word matched once: they say the same words over and over, and a match
+/// is a stem and a typo's distance worked out for each of the query's words.
 struct Matcher<'q> {
     query: &'q Query,
-    /// For each word met, which of the query's words it matches: a bit each.
+    /// For each word met, which of the query's words it matches: a bit each (the first 64).
     seen: HashMap<String, u64>,
 }
 
@@ -98,287 +92,26 @@ impl<'q> Matcher<'q> {
         Self { query, seen: HashMap::new() }
     }
 
-    /// Whether the query's words fit a bit each: a longer query (none is
-    /// typed) is matched word by word, as `score` does.
-    fn fits(&self) -> bool {
-        self.query.terms.len() <= 64
-    }
-
-    /// Which of the query's words `text` has, and how many of its own match one.
-    fn tally(&mut self, text: &str) -> (u64, usize) {
-        let (mut had, mut count) = (0, 0);
+    /// How many of the query's words `text` has.
+    fn terms_in(&mut self, text: &str) -> usize {
+        let mut had = 0u64;
         for token in words::split(text) {
-            let bits = match self.seen.get(&token.text) {
+            had |= match self.seen.get(&token.text) {
                 Some(&bits) => bits,
                 None => {
-                    let bits = self.query.terms.iter().enumerate().filter(|(_, term)| term.matches(&token.text)).fold(0, |bits, (i, _)| bits | 1u64 << i);
+                    let bits = self.query.terms.iter().take(64).enumerate().filter(|(_, term)| term.matches(&token.text)).fold(0, |bits, (i, _)| bits | 1u64 << i);
                     self.seen.insert(token.text, bits);
                     bits
                 }
             };
-            had |= bits;
-            count += usize::from(bits != 0);
         }
-        (had, count)
-    }
-
-    /// Every one of the query's words, a bit each.
-    fn every(&self) -> u64 {
-        u64::MAX >> (64 - self.query.terms.len())
-    }
-
-    /// How many of the query's words `text` has.
-    fn terms_in(&mut self, text: &str) -> usize {
-        if !self.fits() {
-            return self.query.terms.iter().filter(|term| words::split(text).iter().any(|w| term.matches(&w.text))).count();
-        }
-        self.tally(text).0.count_ones() as usize
-    }
-
-    /// `score`.
-    fn score(&mut self, text: &str) -> Option<usize> {
-        if !self.fits() {
-            return score(self.query, text);
-        }
-        let (had, count) = self.tally(text);
-        (had == self.every()).then_some(count)
-    }
-}
-
-/// A note as a search reads it, kept from one search to the next.
-struct Kept {
-    /// Its file's time and size when it was read: read again when either differs.
-    stamp: (Option<SystemTime>, u64),
-    meta: notes::Meta,
-    /// An index's rows: the files it links.
-    rows: Vec<String>,
-    /// Its title's words, and those of its title and summary: what the
-    /// note itself is found by.
-    title: Vec<u32>,
-    top: Vec<u32>,
-    sections: Vec<Section>,
-}
-
-/// A section of a note's document, links as their words (`sections`,
-/// `without_links`): where it starts, its heading, and its words in order,
-/// the first `first` of them its first line's.
-struct Section {
-    line: usize,
-    heading: String,
-    first: usize,
-    words: Vec<u32>,
-}
-
-/// A journal's notes as searches read them: each note's words, a number
-/// for each different word (a word said a thousand times is matched once a
-/// search, and takes four bytes each time). Kept for as long as the
-/// program runs; the files stay what is true, looked at before every
-/// search (`refresh`). Four bytes a word: about the size of the notes'
-/// own text.
-#[derive(Default)]
-struct Shelf {
-    ids: HashMap<String, u32>,
-    words: Vec<String>,
-    /// Each word's English stem, if it has one (`query::stem`).
-    stems: Vec<Option<String>>,
-    notes: HashMap<String, Kept>,
-}
-
-/// Each journal's shelf, by its folder.
-static SHELVES: LazyLock<Mutex<HashMap<PathBuf, Shelf>>> = LazyLock::new(Mutex::default);
-
-impl Shelf {
-    /// The words of `text`, in order, as their numbers.
-    fn ids_of(&mut self, text: &str) -> Vec<u32> {
-        let mut out = Vec::new();
-        for token in words::split(text) {
-            let id = match self.ids.get(&token.text) {
-                Some(&id) => id,
-                None => {
-                    let id = self.words.len() as u32;
-                    self.stems.push(super::query::stem(&token.text));
-                    self.words.push(token.text.clone());
-                    self.ids.insert(token.text, id);
-                    id
-                }
-            };
-            out.push(id);
-        }
-        out
-    }
-
-    /// Brings the shelf in step with `notes/` in `root`: a file that is
-    /// new or changed (its time or its size) is read, one that is gone is
-    /// forgotten, the rest are left as they were read.
-    fn refresh(&mut self, root: &Path) {
-        let mut there: HashSet<String> = HashSet::new();
-        for item in fs::read_dir(root.join(notes::FOLDER)).into_iter().flatten().flatten() {
-            let (Ok(file), Ok(about)) = (item.file_name().into_string(), item.metadata()) else { continue };
-            let Some(name) = file.strip_suffix(".md").filter(|n| about.is_file() && notes::is_name(n)) else { continue };
-            let stamp = (about.modified().ok(), about.len());
-            if self.notes.get(name).is_none_or(|kept| kept.stamp != stamp || stamp.0.is_none()) {
-                let Ok(text) = fs::read_to_string(item.path()) else { continue };
-                let kept = self.keep(name, &text, stamp);
-                self.notes.insert(name.to_owned(), kept);
-            }
-            there.insert(name.to_owned());
-        }
-        self.notes.retain(|name, _| there.contains(name));
-    }
-
-    fn keep(&mut self, name: &str, text: &str, stamp: (Option<SystemTime>, u64)) -> Kept {
-        let meta = notes::meta(text);
-        let title = notes::title_of(name, &meta).to_owned();
-        // An index is found by the pane's filter, not here: it has no document.
-        if meta.index {
-            return Kept { stamp, rows: indexes::rows(text), title: self.ids_of(&title), top: Vec::new(), sections: Vec::new(), meta };
-        }
-        let mut kept = Vec::new();
-        for (line, section) in sections(&notes::document(text)) {
-            let section = without_links(section);
-            let first = words::split(section.lines().next().unwrap_or_default()).len();
-            kept.push(Section { line, heading: heading_of(&section), first, words: self.ids_of(&section) });
-        }
-        Kept { stamp, rows: Vec::new(), title: self.ids_of(&title), top: self.ids_of(&top_of(&title, &meta.summary)), sections: kept, meta }
-    }
-
-    /// For each note (by name), the indexes it is filed under, and the
-    /// indexes those are filed under: what else a note is found by, their
-    /// titles. Not the top index, whose name says nothing. Each index
-    /// once, so indexes that link each other end.
-    fn filed_under(&self) -> HashMap<&str, Vec<&str>> {
-        let mut over: HashMap<&str, Vec<&str>> = HashMap::new();
-        for (name, kept) in &self.notes {
-            if !kept.meta.index || name == indexes::TOP {
-                continue;
-            }
-            for row in &kept.rows {
-                if let Some((filed, _)) = self.notes.get_key_value(row) {
-                    over.entry(filed).or_default().push(name);
-                }
-            }
-        }
-        let mut out = HashMap::new();
-        for name in self.notes.keys() {
-            let (mut seen, mut next, mut all) = (HashSet::new(), vec![name.as_str()], Vec::new());
-            while let Some(at) = next.pop() {
-                for &index in over.get(at).into_iter().flatten() {
-                    if index != name && seen.insert(index) {
-                        all.push(index);
-                        next.push(index);
-                    }
-                }
-            }
-            if !all.is_empty() {
-                out.insert(name.as_str(), all);
-            }
-        }
-        out
+        had.count_ones() as usize
     }
 }
 
 /// What a note itself is found by: its title as a heading, over its summary.
-fn top_of(title: &str, summary: &str) -> String {
+pub(super) fn top_of(title: &str, summary: &str) -> String {
     format!("# {title}\n{summary}")
-}
-
-/// Which of a query's words a text has, a bit each, and how many of the
-/// text's words match one.
-struct Had {
-    bits: Vec<u64>,
-    count: usize,
-}
-
-impl Had {
-    fn any(&self) -> bool {
-        self.count > 0
-    }
-}
-
-/// A query matched against a shelf's words: each different word once.
-struct Shelved<'a> {
-    query: &'a Query,
-    words: &'a [String],
-    stems: &'a [Option<String>],
-    /// How many `u64`s hold a bit for each of the query's words.
-    blocks: usize,
-    /// For each of the shelf's words once met, its bits.
-    bits: Vec<u64>,
-    met: Vec<bool>,
-}
-
-impl<'a> Shelved<'a> {
-    fn new(query: &'a Query, shelf: &'a Shelf) -> Self {
-        let (words, stems) = (&shelf.words[..], &shelf.stems[..]);
-        let blocks = query.terms.len().div_ceil(64).max(1);
-        Self { query, words, stems, blocks, bits: vec![0; words.len() * blocks], met: vec![false; words.len()] }
-    }
-
-    fn bits_of(&mut self, id: u32) -> &[u64] {
-        let (id, at) = (id as usize, id as usize * self.blocks);
-        if !self.met[id] {
-            self.met[id] = true;
-            for (i, _) in self.query.terms.iter().enumerate().filter(|(_, term)| term.matches_stemmed(&self.words[id], self.stems[id].as_deref())) {
-                self.bits[at + i / 64] |= 1 << (i % 64);
-            }
-        }
-        &self.bits[at..at + self.blocks]
-    }
-
-    fn had(&mut self, ids: &[u32]) -> Had {
-        let mut had = Had { bits: vec![0; self.blocks], count: 0 };
-        for &id in ids {
-            let mut any = false;
-            for (all, &bits) in had.bits.iter_mut().zip(self.bits_of(id)) {
-                *all |= bits;
-                any |= bits != 0;
-            }
-            had.count += usize::from(any);
-        }
-        had
-    }
-
-    /// Whether `bits` are every one of the query's words.
-    fn every(&self, bits: &[u64]) -> bool {
-        self.query.terms.iter().enumerate().all(|(i, _)| bits[i / 64] & 1 << (i % 64) != 0)
-    }
-
-    /// `score`: how many of the words match, if every word of the query is among them.
-    fn score(&mut self, ids: &[u32]) -> Option<usize> {
-        let had = self.had(ids);
-        self.every(&had.bits).then_some(had.count)
-    }
-
-    /// `score`, for a text filed under others (a note's section under its
-    /// title, a note under its indexes): a word the text lacks may be in
-    /// the titles over it (`above`: the words of the query they have), as
-    /// long as one of the query's words is in the text itself, so "Lisbon
-    /// budget" finds the Budget section of a note filed under Lisbon and
-    /// "Lisbon" alone doesn't list every section there. With the number of
-    /// matches in the text, whether a word was taken from above.
-    fn score_under(&mut self, ids: &[u32], above: &[u64]) -> Option<(usize, bool)> {
-        let had = self.had(ids);
-        if self.every(&had.bits) {
-            return Some((had.count, false));
-        }
-        let with: Vec<u64> = had.bits.iter().zip(above).map(|(a, b)| a | b).collect();
-        (had.any() && self.every(&with)).then_some((had.count, true))
-    }
-
-    /// `Query::together`: the query's words next to each other in the text.
-    fn together(&mut self, ids: &[u32]) -> bool {
-        if self.query.terms.len() < 2 {
-            return false;
-        }
-        let mut matched = Vec::new();
-        for (place, &id) in ids.iter().enumerate() {
-            let which = self.bits_of(id)[0];
-            if which != 0 {
-                matched.push((place, 0, which));
-            }
-        }
-        self.query.nearest_of(&matched).is_some_and(|near| near.held == self.query.terms.len() && near.span <= self.query.terms.len())
-    }
 }
 
 /// `text` with its links as their words: `[the plan](../2026-11-02.md#21:10)`
@@ -414,7 +147,7 @@ pub fn without_links(text: &str) -> String {
 /// A note's document in sections: each heading's line to the next
 /// heading, and the text above the first; with the line each starts on.
 /// Its summary at its top is left out, found as the note itself (TC-8).
-fn sections(doc: &str) -> Vec<(usize, &str)> {
+pub(super) fn sections(doc: &str) -> Vec<(usize, &str)> {
     let lead = notes::split_lead(doc).0;
     let mut out = Vec::new();
     let (mut start, mut start_line, mut at) = (lead.len(), lead.lines().count() + 1, 0);
@@ -467,7 +200,7 @@ pub fn note_units(name: &str, text: &str) -> Vec<(usize, String, String)> {
 
 /// A section's heading, without its `#`s; empty for the text above the
 /// first heading.
-fn heading_of(section: &str) -> String {
+pub(super) fn heading_of(section: &str) -> String {
     let first = section.lines().next().unwrap_or_default();
     if first.starts_with('#') { first.trim_start_matches('#').trim().to_owned() } else { String::new() }
 }
@@ -525,102 +258,23 @@ pub fn with_meaning(root: &Path, words: Vec<NoteFound>, meant: &[NoteHit], query
     all.into_iter().take(limit).map(|(_, f)| f).collect()
 }
 
-/// The notes' sections and summaries with every word of `query`: a note
-/// the query names first, then one whose summary has the words, then the
-/// sections, those with the words next to each other first
-/// (`Query::together`), then the most matches first, each weighed by how lately its
-/// note's document changed (`updated:`, on the days' curve, `recency`;
-/// the developer, 2026-11-19); active notes before archived; at most
-/// `limit`.
-/// A section is found by the titles over it too: a word it lacks may be
-/// in its note's title or in the title of an index the note is filed
-/// under, any level up, when a word of the query is in the section itself
-/// (`score_under`; the developer, 2026-12-21: a note filed under an index
-/// wasn't found by the index's name and a word of the note). The note
-/// itself likewise, by its indexes. Those come after the results with
-/// every word their own.
-/// None when the query says a time: a note has no day.
-pub fn notes(root: &Path, query: &Query, limit: usize) -> Vec<NoteFound> {
-    if query.terms.is_empty() || query.when.is_some() {
-        return Vec::new();
-    }
-    let today = chrono::NaiveDate::parse_from_str(&notes::today(), "%Y-%m-%d").ok();
-    let mut shelves = SHELVES.lock().unwrap_or_else(|e| e.into_inner());
-    let shelf = shelves.entry(root.to_owned()).or_default();
-    shelf.refresh(root);
-    let shelf = &*shelf;
-    let filed = shelf.filed_under();
-    let mut matcher = Shelved::new(query, shelf);
-    /// A result before its snippet is read: the note, the section's line
-    /// and heading, whether it took a word from a title over it (those
-    /// after the rest), and its score.
-    struct Scored<'a> {
-        name: &'a str,
-        kept: &'a Kept,
-        line: usize,
-        heading: &'a str,
-        taken: bool,
-        score: f64,
-    }
-    let mut found: Vec<Scored> = Vec::new();
-    for (name, kept) in &shelf.notes {
-        let meta = &kept.meta;
-        if meta.index {
-            continue;
-        }
-        // A note with no `updated:` (none since it was made, or not yet
-        // given one) weighs as one changed today: unknown isn't old.
-        let changed = meta.updated.as_deref().and_then(|d| chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").ok());
-        let weight = match (today, changed) {
-            (Some(today), Some(changed)) => super::recency((today - changed).num_days()),
-            _ => 1.0,
-        };
-        // The words of the query its indexes' titles have.
-        let mut above = vec![0u64; matcher.blocks];
-        for index in filed.get(name.as_str()).into_iter().flatten() {
-            let had = matcher.had(&shelf.notes[*index].title);
-            above.iter_mut().zip(had.bits).for_each(|(all, bits)| *all |= bits);
-        }
-        if let Some((n, taken)) = matcher.score_under(&kept.top, &above) {
-            // Its title or summary: the note itself, before its sections;
-            // one the query names (every word in its title) before one whose
-            // summary has the words.
-            let named = if matcher.score(&kept.title).is_some() { 1000 } else { 0 };
-            found.push(Scored { name, kept, line: 0, heading: "", taken, score: n as f64 * weight + 1000.0 + named as f64 });
-        }
-        // A section is under its note's title and the indexes' over that.
-        let title = matcher.had(&kept.title);
-        above.iter_mut().zip(title.bits).for_each(|(all, bits)| *all |= bits);
-        for section in &kept.sections {
-            let Some((n, taken)) = matcher.score_under(&section.words, &above) else { continue };
-            // A match in the heading counts for more.
-            let n = n + if section.heading.is_empty() || !matcher.had(&section.words[..section.first]).any() { 0 } else { 10 };
-            // The words next to each other, as typed, come before any section that has them apart.
-            let together = if matcher.together(&section.words) { 500.0 } else { 0.0 };
-            found.push(Scored { name, kept, line: section.line, heading: &section.heading, taken, score: n as f64 * weight + together });
-        }
-    }
-    let archived = |s: &Scored| s.kept.meta.status == notes::Status::Archived;
-    found.sort_by(|x, y| archived(x).cmp(&archived(y)).then(x.taken.cmp(&y.taken)).then(y.score.total_cmp(&x.score)).then(x.name.to_lowercase().cmp(&y.name.to_lowercase())).then(x.name.cmp(y.name)).then(x.line.cmp(&y.line)));
-    // The snippets of those shown alone, from their files as they are now.
-    let mut texts: HashMap<&str, String> = HashMap::new();
-    found
-        .into_iter()
-        .take(limit)
-        .map(|s| {
-            let meta = &s.kept.meta;
-            let title = notes::title_of(s.name, meta).to_owned();
-            let snippet = if s.line == 0 {
-                snippet_of(&top_of(&title, &meta.summary), true, query)
-            } else {
-                let text = texts.entry(s.name).or_insert_with(|| fs::read_to_string(root.join(notes::path(s.name))).unwrap_or_default());
-                let doc = notes::document(text);
-                // Gone since the shelf read it (a save between the two): the result without its words.
-                sections(&doc).into_iter().find(|(line, _)| *line == s.line).map(|(_, section)| snippet_of(&without_links(section), !s.heading.is_empty(), query)).unwrap_or_default()
-            };
-            NoteFound { note: s.name.to_owned(), title, color: meta.color.clone(), archived: archived(&s), heading: s.heading.to_owned(), line: s.line, snippet, summary: meta.summary.clone(), related: false }
-        })
-        .collect()
+/// A note's section the index found (`SearchIndex::notes`), as its file
+/// has it now: `line` 0 the note itself, by its title and summary. `None`
+/// when the file has no such section any more (changed since it was
+/// indexed: the next search reads it again).
+pub(super) fn note_found(name: &str, text: &str, line: usize, query: &Query) -> Option<NoteFound> {
+    let meta = notes::meta(text);
+    let title = notes::title_of(name, &meta).to_owned();
+    let (heading, snippet) = if line == 0 {
+        (String::new(), snippet_of(&top_of(&title, &meta.summary), true, query))
+    } else {
+        let doc = notes::document(text);
+        let section = without_links(sections(&doc).into_iter().find(|(at, _)| *at == line)?.1);
+        let heading = heading_of(&section);
+        let snippet = snippet_of(&section, !heading.is_empty(), query);
+        (heading, snippet)
+    };
+    Some(NoteFound { note: name.to_owned(), title, color: meta.color.clone(), archived: meta.status == notes::Status::Archived, heading, line, snippet, summary: meta.summary, related: false })
 }
 
 /// Every article's name, text and front matter, read from `articles/`.
@@ -639,53 +293,26 @@ fn article_files(root: &Path) -> Vec<(String, String, articles::Meta)> {
     files
 }
 
-/// The articles with every word of `query` in their title and text, one
-/// row each: one the query names first (every word in its title), then the
-/// most matches, each weighed by how lately it was kept, as a note is by
-/// its last change. Its snippet is from the passage with the most of the
-/// words. None when the query says a time: an article has no day. At most
-/// `limit`.
-///
-/// Apart from my own writing, and after it wherever both are shown
-/// (`Search.tsx`'s groups; the developer, 2026-12-05: an article ranks
-/// below my notes and days). An essay says its subject thirty times, so in
-/// one list by words it would stand over my two lines on it. Read at each
-/// search, as the notes are: to go into the index if the folder grows past
-/// what that takes.
-pub fn articles(root: &Path, query: &Query, limit: usize) -> Vec<ArticleFound> {
-    if query.terms.is_empty() || query.when.is_some() {
-        return Vec::new();
-    }
-    let today = chrono::NaiveDate::parse_from_str(&notes::today(), "%Y-%m-%d").ok();
-    let mut found: Vec<(f64, ArticleFound)> = Vec::new();
+/// An article the index found (`SearchIndex::articles`), as its file has
+/// it now: its snippet from the passage that says most of what was asked,
+/// the most of the query's words, then the most matches.
+pub(super) fn article_found(name: &str, text: &str, query: &Query) -> ArticleFound {
+    let meta = articles::meta(text);
+    let body = without_links(articles::body(text));
     let mut matcher = Matcher::new(query);
-    for (name, text, meta) in article_files(root) {
-        let body = without_links(articles::body(&text));
-        let Some(n) = matcher.score(&format!("{}\n{body}", meta.title)) else { continue };
-        let kept = meta.kept.as_deref().and_then(|d| chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").ok());
-        let weight = match (today, kept) {
-            (Some(today), Some(kept)) => super::recency((today - kept).num_days()),
-            _ => 1.0,
-        };
-        let named = if matcher.score(&meta.title).is_some() { 1000.0 } else { 0.0 };
-        // The passage that says most of what was asked: the most of the
-        // query's words, then the most matches.
-        let passage = body
-            .split("\n\n")
-            .filter(|p| !p.trim_start().starts_with("!["))
-            .map(|p| (matcher.terms_in(p), p))
-            .filter(|(terms, _)| *terms > 0)
-            .map(|(terms, p)| (terms, query.find(p).len(), p))
-            .max_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)).then(std::cmp::Ordering::Greater))
-            .map(|(_, _, p)| p);
-        let snippet = match passage {
-            Some(passage) => snippet_of(passage.trim(), false, query),
-            None => snippet_of(&meta.title, false, query),
-        };
-        found.push((n as f64 * weight + named, ArticleFound { article: name, title: meta.title.clone(), site: meta.site.clone(), minutes: meta.minutes(), read: meta.read.is_some(), snippet }));
-    }
-    found.sort_by(|(a, x), (b, y)| b.total_cmp(a).then(x.title.to_lowercase().cmp(&y.title.to_lowercase())));
-    found.into_iter().take(limit).map(|(_, f)| f).collect()
+    let passage = body
+        .split("\n\n")
+        .filter(|p| !p.trim_start().starts_with("!["))
+        .map(|p| (matcher.terms_in(p), p))
+        .filter(|(terms, _)| *terms > 0)
+        .map(|(terms, p)| (terms, query.find(p).len(), p))
+        .max_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)).then(std::cmp::Ordering::Greater))
+        .map(|(_, _, p)| p);
+    let snippet = match passage {
+        Some(passage) => snippet_of(passage.trim(), false, query),
+        None => snippet_of(&meta.title, false, query),
+    };
+    ArticleFound { article: name.to_owned(), title: meta.title.clone(), site: meta.site.clone(), minutes: meta.minutes(), read: meta.read.is_some(), snippet }
 }
 
 /// The articles with nothing asked: the ones waiting to be read first, then
@@ -859,6 +486,22 @@ mod tests {
     }
     use chrono::NaiveDate;
 
+    /// The notes found in the journal at `root`, through an index made for the asking.
+    fn notes(root: &Path, query: &Query, limit: usize) -> Vec<NoteFound> {
+        let cache = tempfile::tempdir().unwrap();
+        let index = crate::search::SearchIndex::open(cache.path(), root).unwrap();
+        index.catch_up().unwrap();
+        index.notes(query, limit).unwrap()
+    }
+
+    /// The articles likewise.
+    fn articles(root: &Path, query: &Query, limit: usize) -> Vec<ArticleFound> {
+        let cache = tempfile::tempdir().unwrap();
+        let index = crate::search::SearchIndex::open(cache.path(), root).unwrap();
+        index.catch_up().unwrap();
+        index.articles(query, limit).unwrap()
+    }
+
     fn text(pieces: &[Piece]) -> String {
         pieces.iter().map(|p| if p.hit { format!("[{}]", p.text) } else { p.text.clone() }).collect()
     }
@@ -977,17 +620,88 @@ mod tests {
     }
 
     #[test]
-    fn a_search_finds_the_notes_as_their_files_are_now() {
+    fn the_index_follows_the_notes_as_their_files_change() {
         let file = |text: &str| format!("---\nstatus: active\n---\n\n## Plants\n\n{text}\n");
         let dir = journal(&[("notes/Garden.md", &file("Tomatoes by the wall.")), ("notes/Shed.md", &file("A spade and tomatoes' stakes."))]);
-        let found = |query: &str| notes(dir.path(), &Query::parse(&format!("{query} ")), 10).into_iter().map(|f| (f.note, text(&f.snippet))).collect::<Vec<_>>();
-        assert_eq!(found("tomatoes").len(), 2);
-        // Written again, removed and made between two searches: the next one reads them as they are.
+        let cache = tempfile::tempdir().unwrap();
+        let index = crate::search::SearchIndex::open(cache.path(), dir.path()).unwrap();
+        assert_eq!(index.catch_up().unwrap(), 2);
+        let found = |index: &crate::search::SearchIndex, query: &str| index.notes(&Query::parse(&format!("{query} ")), 10).unwrap().into_iter().map(|f| (f.note, text(&f.snippet))).collect::<Vec<_>>();
+        assert_eq!(found(&index, "tomatoes").len(), 2);
+        // Nothing changed: nothing read again.
+        assert_eq!(index.catch_up().unwrap(), 0);
+        // Written again, removed and made between two searches: the next catch-up reads those three.
         fs::write(dir.path().join("notes/Garden.md"), file("Courgettes by the wall, no nightshades this year.")).unwrap();
         fs::remove_file(dir.path().join("notes/Shed.md")).unwrap();
         fs::write(dir.path().join("notes/Pond.md"), file("Courgettes won't grow here.")).unwrap();
-        assert_eq!(found("tomatoes"), []);
-        assert_eq!(found("courgettes"), [("Garden".to_owned(), "[Courgettes] by the wall, no nightshades this year.".to_owned()), ("Pond".to_owned(), "[Courgettes] won't grow here.".to_owned())]);
+        assert_eq!(index.catch_up().unwrap(), 3);
+        assert_eq!(found(&index, "tomatoes"), []);
+        let courgettes = [("Garden".to_owned(), "[Courgettes] by the wall, no nightshades this year.".to_owned()), ("Pond".to_owned(), "[Courgettes] won't grow here.".to_owned())];
+        assert_eq!(found(&index, "courgettes"), courgettes);
+        // Opened again: what it had is still there, and no file is read.
+        drop(index);
+        let index = crate::search::SearchIndex::open(cache.path(), dir.path()).unwrap();
+        assert_eq!(index.catch_up().unwrap(), 0);
+        assert_eq!(found(&index, "courgettes"), courgettes);
+    }
+
+    #[test]
+    fn a_note_is_read_again_when_a_title_over_it_changes() {
+        let file = |text: &str| format!("---\nstatus: active\n---\n\n{text}");
+        let index_file = |title: &str, rows: &str| format!("---\nkind: index\ntitle: {title}\n---\n\n{rows}");
+        let dir = journal(&[
+            ("notes/index.md", "---\nkind: index\n---\n\n- [Trips](Trips.md)\n"),
+            ("notes/Trips.md", &index_file("Porto", "- [Trams](Trams.md)\n")),
+            ("notes/Trams.md", &file("## Fares\n\nA day pass.\n")),
+            ("notes/Boots.md", &file("## Fares\n\nNone.\n")),
+        ]);
+        let cache = tempfile::tempdir().unwrap();
+        let index = crate::search::SearchIndex::open(cache.path(), dir.path()).unwrap();
+        index.catch_up().unwrap();
+        let found = |query: &str| index.notes(&Query::parse(&format!("{query} ")), 10).unwrap().into_iter().map(|f| (f.note, f.heading)).collect::<Vec<_>>();
+        assert_eq!(found("porto fares"), [("Trams".to_owned(), "Fares".to_owned())]);
+        // The index over it renamed: the note under it is read again, its own file as it was; no other note is.
+        fs::write(dir.path().join("notes/Trips.md"), index_file("Lisbon", "- [Trams](Trams.md)\n")).unwrap();
+        assert_eq!(index.catch_up().unwrap(), 2);
+        assert_eq!(found("porto fares"), []);
+        assert_eq!(found("lisbon fares"), [("Trams".to_owned(), "Fares".to_owned())]);
+        // Filed under it too: found by it from then on.
+        fs::write(dir.path().join("notes/Trips.md"), index_file("Lisbon", "- [Trams](Trams.md)\n- [Boots](Boots.md)\n")).unwrap();
+        assert_eq!(index.catch_up().unwrap(), 2);
+        assert_eq!(found("lisbon fares"), [("Boots".to_owned(), "Fares".to_owned()), ("Trams".to_owned(), "Fares".to_owned())]);
+    }
+
+    #[test]
+    fn the_index_follows_the_articles_and_many_results_of_one_score_are_in_their_names_order() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("articles")).unwrap();
+        let put = |name: &str, body: &str| {
+            let meta = articles::Meta { url: format!("https://a.example/{}", name.replace(' ', "-")), title: name.to_owned(), site: "Example".into(), kept: Some(notes::today()), ..Default::default() };
+            fs::write(dir.path().join(articles::path(name)), articles::file(&meta, body)).unwrap()
+        };
+        put("Kites", "A primer on kites.");
+        let cache = tempfile::tempdir().unwrap();
+        let index = crate::search::SearchIndex::open(cache.path(), dir.path()).unwrap();
+        index.catch_up().unwrap();
+        let found = |query: &str| index.articles(&Query::parse(&format!("{query} ")), 10).unwrap().into_iter().map(|f| f.article).collect::<Vec<_>>();
+        assert_eq!(found("primer"), ["Kites"]);
+        put("Kites", "A history of kites.");
+        put("Sails", "A primer on sails.");
+        assert_eq!(index.catch_up().unwrap(), 2);
+        assert_eq!((found("primer"), found("history")), (vec!["Sails".to_owned()], vec!["Kites".to_owned()]));
+        fs::remove_file(dir.path().join(articles::path("Sails"))).unwrap();
+        index.catch_up().unwrap();
+        assert_eq!(found("primer"), Vec::<String>::new());
+
+        // Thirty notes with the word once each, all of one score: the first five by name, though
+        // their names start alike for longer than the index keeps as a number.
+        let notes_dir = tempfile::tempdir().unwrap();
+        fs::create_dir(notes_dir.path().join("notes")).unwrap();
+        for n in (0..30).rev() {
+            fs::write(notes_dir.path().join(format!("notes/Meeting notes {n:02}.md")), "---\nstatus: active\n---\n\n## Agenda\n\nThe harbour.\n").unwrap();
+        }
+        let found: Vec<String> = notes(notes_dir.path(), &Query::parse("harbour "), 5).into_iter().map(|f| f.note).collect();
+        assert_eq!(found, ["Meeting notes 00", "Meeting notes 01", "Meeting notes 02", "Meeting notes 03", "Meeting notes 04"]);
     }
 
     #[test]

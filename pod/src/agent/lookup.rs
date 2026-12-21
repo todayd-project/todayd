@@ -331,7 +331,7 @@ pub fn gathered(ask: &SearchAsk, own: &Own) -> Vec<Shown> {
     if today.is_some_and(|today| Query::with_dates(&ask.query, today, own.week_start).when.is_some()) {
         let days = own.index.search(&plain, own.today, OWN_WORDS).unwrap_or_default();
         lists.push(days.iter().filter(|hit| hit.kind != Kind::File).map(|hit| day(&hit.date, hit.kind, hit.ordinal)).collect());
-        lists.push(more::notes(own.root, &plain, OWN_NOTES).iter().map(|found| Shown::Note { note: found.note.clone(), line: found.line }).collect());
+        lists.push(own.index.notes(&plain, OWN_NOTES).unwrap_or_default().iter().map(|found| Shown::Note { note: found.note.clone(), line: found.line }).collect());
     }
     let mut all: Vec<(f64, Shown)> = Vec::new();
     for list in lists {
