@@ -223,7 +223,8 @@ pub fn with_meaning(root: &Path, words: Vec<NoteFound>, meant: &[NoteHit], query
 
 /// The notes' sections and summaries with every word of `query`: a note
 /// the query names first, then one whose summary has the words, then the
-/// sections, the most matches first, each weighed by how lately its
+/// sections, those with the words next to each other first
+/// (`Query::together`), then the most matches first, each weighed by how lately its
 /// note's document changed (`updated:`, on the days' curve, `recency`;
 /// the developer, 2026-11-19); active notes before archived; at most
 /// `limit`.
@@ -269,7 +270,9 @@ pub fn notes(root: &Path, query: &Query, limit: usize) -> Vec<NoteFound> {
             let heading = heading_of(&section);
             // A match in the heading counts for more.
             let n = n + if heading.is_empty() || query.find(first).is_empty() { 0 } else { 10 };
-            found.push((n as f64 * weight, result(heading.clone(), line, snippet_of(&section, !heading.is_empty(), query))));
+            // The words next to each other, as typed, come before any section that has them apart.
+            let together = if query.together(&section) { 500.0 } else { 0.0 };
+            found.push((n as f64 * weight + together, result(heading.clone(), line, snippet_of(&section, !heading.is_empty(), query))));
         }
     }
     found.sort_by(|(a, x), (b, y)| x.archived.cmp(&y.archived).then(b.total_cmp(a)).then(x.note.to_lowercase().cmp(&y.note.to_lowercase())).then(x.line.cmp(&y.line)));
@@ -577,6 +580,21 @@ mod tests {
         // Read whole for the agent.
         assert_eq!(section_text(KYOTO, 5), "## Ryokans to try\n\n- Tsukikage, on the river");
         assert_eq!(section_text(KYOTO, 0), "Our family trip to Kyoto and Nikko, February 16 to 21");
+    }
+
+    #[test]
+    fn a_section_with_the_words_together_comes_before_one_with_more_of_them_apart() {
+        let file = |text: &str| format!("---\nstatus: active\n---\n\n{text}");
+        let dir = journal(&[
+            ("notes/Gases.md", &file("## Prices\n\nArgon is cheap. Argon is fast. Argon again, and Argon.\n\nThe lab's [Argon Krypton](../2026-12-01.md#09:00) costs more.\n\n## History\n\nArgon, Argon, Argon, Argon, Argon. Much later, Krypton.\n")),
+            ("notes/Lab.md", &file("## Orders\n\nWe ordered Argon Krypton today.\n")),
+        ]);
+        let found = notes(dir.path(), &Query::parse("argon krypton"), 10);
+        // History says the words most often, but nowhere together: last.
+        assert_eq!(found.iter().map(|f| (f.note.as_str(), f.heading.as_str())).collect::<Vec<_>>(), [("Gases", "Prices"), ("Lab", "Orders"), ("Gases", "History")]);
+        // And the section is shown by the line that has them together, a link's words too.
+        let shown = text(&found[0].snippet);
+        assert!(shown.contains("The lab's [Argon] [Krypton] costs more."), "{shown}");
     }
 
     #[test]

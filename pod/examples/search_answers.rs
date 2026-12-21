@@ -154,7 +154,7 @@ async fn main() {
         }
     };
     let about = read(&memory::path(memory::ABOUT_ME)).ok().flatten().map(|t| memory::seen(t.trim(), memory::ABOUT_ME.limit).to_owned()).unwrap_or_default();
-    let facts = lookup::facts(&read(&memory::path(memory::FACTS)).ok().flatten().unwrap_or_default());
+    let facts = read(&memory::path(memory::FACTS)).ok().flatten().unwrap_or_default();
 
     let (mut right, mut wrong, mut silent, mut rightly_silent, mut failed) = (0, 0, 0, 0, 0);
     // Of the questions that say where their answer is: the place found, its words read, and the misses by where they happened.
@@ -206,7 +206,7 @@ async fn main() {
         let place = sources.and_then(|s| found_at(&passages, s));
         // No results: no call, as the search page makes none.
         if !passages.is_empty() {
-            passages.extend(facts.clone());
+            passages.extend(lookup::facts_for(&facts, &root, &ask.query));
         }
         let sent = passages.iter().any(|p| says(&p.text));
         let said = if passages.is_empty() || dry {

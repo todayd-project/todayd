@@ -2054,12 +2054,19 @@ class ReplyWidget extends WidgetType {
   }
 }
 
-/** Asks before `clearComments`, saying how many go. */
+/**
+ * Whether the agent is writing an answer in this text now (answers.ts). Its request deleted, the
+ * pod stops the run (`drop_deleted`): clearing a note's comments says so before it does.
+ */
+export const answering = Facet.define<boolean, boolean>({ combine: (values) => values.some(Boolean) });
+
+/** Asks before `clearComments`, saying how many go, and that the agent stops if it is answering. */
 async function askClearComments(view: EditorView) {
   const n = view.state.field(markers).spans.length;
+  const stops = view.state.facet(answering) ? `, and ${agentName(view.state) ?? "the agent"} stops answering` : "";
   const sure = await ask({
     title: "Clear all comments?",
-    message: `${n === 1 ? "The note's comment is" : `The note's ${n} comments are`} deleted, on every device. The note itself stays as it is.`,
+    message: `${n === 1 ? "The note's comment is" : `The note's ${n} comments are`} deleted, on every device${stops}. The note itself stays as it is.`,
     ok: "Clear",
     cancel: "Keep them",
   });

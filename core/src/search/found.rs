@@ -181,13 +181,16 @@ impl<'a> Part<'a> {
         spans
     }
 
-    /// The snippet, from the few lines around the first match below a
-    /// section's heading (the heading itself if the match is only there):
-    /// a long text (a transcript) isn't read through for it.
+    /// The snippet, from the few lines around where the query's words
+    /// come closest together (`Query::nearest`: the first match, for one
+    /// word) below a section's heading (the heading itself if the match is
+    /// only there), and in those lines from there: "argon krypton" shows
+    /// the line that says so, not an earlier one with "argon" alone.
     fn snippet(&self, query: &Query) -> Vec<Piece> {
         let lines: Vec<&str> = self.text.split('\n').collect();
         let below = if self.heading.is_empty() { 0 } else { 1 };
-        let first = lines.iter().enumerate().skip(below).find(|(_, line)| !query.find(line).is_empty()).map(|(i, _)| i);
+        let body = lines[..below.min(lines.len())].iter().map(|line| line.len() + 1).sum::<usize>().min(self.text.len());
+        let first = query.nearest(&self.text[body..]).map(|near| below + self.text[body..body + near.at].matches('\n').count());
         let (from, to) = match first {
             Some(i) => (i.saturating_sub(SNIPPET_LINES_BEFORE).max(below), i + SNIPPET_LINES_AFTER),
             // In the heading only, or nowhere (the file changed).
@@ -197,7 +200,9 @@ impl<'a> Part<'a> {
         let text = plain(&lines[from.min(to)..to].join("\n"));
         let rest = |range: &[&str]| range.iter().any(|line| !line.trim().is_empty());
         let found = query.find(&text);
-        pieces(&text, &found, from > below && rest(&lines[below..from]), rest(&lines[to..]))
+        // The whole written word the run starts in.
+        let near = query.nearest(&text).map_or(0, |near| found.iter().find(|m| m.end > near.at).map_or(near.at, |m| m.start.min(near.at)));
+        pieces(&text, &found, near, from > below && rest(&lines[below..from]), rest(&lines[to..]))
     }
 }
 
@@ -242,12 +247,11 @@ fn plain(text: &str) -> String {
     out
 }
 
-/// About `SNIPPET_CHARS` of `text`, from its start if the first match is
-/// near enough, else from shortly before it; cut at spaces, with `…` where
-/// it was cut.
-fn pieces(text: &str, found: &[Range<usize>], cut_before: bool, cut_after: bool) -> Vec<Piece> {
+/// About `SNIPPET_CHARS` of `text`, from its start if the match to show
+/// (at byte `first`) is near enough, else from shortly before it; cut at
+/// spaces, with `…` where it was cut.
+fn pieces(text: &str, found: &[Range<usize>], first: usize, cut_before: bool, cut_after: bool) -> Vec<Piece> {
     let char_at = |n: usize| text.char_indices().nth(n).map_or(text.len(), |(i, _)| i);
-    let first = found.first().map_or(0, |m| m.start);
     let mut start = 0;
     if text[..first].chars().count() + BEFORE_MATCH > SNIPPET_CHARS {
         start = char_at(text[..first].chars().count() - BEFORE_MATCH);
@@ -554,14 +558,26 @@ dentist again
     fn a_long_text_shows_the_part_with_the_match() {
         let text = format!("{} needle {}", "word ".repeat(100), "after ".repeat(100));
         let found = Query::parse("needle").find(&text);
-        let snippet = text_of(&pieces(&text, &found, false, false));
+        let snippet = text_of(&pieces(&text, &found, found[0].start, false, false));
         assert!(snippet.starts_with("…word"), "{snippet}");
         assert!(snippet.contains("[needle] after"), "{snippet}");
         assert!(snippet.ends_with("after…"), "{snippet}");
         assert!(snippet.chars().count() <= SNIPPET_CHARS + 4, "{snippet}");
         // Near the start: from the start.
         let text = "needle in a short text";
-        assert_eq!(text_of(&pieces(text, &Query::parse("needle").find(text), false, false)), "[needle] in a short text");
+        assert_eq!(text_of(&pieces(text, &Query::parse("needle").find(text), 0, false, false)), "[needle] in a short text");
+    }
+
+    #[test]
+    fn a_snippet_shows_where_the_words_stand_together() {
+        // An earlier line has one of the words, and so does the start of the long line that has both.
+        let long = format!("Argon {}and then Argon Krypton came out.", "filler ".repeat(60));
+        let text = format!("## Gases\n\nArgon was the fast one.\n\nMore on that.\n\nAnd more.\n\n{long}\n");
+        let snippet = text_of(&snippet_of(&text, true, &Query::parse("argon krypton")));
+        assert!(snippet.contains("and then [Argon] [Krypton] came out."), "{snippet}");
+        assert!(snippet.starts_with('…') && !snippet.contains("fast one"), "{snippet}");
+        // One word: the first match, as before.
+        assert_eq!(text_of(&snippet_of(&text, true, &Query::parse("fast"))), "Argon was the [fast] one. More on that.…");
     }
 
     #[test]

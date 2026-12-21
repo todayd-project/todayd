@@ -27,7 +27,7 @@
 //! A match is shown as the whole written word around it: the character
 //! pair 회의 in 회의에서 marks 회의에서.
 
-use std::{ops::Range, sync::LazyLock};
+use std::{collections::HashMap, ops::Range, sync::LazyLock};
 
 use chrono::{NaiveDate, Weekday};
 use rust_stemmers::{Algorithm, Stemmer};
@@ -179,6 +179,73 @@ impl Query {
         }
         found
     }
+
+    /// Where the query's words come closest together in `text`: the
+    /// shortest run of its words that holds every query word the text has,
+    /// the first of the shortest. `None` if no word matches. What a snippet
+    /// shows, and what tells words standing together ("argon krypton", as
+    /// typed) from the same words apart (the developer, 2026-12-20: a
+    /// section saying both was shown by an earlier line with one of them).
+    pub fn nearest(&self, text: &str) -> Option<Near> {
+        // Each matching word of the text: its place among the words, its
+        // byte, and which of the query's words it matches (the first 64).
+        let terms = &self.terms[..self.terms.len().min(64)];
+        let mut known: HashMap<String, u64> = HashMap::new();
+        let mut matched: Vec<(usize, usize, u64)> = Vec::new();
+        for (place, token) in words::split(text).into_iter().enumerate() {
+            let which = match known.get(&token.text) {
+                Some(&which) => which,
+                None => {
+                    let which = terms.iter().enumerate().filter(|(_, term)| term.matches(&token.text)).fold(0, |all, (i, _)| all | 1 << i);
+                    known.insert(token.text, which);
+                    which
+                }
+            };
+            if which != 0 {
+                matched.push((place, token.offset_from, which));
+            }
+        }
+        let wanted = matched.iter().fold(0, |all, m| all | m.2);
+        let mut counts = vec![0usize; terms.len()];
+        let count = |counts: &mut [usize], which: u64, add: bool| {
+            for (_, n) in counts.iter_mut().enumerate().filter(|(i, _)| which & 1 << i != 0) {
+                if add { *n += 1 } else { *n -= 1 }
+            }
+        };
+        let holds = |counts: &[usize]| counts.iter().enumerate().all(|(i, &n)| n > 0 || wanted & 1 << i == 0);
+        let mut best: Option<Near> = None;
+        let mut left = 0;
+        for right in 0..matched.len() {
+            count(&mut counts, matched[right].2, true);
+            while holds(&counts) {
+                let span = matched[right].0 - matched[left].0 + 1;
+                if best.as_ref().is_none_or(|b| span < b.span) {
+                    best = Some(Near { at: matched[left].1, span, held: wanted.count_ones() as usize });
+                }
+                count(&mut counts, matched[left].2, false);
+                left += 1;
+            }
+        }
+        best
+    }
+
+    /// Whether `text` has the query's words next to each other, in any
+    /// order: every one of them, two at least, in a run no longer than
+    /// they are.
+    pub fn together(&self, text: &str) -> bool {
+        self.terms.len() > 1 && self.nearest(text).is_some_and(|near| near.held == self.terms.len() && near.span <= self.terms.len())
+    }
+}
+
+/// Where a query's words come closest together in a text (`Query::nearest`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Near {
+    /// The byte the run starts at.
+    pub at: usize,
+    /// How many of the text's words the run is long.
+    pub span: usize,
+    /// How many of the query's words it holds: those the text has at all.
+    pub held: usize,
 }
 
 impl Term {
@@ -332,6 +399,28 @@ mod tests {
         assert_eq!(found("search", "tantivy로 search했다"), ["search했다"]);
         assert_eq!(found("회의실", "회의실 예약"), ["회의실"]);
         assert!(found("", "anything").is_empty());
+    }
+
+    #[test]
+    fn the_words_are_found_where_they_come_closest_together() {
+        let text = "Argon was the fast one. Later the lab put Krypton beside it.\nThen Argon Krypton came out, and Argon stayed.";
+        let near = |query: &str, text: &str| Query::parse(query).nearest(text).map(|n| (n.at, n.span, n.held));
+        // Not the first "Argon": the two side by side, in either order.
+        assert_eq!(near("argon krypton ", text), Some((text.find("Argon Krypton").unwrap(), 2, 2)));
+        assert_eq!(near("krypton argon ", text), Some((text.find("Argon Krypton").unwrap(), 2, 2)));
+        assert!(Query::parse("argon krypton ").together(text));
+        // Apart: the shortest run with both, the first of the shortest.
+        let apart = "Argon came first of all. Krypton came much later than Argon did, and Krypton stayed.";
+        assert_eq!(near("argon krypton ", apart), Some((apart.find("Argon did").unwrap(), 4, 2)));
+        assert!(!Query::parse("argon krypton ").together(apart));
+        // One word, or a text with only some of them: the first match of those it has.
+        assert_eq!(near("krypton ", text), Some((text.find("Krypton").unwrap(), 1, 1)));
+        assert_eq!(near("argon xenon ", text), Some((0, 1, 1)));
+        assert!(!Query::parse("argon ").together(text) && !Query::parse("argon xenon ").together(text));
+        assert_eq!(near("xenon ", text), None);
+        // Other forms and Korean pairs count as the index matches them.
+        assert!(Query::parse("book covers ").together("three books, covered"));
+        assert_eq!(near("자동차 ", "자동 세차, 그리고 자동차를 샀다"), Some(("자동 세차, 그리고 ".len(), 2, 2)));
     }
 
     #[test]

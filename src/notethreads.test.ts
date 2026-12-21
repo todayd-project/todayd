@@ -10,6 +10,7 @@ import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearComments, closeThread, dayLog, deletePost, entries, footEvents, noteThreads, openThreadEntry, setFootParts, showNoteThreadAt, sinceText, startEntry, threadOpen } from "./entries";
+import { answers, applyAnswers } from "./answers";
 import { ask, type Question } from "./dialog";
 import { mailDrafts } from "./maildraft";
 
@@ -155,6 +156,24 @@ describe("a note's thread", () => {
     views.push(frozen);
     expect(clearComments(frozen)).toBe(false);
     expect(text(frozen)).toBe(THREAD);
+  });
+
+  it("says the agent stops when its comments are cleared while it answers in them (2026-12-21)", async () => {
+    const state = EditorState.create({ doc: THREAD, extensions: [entries, noteThreads.of(true), dayLog({ date: KEY, today: true, dayStart: () => 0 }), answers(() => {})] });
+    const view = new EditorView({ state, parent: document.body });
+    views.push(view);
+    fold(view)!.click();
+    applyAnswers(view, [{ date: KEY, entry: 0, created: "2026-11-20 09:00", state: "writing", replies: [], post: 2, thinking: "", stop: true }], false);
+    const asked: Question[] = [];
+    vi.mocked(ask).mockImplementation(async (q) => (asked.push(q), false));
+    view.dom.querySelector<HTMLButtonElement>(".cm-comments-clear")!.click();
+    await Promise.resolve();
+    expect(asked[0].message).toBe("The note's 3 comments are deleted, on every device, and the agent stops answering. The note itself stays as it is.");
+    // Ended: as before.
+    applyAnswers(view, [{ date: KEY, entry: 0, created: "2026-11-20 09:00", state: "ended" }], false);
+    view.dom.querySelector<HTMLButtonElement>(".cm-comments-clear")!.click();
+    await Promise.resolve();
+    expect(asked[1].message).toBe("The note's 3 comments are deleted, on every device. The note itself stays as it is.");
   });
 
   it("takes a new reply while folded: it unfolds, and the reply is at its end with the date in its marker", () => {

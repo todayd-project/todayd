@@ -343,6 +343,7 @@ pub async fn answer_requests(agent: Arc<Agent>, journal: Arc<PodJournal>) {
 
 /// Reads today and starts a run for each request I sent.
 async fn look(agent: &Arc<Agent>, journal: &Arc<PodJournal>, waiting: &mut Waiting, ended: &mpsc::UnboundedSender<(Thread, Vec<String>, Ended)>) {
+    drop_deleted(journal, waiting).await;
     let found = {
         let (agent, journal) = (agent.clone(), journal.clone());
         tokio::task::spawn_blocking(move || -> io::Result<Option<(Ready, Option<String>, Vec<(String, Request)>)>> {
@@ -425,6 +426,38 @@ async fn look(agent: &Arc<Agent>, journal: &Arc<PodJournal>, waiting: &mut Waiti
             })
         };
         waiting.running.insert(thread, (run.abort_handle(), asked));
+    }
+}
+
+/// Whether the post `request` ends in is no longer in its file (`text`, `None`
+/// without a file): its entry is gone, or has fewer replies than that post's
+/// place. An answer written only adds replies, so a request answered is never
+/// gone.
+fn deleted(text: Option<&str>, request: &Request) -> bool {
+    let Some(text) = text else { return true };
+    !DayLog::parse(text).entries.get(request.entry).is_some_and(|e| e.created == request.created && e.replies.len() >= last_post(request))
+}
+
+/// Stops each run whose request was deleted under it (the developer,
+/// 2026-12-21: a note's comments cleared while the agent was thinking in
+/// them; the run went on to its end, unseen, its tools still writing, and
+/// its answer was dropped). As a run stopped at my word (`stop_run`), with
+/// no marker left to take `sent` out of. A file that can't be read stops
+/// nothing.
+async fn drop_deleted(journal: &Arc<PodJournal>, waiting: &mut Waiting) {
+    if waiting.running.is_empty() {
+        return;
+    }
+    let running: Vec<(Thread, Request)> = waiting.running.iter().map(|(thread, (_, request))| (thread.clone(), request.clone())).collect();
+    let gone = {
+        let journal = journal.clone();
+        tokio::task::spawn_blocking(move || running.into_iter().filter(|(thread, request)| read_day(&journal, &thread.0).is_ok_and(|day| deleted(day.as_ref().map(|(text, _)| text.as_str()), request))).map(|(thread, _)| thread).collect::<Vec<Thread>>()).await.unwrap_or_default()
+    };
+    for thread in gone {
+        if let Some((run, _)) = waiting.running.remove(&thread) {
+            run.abort();
+            journal.answers.forget(&thread);
+        }
     }
 }
 
@@ -1722,5 +1755,18 @@ mod tests {
         // More in the request's own post, or the request changed: run again.
         assert_eq!(place(&asked, &request(&["// one?", "// two?"], &[0, 0])), Err(()));
         assert_eq!(place(&asked, &request(&["// one!"], &[0])), Err(()));
+    }
+
+    #[test]
+    fn a_request_is_deleted_once_its_post_left_the_file() {
+        let request = |entry: usize, post: usize| Request { entry, created: "09:00".into(), lines: vec!["// one?".into()], posts: vec![post], asked: true, complete: true };
+        let day = todayd_core::daylog::append_reply("<!-- entry 09:00 sent -->\n// one?\n", "09:00", "09:01", "// two?").unwrap();
+        // As it was, and with an answer or a follow-up under it: there.
+        assert!(!deleted(Some(&day), &request(0, 0)) && !deleted(Some(&day), &request(0, 1)));
+        // The reply it ended in deleted, the whole thread cleared, another entry in its place, no file.
+        assert!(deleted(Some("<!-- entry 09:00 sent -->\n// one?\n"), &request(0, 1)));
+        assert!(deleted(Some(""), &request(0, 0)) && deleted(Some("Kept text.\n"), &request(0, 0)));
+        assert!(deleted(Some("<!-- entry 09:05 -->\nLater.\n"), &request(0, 0)) && deleted(Some(&day), &request(1, 0)));
+        assert!(deleted(None, &request(0, 0)));
     }
 }

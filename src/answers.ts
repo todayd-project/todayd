@@ -1,7 +1,7 @@
 import { type EditorState, Facet, type Range, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemirror/view";
 import type { ThreadAnswer } from "./api";
-import { agentName, setAuthors, threadEnd } from "./entries";
+import { agentName, answering, setAuthors, threadEnd } from "./entries";
 
 // The agent's answers as it writes them (AGT-3, docs/epics/done/agent.md), drawn
 // at the end of their thread like its replies, but not in the day: the pod
@@ -212,7 +212,9 @@ const answersField = StateField.define<{ shown: Map<string, Shown>; decorations:
 
 /** The agent's answers drawn in their threads; `onAgain` asks a failed one again, `onStop` stops one under way. */
 export function answers(onAgain: OnAgain, onStop: OnStop = () => {}) {
-  return [answersField, askAgain.of(onAgain), stopAnswer.of(onStop)];
+  // Under way in this text: clearing a note's comments says the agent stops (entries.ts).
+  const busy = answering.compute([answersField], (state) => [...state.field(answersField).shown.values()].some((s) => s.landing === null && s.answer.state === "writing"));
+  return [answersField, askAgain.of(onAgain), stopAnswer.of(onStop), busy];
 }
 
 /** Takes in changes to the answers (api.ts, `onAgentAnswers`). */

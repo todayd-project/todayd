@@ -41,7 +41,7 @@ const WRITER: &str = "agent";
 /// developer: "unnecessarily slow to lookup my info when the journal
 /// already has them"). At 3,000 characters after two weeks it is a
 /// thousand tokens on a prompt of 13,000 or more.
-const FACTS_GIVEN: usize = 8_000;
+pub const FACTS_GIVEN: usize = 8_000;
 /// The pod's files of before, read once when a journal has no record yet
 /// and then done with (`converted`). Delete once every pod has run it.
 const OLD_STATE: &str = "memory-state.json";

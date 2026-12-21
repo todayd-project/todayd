@@ -78,7 +78,7 @@ pub async fn answer(agent: &Agent, journal: &Arc<PodJournal>, ask: &SearchAsk) -
     let mut passages = passages;
     let about = remembered::about_me(journal, &ready).unwrap_or_default();
     if ready.remembers() {
-        passages.extend(facts(remembered::read(journal, memory::FACTS).ok().flatten().map(|(t, _)| t).unwrap_or_default().as_str()));
+        passages.extend(facts_for(remembered::read(journal, memory::FACTS).ok().flatten().map(|(t, _)| t).unwrap_or_default().as_str(), journal.journal.root(), &ask.query));
     }
     let text = request(ask, &about, &passages);
     let said = agent.read_for(&ready, "search", SYSTEM, text, ANSWER_TOKENS, journal.id(), "search").await.map_err(|f| f.0)?;
@@ -207,6 +207,23 @@ pub fn passages(read: &dyn Fn(&str) -> std::io::Result<Option<String>>, ask: &Se
         passage.text = around(&passage.text, &query, most(n));
     }
     Ok(out)
+}
+
+/// The most facts given from a Facts file too long to give whole.
+const MAX_FACTS: usize = 10;
+
+/// `facts` for what was `typed`: the file whole while it is as small as
+/// an agent's prompt takes it (`FACTS_GIVEN`), and past that only the
+/// facts the typed words find in the journal at `root` (`more::facts`,
+/// loosely, as the agent's own lookup), the best `MAX_FACTS`. The file has
+/// no limit, and until 2026-12-21 every answer was given all of it: the one
+/// part of the call that grew with the journal.
+pub fn facts_for(file: &str, root: &Path, typed: &str) -> Option<Passage> {
+    if memory::without_sources(file.trim()).chars().count() <= remembered::FACTS_GIVEN {
+        return facts(file);
+    }
+    let found = more::facts(root, &Query::parse(typed), true, MAX_FACTS);
+    facts(&found.iter().map(|f| f.bullet.as_str()).collect::<Vec<_>>().join("\n"))
 }
 
 /// A name inside an attribute's or a link's quotes and brackets.
@@ -464,5 +481,28 @@ mod tests {
         assert_eq!((passage.label.as_str(), passage.target.as_str()), ("Facts", "memory/Facts.md"));
         assert!(passage.text.contains("#1000000001") && !passage.text.contains("2026-11-28"), "{}", passage.text);
         assert_eq!(linked("The confirmation is #1000000001 [1].", &[passage]).as_deref(), Some("The confirmation is #1000000001 [Facts](memory/Facts.md)."));
+    }
+
+    #[test]
+    fn a_long_facts_file_gives_only_the_facts_the_typed_words_find() {
+        let dir = tempfile::TempDir::new().unwrap();
+        std::fs::create_dir_all(dir.path().join("memory")).unwrap();
+        let write = |text: &str| std::fs::write(dir.path().join(memory::path(memory::FACTS)), text).unwrap();
+        // Small: whole, whatever was typed.
+        let small = "- Harbor Osaka confirmation #1000000001\n- The bike lock opens with 4417\n";
+        write(small);
+        let passage = facts_for(small, dir.path(), "bike lock").unwrap();
+        assert!(passage.text.contains("#1000000001") && passage.text.contains("4417"), "{}", passage.text);
+        // Past what a prompt takes: the lines found, without their sources, and no passage when none is.
+        let long = format!("{small}{}", (0..remembered::FACTS_GIVEN / 20).map(|n| format!("- The locker {n} is on floor {n} ([from](../2026-11-28.md#12:30))\n")).collect::<String>());
+        write(&long);
+        let passage = facts_for(&long, dir.path(), "what opens the bike lock").unwrap();
+        // The one with the most of the words first; weaker matches after it, to `MAX_FACTS` in all.
+        assert_eq!((passage.text.lines().next(), passage.text.lines().count()), (Some("- The bike lock opens with 4417"), MAX_FACTS));
+        assert!(!passage.text.contains("#1000000001"), "{}", passage.text);
+        let lockers = facts_for(&long, dir.path(), "locker").unwrap();
+        assert_eq!(lockers.text.lines().count(), MAX_FACTS);
+        assert!(!lockers.text.contains("2026-11-28"), "{}", lockers.text);
+        assert_eq!(facts_for(&long, dir.path(), "ryokan"), None);
     }
 }
