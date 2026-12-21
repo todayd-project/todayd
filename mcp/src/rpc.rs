@@ -149,7 +149,7 @@ fn tools() -> Value {
         },
         {
             "name": "search",
-            "description": "Search the user's Todayd journal by words: the entries and sections of every day, and the sections of the notes. A result has every word, in any form of it; each is one line with where it is and the words around the match. Read the whole of one with `read_day` or `read_note`.",
+            "description": "Search the user's Todayd journal by words: the entries and sections of every day, and the sections of the notes. A result has every word, in any form of it (a note's section may take a word from its note's title or from the index the note is filed under); each is one line with where it is and the words around the match. Read the whole of one with `read_day` or `read_note`.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

@@ -13,10 +13,10 @@ use std::{fs, path::Path};
 use chrono::NaiveDateTime;
 use serde::Serialize;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::{Piece, found::snippet_of, meaning::NoteHit, query::Query, words};
-use crate::{articles, memory, reminders, notes};
+use crate::{articles, indexes, memory, reminders, notes};
 
 /// A section of a note's document, or the note itself (its title and summary), found.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -75,6 +75,64 @@ fn score(query: &Query, text: &str) -> Option<usize> {
         return None;
     }
     Some(words.iter().filter(|w| query.terms.iter().any(|t| t.matches(w))).count())
+}
+
+/// `score`, for a text filed under others (a note's section under its
+/// title, a note under its indexes): a word `text` lacks may be in `above`,
+/// the titles over it, as long as one of the query's words is in `text`
+/// itself, so "Lisbon budget" finds the Budget section of a note filed
+/// under Lisbon and "Lisbon" alone doesn't list every section there. With
+/// the number of matches in `text`, whether a word was taken from `above`.
+fn score_under(query: &Query, text: &str, above: &str) -> Option<(usize, bool)> {
+    if let Some(n) = score(query, text) {
+        return Some((n, false));
+    }
+    let own: Vec<String> = words::split(text).into_iter().map(|t| t.text).collect();
+    let over: Vec<String> = words::split(above).into_iter().map(|t| t.text).collect();
+    let has = |words: &[String], term: &super::query::Term| words.iter().any(|w| term.matches(w));
+    if !query.terms.iter().any(|term| has(&own, term)) || !query.terms.iter().all(|term| has(&own, term) || has(&over, term)) {
+        return None;
+    }
+    Some((own.iter().filter(|w| query.terms.iter().any(|t| t.matches(w))).count(), true))
+}
+
+/// For each file in `notes/` (by name, with its text), the titles of the
+/// indexes it is filed under, and of the indexes those are filed under,
+/// as one line of words: what else a note is found by. Not the top
+/// index, whose name says nothing. Each index once, so indexes that link
+/// each other end.
+fn filed_under(files: &[(String, String)]) -> HashMap<&str, String> {
+    let mut over: HashMap<&str, Vec<&str>> = HashMap::new();
+    let mut titles: HashMap<&str, String> = HashMap::new();
+    for (name, text) in files {
+        let meta = notes::meta(text);
+        if !meta.index || name == indexes::TOP {
+            continue;
+        }
+        titles.insert(name, notes::title_of(name, &meta).to_owned());
+        for row in indexes::rows(text) {
+            if let Some((filed, _)) = files.iter().find(|(n, _)| *n == row) {
+                over.entry(filed).or_default().push(name);
+            }
+        }
+    }
+    let mut out = HashMap::new();
+    for (name, _) in files {
+        let (mut seen, mut next, mut words) = (HashSet::new(), vec![name.as_str()], String::new());
+        while let Some(at) = next.pop() {
+            for &index in over.get(at).into_iter().flatten() {
+                if index != name && seen.insert(index) {
+                    words.push_str(&titles[index]);
+                    words.push(' ');
+                    next.push(index);
+                }
+            }
+        }
+        if !words.is_empty() {
+            out.insert(name.as_str(), words);
+        }
+    }
+    out
 }
 
 /// `text` with its links as their words: `[the plan](../2026-11-02.md#21:10)`
@@ -228,6 +286,13 @@ pub fn with_meaning(root: &Path, words: Vec<NoteFound>, meant: &[NoteHit], query
 /// note's document changed (`updated:`, on the days' curve, `recency`;
 /// the developer, 2026-11-19); active notes before archived; at most
 /// `limit`.
+/// A section is found by the titles over it too: a word it lacks may be
+/// in its note's title or in the title of an index the note is filed
+/// under, any level up, when a word of the query is in the section itself
+/// (`score_under`; the developer, 2026-12-21: a note filed under an index
+/// wasn't found by the index's name and a word of the note). The note
+/// itself likewise, by its indexes. Those come after the results with
+/// every word their own.
 /// None when the query says a time: a note has no day.
 pub fn notes(root: &Path, query: &Query, limit: usize) -> Vec<NoteFound> {
     if query.terms.is_empty() || query.when.is_some() {
@@ -235,12 +300,18 @@ pub fn notes(root: &Path, query: &Query, limit: usize) -> Vec<NoteFound> {
     }
     let Ok(items) = fs::read_dir(root.join(notes::FOLDER)) else { return Vec::new() };
     let today = chrono::NaiveDate::parse_from_str(&notes::today(), "%Y-%m-%d").ok();
-    let mut found: Vec<(f64, NoteFound)> = Vec::new();
+    let mut files: Vec<(String, String)> = Vec::new();
     for item in items.flatten() {
         let (Ok(file), Ok(kind)) = (item.file_name().into_string(), item.file_type()) else { continue };
         let Some(name) = file.strip_suffix(".md").filter(|n| kind.is_file() && notes::is_name(n)) else { continue };
         let Ok(text) = fs::read_to_string(item.path()) else { continue };
-        let meta = notes::meta(&text);
+        files.push((name.to_owned(), text));
+    }
+    let filed = filed_under(&files);
+    // Each with whether it took a word from a title over it (those after the rest), and its score.
+    let mut found: Vec<(bool, f64, NoteFound)> = Vec::new();
+    for (name, text) in &files {
+        let meta = notes::meta(text);
         // An index is found by the pane's filter, not here: it has no document.
         if meta.index {
             continue;
@@ -254,29 +325,32 @@ pub fn notes(root: &Path, query: &Query, limit: usize) -> Vec<NoteFound> {
             _ => 1.0,
         };
         let title = notes::title_of(name, &meta).to_owned();
+        let indexes = filed.get(name.as_str()).map_or("", String::as_str);
         let result = |heading: String, line: usize, snippet: Vec<Piece>| NoteFound { note: name.to_owned(), title: title.clone(), color: meta.color.clone(), archived, heading, line, snippet, summary: meta.summary.clone(), related: false };
         let top = format!("# {title}\n{}", meta.summary);
-        if let Some(n) = score(query, &top) {
+        if let Some((n, taken)) = score_under(query, &top, indexes) {
             // Its title or summary: the note itself, before its sections;
             // one the query names (every word in its title) before one whose
             // summary has the words.
             let named = if score(query, &title).is_some() { 1000 } else { 0 };
-            found.push((n as f64 * weight + 1000.0 + named as f64, result(String::new(), 0, snippet_of(&top, true, query))));
+            found.push((taken, n as f64 * weight + 1000.0 + named as f64, result(String::new(), 0, snippet_of(&top, true, query))));
         }
-        for (line, section) in sections(&notes::document(&text)) {
+        // A section is under its note's title and the indexes' over that.
+        let above = format!("{title} {indexes}");
+        for (line, section) in sections(&notes::document(text)) {
             let section = without_links(section);
-            let Some(n) = score(query, &section) else { continue };
+            let Some((n, taken)) = score_under(query, &section, &above) else { continue };
             let first = section.lines().next().unwrap_or_default();
             let heading = heading_of(&section);
             // A match in the heading counts for more.
             let n = n + if heading.is_empty() || query.find(first).is_empty() { 0 } else { 10 };
             // The words next to each other, as typed, come before any section that has them apart.
             let together = if query.together(&section) { 500.0 } else { 0.0 };
-            found.push((n as f64 * weight + together, result(heading.clone(), line, snippet_of(&section, !heading.is_empty(), query))));
+            found.push((taken, n as f64 * weight + together, result(heading.clone(), line, snippet_of(&section, !heading.is_empty(), query))));
         }
     }
-    found.sort_by(|(a, x), (b, y)| x.archived.cmp(&y.archived).then(b.total_cmp(a)).then(x.note.to_lowercase().cmp(&y.note.to_lowercase())).then(x.line.cmp(&y.line)));
-    found.into_iter().take(limit).map(|(_, f)| f).collect()
+    found.sort_by(|(p, a, x), (q, b, y)| x.archived.cmp(&y.archived).then(p.cmp(q)).then(b.total_cmp(a)).then(x.note.to_lowercase().cmp(&y.note.to_lowercase())).then(x.line.cmp(&y.line)));
+    found.into_iter().take(limit).map(|(_, _, f)| f).collect()
 }
 
 /// Every article's name, text and front matter, read from `articles/`.
@@ -580,6 +654,39 @@ mod tests {
         // Read whole for the agent.
         assert_eq!(section_text(KYOTO, 5), "## Ryokans to try\n\n- Tsukikage, on the river");
         assert_eq!(section_text(KYOTO, 0), "Our family trip to Kyoto and Nikko, February 16 to 21");
+    }
+
+    #[test]
+    fn a_section_is_found_by_its_notes_title_and_the_indexes_over_it() {
+        let file = |text: &str| format!("---\nstatus: active\n---\n\n{text}");
+        let index = |rows: &str| format!("---\nkind: index\n---\n\n{rows}");
+        let dir = journal(&[
+            ("notes/index.md", &index("- [Travel](Travel.md)\n")),
+            ("notes/Travel.md", &index("- [Lisbon](Lisbon.md)\n- [Packing](Packing.md)\n")),
+            // Two indexes that link each other: read once each.
+            ("notes/Lisbon.md", &index("- [Tram notes](Tram%20notes.md)\n- [Travel](Travel.md)\n")),
+            ("notes/Tram notes.md", &file("## Monday\n\nThe 28 was full, a blocker for the castle.\n\n## Fares\n\nA day pass, or Lisbon by tram on a single fare.\n")),
+            ("notes/Packing.md", &file("## Shoes\n\nBoots for the castle.\n")),
+            ("notes/Elsewhere.md", &file("## Castles\n\nA castle in Lisbon, seen from the tram.\n")),
+        ]);
+        let found = |query: &str| notes(dir.path(), &Query::parse(&format!("{query} ")), 10).into_iter().map(|f| (f.note, f.heading)).collect::<Vec<_>>();
+        let hit = |note: &str, heading: &str| (note.to_owned(), heading.to_owned());
+        // The index's name and a word of the section; a section with both its own comes first.
+        // Packing too: Travel and Lisbon link each other, so each is over what the other files.
+        assert_eq!(found("lisbon castle"), [hit("Elsewhere", "Castles"), hit("Packing", "Shoes"), hit("Tram notes", "Monday")]);
+        // The note's title and a word of the section.
+        assert_eq!(found("tram blocker"), [hit("Tram notes", "Monday")]);
+        // An index two levels up, and the title, the index and the section together.
+        assert_eq!(found("travel boots"), [hit("Packing", "Shoes")]);
+        assert_eq!(found("travel lisbon tram blocker"), [hit("Tram notes", "Monday")]);
+        // The note itself, by its title and its index.
+        assert_eq!(found("lisbon notes")[0], hit("Tram notes", ""));
+        // A word must be the section's own: an index's name alone lists only what says it.
+        assert_eq!(found("lisbon"), [hit("Elsewhere", "Castles"), hit("Tram notes", "Fares")]);
+        assert!(found("travel").is_empty());
+        // The top index's name is no word of anything, and a word found nowhere still fails.
+        assert!(found("index castle").is_empty());
+        assert!(found("lisbon paris").is_empty());
     }
 
     #[test]
