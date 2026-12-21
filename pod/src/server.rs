@@ -932,17 +932,7 @@ fn text_over(total: u64, was: u64, new: u64, room: u64) -> bool {
     new > was && total.saturating_sub(was).saturating_add(new) > room
 }
 
-/// A size for people: `535 MB`, `4.9 GB`.
-pub(crate) fn size_words(bytes: u64) -> String {
-    const MB: u64 = 1 << 20;
-    const GB: u64 = 1 << 30;
-    match bytes {
-        b if b >= GB && b % GB == 0 => format!("{} GB", b / GB),
-        b if b >= GB => format!("{:.1} GB", b as f64 / GB as f64),
-        b if b >= MB => format!("{} MB", b / MB),
-        b => format!("{} KB", b.div_ceil(1024)),
-    }
-}
+use api::size_words;
 
 async fn room(State(pod): State<Arc<Pod>>) -> Response {
     match pod.room() {
@@ -2370,7 +2360,7 @@ pub(crate) fn unauthorized() -> Response {
 mod tests {
     #[test]
     fn text_is_over_its_room_only_as_it_grows_past_it() {
-        use super::{size_words, text_over};
+        use super::{api::size_words, text_over};
         assert!(!text_over(90, 10, 20, 100));
         assert!(text_over(90, 10, 21, 100));
         // New text, and text made smaller on a journal already past it.

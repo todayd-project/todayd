@@ -1045,6 +1045,14 @@ pub async fn agent_change(app: AppHandle, change: AgentChange) -> Result<AgentIn
     device_client(&app).await?.change_agent(&change).await
 }
 
+/// How full this device's pod is (settings' Storage row, and the footer's
+/// word from 90%): none for a pod with no limit said, one that keeps its
+/// journals on its own disks, or one that hasn't counted yet.
+#[tauri::command]
+pub async fn pod_room(app: AppHandle) -> Result<Option<todayd_core::sync::api::RoomSaid>> {
+    Ok(device_client(&app).await?.room().await?.and_then(|room| room.said()))
+}
+
 /// What the agent's calls cost over the last `days` days (settings' cost
 /// details): by feature, journal and item.
 #[tauri::command]

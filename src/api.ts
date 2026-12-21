@@ -409,6 +409,18 @@ export type StorageInfo = {
   progress?: { step: "checking" | "images" | "saving"; done: number; total: number };
 };
 
+/** How full this device's pod is, as Rust says it (`RoomSaid` in core/src/sync/api.rs). */
+export type PodRoom = {
+  used: number;
+  room: number;
+  /** Rounded down; 100 only when nothing more fits. */
+  percent: number;
+  /** `535 MB of 5 GB`. */
+  words: string;
+  /** `nearly` from 90%, `full` when nothing more fits. */
+  level: "fine" | "nearly" | "full";
+};
+
 export type PodStatus = {
   connected: boolean;
   address: string;
@@ -1214,6 +1226,8 @@ export const api = {
   runnableNames: () => invoke<RunnableName[]>("runnable_names"),
   /** Whether the open journal is connected to a pod, and its last sync. */
   podStatus: () => invoke<PodStatus>("pod_status"),
+  /** How full this device's pod is; `null` for a pod with no limit, or one that hasn't counted yet. */
+  podRoom: () => invoke<PodRoom | null>("pod_room"),
   /**
    * Put on the pod (pods-and-journals, PJ-1 and PJ-8): puts the open journal
    * on this device's pod; with an address and a code, pairs first (a journal

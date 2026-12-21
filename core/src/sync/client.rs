@@ -562,6 +562,18 @@ impl Client {
         json(self.send(request).await?).await
     }
 
+    /// What the pod's lasting copy takes of its object store and may take
+    /// (`api::ROOM`); none on a pod that keeps its journals on its own
+    /// disks, or one from before it counted.
+    pub async fn room(&self) -> Result<Option<api::Room>> {
+        let response = self.http.get(self.url(&[api::ROOM], None)).bearer_auth(&self.token).send().await.map_err(|e| self.lost(e))?;
+        self.ending(&response);
+        if response.status() == StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        json(checked(response).await?).await.map(Some)
+    }
+
     /// What the agent's calls cost over the last `days` days, by feature,
     /// journal and item.
     pub async fn agent_usage(&self, days: u32) -> Result<UsageReport> {

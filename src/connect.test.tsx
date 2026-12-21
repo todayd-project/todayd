@@ -80,6 +80,8 @@ vi.mock("./dialog", () => ({
 }));
 /** The preference that runs jobs with the app closed, as Rust keeps it. */
 let wakeClosed = true;
+/** How full the pod is, as Rust says it; none for a pod with no limit. */
+let podRoom: import("./api").PodRoom | null = null;
 
 vi.mock("./api", () => ({
   api: {
@@ -90,6 +92,8 @@ vi.mock("./api", () => ({
       return Promise.resolve({ wake_closed: wakeClosed });
     },
     deviceName: () => Promise.resolve("desk"),
+    // How full the pod is: nothing said unless a test sets it.
+    podRoom: () => Promise.resolve(podRoom),
     podPair: (address: string, code: string, device: string) => {
       calls.push(`pair ${address} ${code} ${device}`);
       if (refusal) return Promise.reject(refusal);
@@ -384,6 +388,28 @@ describe("the device's pod", () => {
     await toggle("j_3");
     expect(calls).toEqual(["tick j_3"]);
     expect(box("j_3")!.checked).toBe(true);
+  });
+
+  it("says nothing of its room for a pod with no limit", async () => {
+    podJournals = [mine];
+    await render(<PodHolder first={home} />);
+    expect(document.querySelector('[data-journal-id="j_1"]')).not.toBeNull();
+    expect(document.querySelector("[data-pod-room]")).toBeNull();
+  });
+
+  it("says how full the pod is under its journals", async () => {
+    podJournals = [mine];
+    podRoom = { used: 4.6 * 2 ** 30, room: 5 * 2 ** 30, percent: 92, words: "4.6 GB of 5 GB", level: "nearly" };
+    try {
+      await render(<PodHolder first={home} />);
+      const row = document.querySelector("[data-pod-room]")!;
+      expect(row.getAttribute("data-pod-room")).toBe("nearly");
+      expect(row.textContent).toContain("Storage4.6 GB of 5 GB · 92%");
+      // After the journals it is the room of.
+      expect(document.querySelector("[data-pod-journals]")!.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    } finally {
+      podRoom = null;
+    }
   });
 
   it("unticks a journal through a save of the open day, and the app leaves it when it was the open one", async () => {

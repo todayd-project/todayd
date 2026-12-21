@@ -1801,6 +1801,7 @@ pub fn run() {
             day_conflicts,
             resolve_conflict,
             pod::pod_status,
+            pod::pod_room,
             pod::day_synced,
             pod::pod_connect,
             pod::pod_start,

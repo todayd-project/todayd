@@ -8,6 +8,7 @@ import { StorageSettings } from "./Storage";
 import { DeviceCode, EnterForm, JoinedNote, JoinForm, PrivatePassword, ScanButton, type PutUp } from "./PrivatePassword";
 import { JournalMenu } from "./JournalMenu";
 import { actionLine, Row, rowAction } from "./SettingsRow";
+import { StorageRow, usePodRoom } from "./PodRoom";
 import { StartingPreview } from "./Starting";
 import { AgentSettings } from "./Agent";
 import { Fold, ToolsSettings } from "./Tools";
@@ -884,6 +885,8 @@ export function DevicePodSection({
   /** The pod's journals as last listed; `null` while asking or when the pod can't be reached. */
   const [journals, setJournals] = useState<PodJournal[] | null>(null);
   const [unreached, setUnreached] = useState<string | null>(null);
+  // Asked when the section shows, of the pod this device has.
+  const room = usePodRoom(!!device);
   /** What this device is doing with each journal, by id (Rust's `pod-work`). */
   const [work, setWork] = useState<Record<string, string>>({});
   /** A journal's last failure, by id, in red on its row. */
@@ -1346,6 +1349,8 @@ export function DevicePodSection({
           );
         })}
       </div>
+      {/* How full the pod is, where it has a limit (a hosted pod): quiet until it is nearly full. */}
+      <StorageRow room={room} />
       {movedTo && (
         <p className="mt-1 text-xs text-muted select-text">
           The files the pod hadn't got are in {movedTo}.{" "}

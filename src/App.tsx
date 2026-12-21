@@ -6,6 +6,7 @@ import { EditorView } from "@codemirror/view";
 import { listen } from "@tauri-apps/api/event";
 import { onBackButtonPress } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { roomWord, usePodRoom } from "./PodRoom";
 import { ArrowLeft, ArrowRight, ArrowUp, Check, ChevronDown, CloudAlert, CloudOff, ChevronUp, KeyRound, LoaderCircle, Menu, StickyNote, X } from "lucide-react";
 import {
   api,
@@ -161,6 +162,8 @@ export default function App() {
   // The pod reachable, as what needs it sees it (online.ts).
   const online = useOnline();
   const [daySynced, setDaySynced] = useState(false);
+  // How full the pod is (PodRoom.tsx): the footer's word from 90%.
+  const podRoom = usePodRoom(podLink.connected && podLink.online);
   /**
    * The pod was reached again after being offline: the footer says so for
    * 30 s, so a glance confirms it, then goes quiet (the developer's wish,
@@ -2935,7 +2938,9 @@ export default function App() {
   // (the developer, 2026-11-26: "we need bit more highlight than the current muted line"): what I
   // write isn't reaching the pod, and nothing else on the page says so.
   const away = !!problem && !["conflict", "error", "held"].includes(status);
-  const statusWord = problem || (backOnline && open && !open.template ? (daySynced ? "Synced" : "Back online") : null);
+  // The pod nearly full or full: said when nothing else is wrong, and a click from its row in settings.
+  const storageWord = problem ? null : roomWord(podRoom);
+  const statusWord = problem || storageWord || (backOnline && open && !open.template ? (daySynced ? "Synced" : "Back online") : null);
 
   return (
     <div className="relative flex h-full">
@@ -3753,6 +3758,11 @@ export default function App() {
               {podLink.full ? <CloudAlert size={13} /> : <CloudOff size={13} />}
               {statusWord}
             </span>
+          ) : storageWord ? (
+            <button role="status" className="flex items-center gap-1 font-medium text-accent hover:underline" title="Open settings" onClick={() => openSettings("general")}>
+              <CloudAlert size={13} />
+              {storageWord}
+            </button>
           ) : (
             statusWord
           )}

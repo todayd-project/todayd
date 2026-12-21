@@ -135,7 +135,53 @@ pub struct Room {
 /// From how full the room is warned about, in percent.
 pub const ROOM_NEARLY: u64 = 90;
 
+/// A size for people: `535 MB`, `4.9 GB`.
+pub fn size_words(bytes: u64) -> String {
+    const MB: u64 = 1 << 20;
+    const GB: u64 = 1 << 30;
+    match bytes {
+        b if b >= GB && b % GB == 0 => format!("{} GB", b / GB),
+        b if b >= GB => format!("{:.1} GB", b as f64 / GB as f64),
+        b if b >= MB => format!("{} MB", b / MB),
+        b => format!("{} KB", b.div_ceil(1024)),
+    }
+}
+
+/// A pod's room as the app says it, where both numbers are known.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoomSaid {
+    pub used: u64,
+    pub room: u64,
+    /// `Room::percent`.
+    pub percent: u64,
+    /// `535 MB of 5 GB`.
+    pub words: String,
+    /// `nearly` from `ROOM_NEARLY` percent, `full` when nothing more fits.
+    pub level: RoomLevel,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RoomLevel {
+    Fine,
+    Nearly,
+    Full,
+}
+
 impl Room {
+    /// What the app says of it; none while either number is unknown.
+    pub fn said(&self) -> Option<RoomSaid> {
+        let (used, room, percent) = (self.used?, self.room?, self.percent()?);
+        let level = match percent {
+            p if p >= 100 => RoomLevel::Full,
+            p if p >= ROOM_NEARLY => RoomLevel::Nearly,
+            _ => RoomLevel::Fine,
+        };
+        // A room a little under a round number (what shared notes take
+        // elsewhere is taken off it) is said as the round one.
+        Some(RoomSaid { used, room, percent, words: format!("{} of {}", size_words(used), size_words(room).replace(".0 GB", " GB")), level })
+    }
+
     /// How full, in percent rounded down, where both numbers are known;
     /// 100 only when nothing more fits.
     pub fn percent(&self) -> Option<u64> {
@@ -1349,6 +1395,13 @@ mod tests {
         assert_eq!(of(Some(5000), Some(5000)), Some(100));
         assert_eq!(of(Some(6000), Some(5000)), Some(120));
         assert_eq!((of(None, Some(5000)), of(Some(1), None)), (None, None));
+        // As the app says it: fine, nearly full from 90%, full.
+        use super::RoomLevel::{Fine, Full, Nearly};
+        let said = |used: u64, room: u64| Room { used: Some(used), room: Some(room) }.said().map(|s| (s.words, s.percent, s.level)).unwrap();
+        assert_eq!(said(535 << 20, 5 << 30), ("535 MB of 5 GB".into(), 10, Fine));
+        assert_eq!(said(9 << 29, (5 << 30) - 23_000), ("4.5 GB of 5 GB".into(), 90, Nearly));
+        assert_eq!(said(5 << 30, 5 << 30), ("5 GB of 5 GB".into(), 100, Full));
+        assert_eq!(Room { used: None, room: Some(5 << 30) }.said(), None);
     }
 
     use super::*;
