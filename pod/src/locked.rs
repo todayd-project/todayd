@@ -26,7 +26,7 @@
 use std::{
     io,
     path::{Path, PathBuf},
-    sync::{Arc, RwLock},
+    sync::{Arc, Mutex, RwLock},
 };
 
 use axum::{
@@ -109,6 +109,8 @@ pub struct Gate {
     /// How many tickets may be with the control plane at once: a flood of
     /// made-up ones is turned away here, not passed on.
     checking: tokio::sync::Semaphore,
+    /// The room the control plane said with the ticket it took (`meter::Checked::room`).
+    room: Mutex<Option<u64>>,
 }
 
 enum Lock {
@@ -161,7 +163,7 @@ impl Gate {
     /// makes the pod once the store is open; `background` is what then runs
     /// beside its journals.
     pub fn new(journals: &Path, data: &Path, open: Open, build: Build, background: Option<Background>) -> Self {
-        Self { journals: journals.to_owned(), data: data.to_owned(), certificate_hash: None, attester: None, open, reader: None, build, background, turn: tokio::sync::Mutex::new(()), doors: Doors::default(), state: RwLock::new(Lock::Locked), tickets: None, check: None, checking: tokio::sync::Semaphore::new(8) }
+        Self { journals: journals.to_owned(), data: data.to_owned(), certificate_hash: None, attester: None, open, reader: None, build, background, turn: tokio::sync::Mutex::new(()), doors: Doors::default(), state: RwLock::new(Lock::Locked), tickets: None, check: None, checking: tokio::sync::Semaphore::new(8), room: Mutex::new(None) }
     }
 
     /// The pod as one whose TLS ends in itself, with this certificate.
@@ -210,6 +212,13 @@ impl Gate {
         self.tickets.get_or_insert_with(Default::default);
         self.check = Some(check);
         self
+    }
+
+    /// The room the pod holds itself to: on a hosted pod what the control
+    /// plane said with the session's ticket, whatever the device says;
+    /// elsewhere what the unlock says, if anything.
+    fn room_for(&self, said: Option<u64>) -> Option<u64> {
+        if self.check.is_some() { *self.room.lock().unwrap() } else { said }
     }
 
     /// The ticket the control plane took, on a hosted pod.
@@ -269,7 +278,7 @@ impl Gate {
         };
         let keys = journal.as_ref().map(Keys::new);
         let mode = if keys.is_some() { Mode::Encrypted } else { Mode::Plain };
-        let durable = Arc::new(Durable::new(objects, &ask.store.prefix, keys, mode, &self.data)?.with_seen(ask.seen.clone()).with_room(ask.store.room));
+        let durable = Arc::new(Durable::new(objects, &ask.store.prefix, keys, mode, &self.data)?.with_seen(ask.seen.clone()).with_room(self.room_for(ask.store.room)));
         durable.start()?;
         let pod = (self.build)(durable)?;
         // A journal a device saw and the copy doesn't list: the copy is an
@@ -340,6 +349,7 @@ async fn admitted(gate: &Arc<Gate>, ticket: Option<&meter::Ticket>, prefix: &str
     match checked {
         Ok(checked) if checked.prefix.trim_matches('/') == prefix.trim_matches('/') => {
             let kept = gate.tickets.as_ref().map(|tickets| tickets.lock().unwrap().get_or_insert_with(|| ticket.clone()).clone());
+            *gate.room.lock().unwrap() = checked.room;
             // Two came at once: the first one kept is the pod's.
             if kept.is_some_and(|kept| same_ticket(&kept.ticket, &ticket.ticket)) { Ok(()) } else { Err(no(other)) }
         }

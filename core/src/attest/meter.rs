@@ -66,6 +66,11 @@ pub const CHECK_PATH: &str = "/ticket";
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Checked {
     pub prefix: String,
+    /// How many bytes the account may keep there (LIMIT-5), which the
+    /// sandbox holds itself to: said here, by the control plane itself, so
+    /// that it doesn't hang on which device unlocks or on what one says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub room: Option<u64>,
 }
 
 /// What the meter's document carries as `user_data`: which pod and start it

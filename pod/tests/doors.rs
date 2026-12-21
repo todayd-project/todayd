@@ -173,6 +173,8 @@ async fn wrong_passwords_against_a_locked_pods_keyring_count_too() {
 }
 
 /// The sandbox served as in a sandbox: its own TLS, the locked router.
+/// The room the control plane says with my ticket.
+const ROOM: u64 = 5 << 30;
 const TICKET: &str = "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1";
 const ANOTHERS_TICKET: &str = "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2";
 
@@ -196,8 +198,8 @@ fn boot_hosted(objects: &Arc<Memory>) -> (Sandbox, Arc<AtomicUsize>) {
         Arc::new(move |ticket: &meter::Ticket| {
             asked.fetch_add(1, Ordering::SeqCst);
             match ticket.ticket.as_str() {
-                TICKET => Ok(meter::Checked { prefix: "me".into() }),
-                ANOTHERS_TICKET => Ok(meter::Checked { prefix: "another".into() }),
+                TICKET => Ok(meter::Checked { prefix: "me".into(), room: Some(ROOM) }),
+                ANOTHERS_TICKET => Ok(meter::Checked { prefix: "another".into(), room: None }),
                 _ => Err(locked::Unchecked::Refused),
             }
         })
@@ -235,8 +237,12 @@ async fn a_hosted_pod_is_unlocked_only_with_its_sessions_ticket() {
     let before = asked.load(Ordering::SeqCst);
     let (status, keyring, _) = send(&sandbox.router, "POST", "/keyring", Some(with_ticket(place(), TICKET))).await;
     assert_eq!((status, &keyring["keyring"]), (StatusCode::OK, &Value::Null), "{keyring}");
-    let (status, unlocked, _) = send(&sandbox.router, "POST", "/unlock", Some(with_ticket(with_password(PASSWORD, true), TICKET))).await;
+    // The device says a room of its own: the pod's is what the control plane said with the ticket.
+    let mut mine = with_ticket(with_password(PASSWORD, true), TICKET);
+    mine["store"]["room"] = json!(900u64 << 30);
+    let (status, unlocked, _) = send(&sandbox.router, "POST", "/unlock", Some(mine)).await;
     assert_eq!(status, StatusCode::OK, "{unlocked}");
+    assert_eq!(sandbox.gate.pod().unwrap().room().unwrap().room, Some(ROOM));
     assert_eq!(asked.load(Ordering::SeqCst), before + 1, "asked once: every ticket after is held to the one taken");
 
     // A stranger's wrong keys, any number of them, are refused for the

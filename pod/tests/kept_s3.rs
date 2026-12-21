@@ -144,6 +144,32 @@ fn a_journal_comes_back_from_s3_alone() {
     bucket.clean();
 }
 
+/// What a pod counts its room from (LIMIT-5): the listing of a prefix,
+/// each object's name and size, over more than one page of it.
+#[test]
+fn s3_lists_a_prefix_with_its_sizes() {
+    let Some((bucket, prefix)) = bucket() else { return };
+    // Names as a pod's are, with what a query must encode in them.
+    let small = [(format!("{prefix}/keyring"), 3usize), (format!("{prefix}/j/a b+c=d/pack"), 70_000), (format!("{prefix}/pod/files"), 1)];
+    for (name, size) in &small {
+        bucket.put(name, vec![7; *size], When::Always).unwrap();
+    }
+    // Past a page of a thousand, so the next page's token is asked with.
+    for n in 0..1001 {
+        bucket.put(&format!("{prefix}/many/{n:04}"), vec![1], When::Always).unwrap();
+    }
+    bucket.put(&format!("{prefix}-beside/other"), vec![9; 5], When::Always).unwrap();
+    let mut found = Vec::new();
+    bucket.s3.list(&format!("{prefix}/"), &mut |name, size| found.push((name.to_owned(), size))).unwrap();
+    found.sort();
+    assert_eq!(found.len(), 1004, "{:?}", &found[..found.len().min(5)]);
+    assert_eq!(found.iter().map(|(_, size)| size).sum::<u64>(), 3 + 70_000 + 1 + 1001);
+    for (name, size) in &small {
+        assert!(found.contains(&(name.clone(), *size as u64)), "{name}");
+    }
+    bucket.clean();
+}
+
 /// Not a test: what a start and a save cost against S3 with three years
 /// of days (0.8 MB a month) and 300 notes. Meant to be run where a pod
 /// would be, in the bucket's region:
