@@ -54,6 +54,12 @@ const MAX_UPLOAD: usize = 64 << 20;
 /// (docs/epics/private-pod-memory.md, PM-4). Sent in pieces, it could be
 /// larger: a story in private-pod-store.md.
 const KEPT_MAX_UPLOAD: usize = 24 << 20;
+/// The most text a journal kept in an object store may hold: all of it is
+/// loaded at a start, into folders that are a sandbox's memory, about 3 to
+/// 4 MB of it a MB of text at an unlock's peak (an estimate from
+/// docs/epics/private-pod-memory.md, PM-15: five years, 64 MB, left 263 MB
+/// of 1 GB available).
+const KEPT_TEXT_ROOM: u64 = 100 << 20;
 /// The largest body pairing reads, from a caller with no token: a code and
 /// a device's name fit many times over.
 const MAX_PAIR: usize = 4 << 10;
@@ -279,6 +285,7 @@ impl PodJournal {
         }
         if background.thin {
             tasks.push(tokio::spawn(thin_history(self.clone())).abort_handle());
+            tasks.push(tokio::spawn(sweep_unlinked(self.clone())).abort_handle());
         }
         if background.subtitles {
             tasks.push(tokio::spawn(agent::subtitles::write_subtitles(agent.clone(), self.clone())).abort_handle());
@@ -523,6 +530,23 @@ impl Pod {
 
     /// The largest body a device can send: smaller in a pod whose journals
     /// are kept in an object store.
+    /// What the lasting copy takes and may take; none for a pod with disks.
+    pub fn room(&self) -> Option<crate::durable::room::Room> {
+        self.durable.as_ref().map(|durable| durable.room())
+    }
+
+    /// Why a new file of `bytes` isn't taken, when the lasting copy has no
+    /// room for it (LIMIT-5). Text is never refused by this, nor a
+    /// deletion: nothing I write is lost to a full pod, and room can be made.
+    fn no_room_for(&self, bytes: u64) -> Option<Response> {
+        let room = self.room()?;
+        if !room.over_with(bytes) {
+            return None;
+        }
+        let message = format!("Your storage is full ({} of {}). This file isn't kept on the pod; text still is. Delete photos or files to make room", size_words(room.used?), size_words(room.room?));
+        Some(error(StatusCode::INSUFFICIENT_STORAGE, api::FULL, &message))
+    }
+
     pub fn max_upload(&self) -> usize {
         if self.durable.is_some() { KEPT_MAX_UPLOAD } else { MAX_UPLOAD }
     }
@@ -638,7 +662,8 @@ impl Pod {
     pub fn run_in_background(&self, background: Background) {
         *self.background.lock().unwrap() = Some(background);
         if let Some(durable) = self.durable.clone() {
-            tokio::spawn(keep_files(durable));
+            tokio::spawn(keep_files(durable.clone()));
+            tokio::spawn(count_room(durable));
         }
         self.open.lock().unwrap().journals.values().for_each(|j| j.start(background, &self.agent));
     }
@@ -872,13 +897,66 @@ async fn keep_files(durable: Arc<Durable>) {
     }
 }
 
+/// How long after the pod's start what its lasting copy takes is counted:
+/// the listing is a request per thousand objects, and the start's own
+/// reads come first.
+const COUNT_AFTER: Duration = Duration::from_secs(5);
+/// How often it is counted again: the pod counts its own writes, and a day
+/// on a pod that runs for days also finds what went by another hand.
+const COUNT_EVERY: Duration = Duration::from_secs(24 * 3600);
+
+/// Counts what the lasting copy takes (durable/room.rs), a little after
+/// the start and once a day; a count that fails is tried at the next minute.
+async fn count_room(durable: Arc<Durable>) {
+    tokio::time::sleep(COUNT_AFTER).await;
+    loop {
+        let counting = durable.clone();
+        let wait = match blocking(move || counting.count()).await {
+            Ok(room) => {
+                eprintln!("The lasting copy takes {}{}", size_words(room.used.unwrap_or(0)), room.room.map(|r| format!(" of {}", size_words(r))).unwrap_or_default());
+                COUNT_EVERY
+            }
+            Err(e) => {
+                eprintln!("Could not count what the lasting copy takes: {e}");
+                Duration::from_secs(60)
+            }
+        };
+        tokio::time::sleep(wait).await;
+    }
+}
+
+/// Whether a text file going from `was` bytes to `new` takes a journal's
+/// text, `total` now, past `room`. A change that makes the text smaller
+/// is never over: a journal past the room can still be cut down.
+fn text_over(total: u64, was: u64, new: u64, room: u64) -> bool {
+    new > was && total.saturating_sub(was).saturating_add(new) > room
+}
+
+/// A size for people: `535 MB`, `4.9 GB`.
+pub(crate) fn size_words(bytes: u64) -> String {
+    const MB: u64 = 1 << 20;
+    const GB: u64 = 1 << 30;
+    match bytes {
+        b if b >= GB && b % GB == 0 => format!("{} GB", b / GB),
+        b if b >= GB => format!("{:.1} GB", b as f64 / GB as f64),
+        b if b >= MB => format!("{} MB", b / MB),
+        b => format!("{} KB", b.div_ceil(1024)),
+    }
+}
+
+async fn room(State(pod): State<Arc<Pod>>) -> Response {
+    match pod.room() {
+        Some(room) => Json(api::Room { used: room.used, room: room.room }).into_response(),
+        None => error(StatusCode::NOT_FOUND, "not_found", "This pod keeps its journals on its own disks"),
+    }
+}
+
 /// How often the history is thinned (SYNC-7).
 const THIN_EVERY: Duration = Duration::from_secs(3600);
 
 /// Thins a journal's history now and every `THIN_EVERY`.
 async fn thin_history(journal: Arc<PodJournal>) {
     let mut every = tokio::time::interval(THIN_EVERY);
-    let mut first = true;
     loop {
         every.tick().await;
         let self_journal = journal.clone();
@@ -898,16 +976,27 @@ async fn thin_history(journal: Arc<PodJournal>) {
             Ok(gone) => eprintln!("Deleted {gone} uploaded files of {name}, kept {} days", todayd_core::uploads::KEPT_DAYS),
             Err(e) => eprintln!("Could not delete old uploaded files of {name}: {e}"),
         }
-        // Images nothing links go 30 days after their last link went (`unlinked.rs`).
-        // Not at the start, from the hour after: it lists the journal, which
-        // takes in what changed on the volume, and a pod just started has
-        // its first work to do (the agent's tests write a day and watch).
-        if std::mem::take(&mut first) {
-            continue;
-        }
-        let (journal, name) = (self_journal.clone(), self_journal.entry.folder.clone());
-        match blocking(move || crate::unlinked::sweep(&journal.store, &journal.dir)).await {
-            Ok(swept) => {
+    }
+}
+
+/// How long after a journal's start its images are first looked at: a pod
+/// just started has its first work to do, and the look lists the journal,
+/// which takes in what changed on the volume (the agent's tests write a
+/// day and watch).
+const UNLINKED_AFTER: Duration = Duration::from_secs(120);
+
+/// Images nothing links go 30 days after their last link went
+/// (`unlinked.rs`): looked for a little after the start and every
+/// `THIN_EVERY`, and done when the last look is a day old. The day is kept
+/// in the journal's pod data, so a pod that only ever runs for minutes (a
+/// sandbox ends when idle) still looks once a day: from the hour after a
+/// start alone, as it was until 2026-12-21, such a pod never did.
+async fn sweep_unlinked(journal: Arc<PodJournal>) {
+    tokio::time::sleep(UNLINKED_AFTER).await;
+    loop {
+        let (swept, name) = (journal.clone(), journal.entry.folder.clone());
+        match blocking(move || crate::unlinked::sweep_if_due(&swept.store, &swept.dir)).await {
+            Ok(Some(swept)) => {
                 if !swept.found.is_empty() {
                     eprintln!("{} images of {name} have no link, deleted in {} days unless linked again: {}", swept.found.len(), crate::unlinked::KEPT_DAYS, swept.found.join(", "));
                 }
@@ -915,14 +1004,17 @@ async fn thin_history(journal: Arc<PodJournal>) {
                     eprintln!("Deleted {} images of {name} with no link for {} days: {}", swept.gone.len(), crate::unlinked::KEPT_DAYS, swept.gone.join(", "));
                 }
             }
+            Ok(None) => {}
             Err(e) => eprintln!("Could not look for images of {name} with no link: {e}"),
         }
+        tokio::time::sleep(THIN_EVERY).await;
     }
 }
 
 pub fn router(pod: Arc<Pod>) -> Router {
     let api = Router::new()
         .route("/v1/device", get(device))
+        .route(&format!("/v1/{}", api::ROOM), get(room))
         .route("/v1/pairing-codes", post(new_pairing_code))
         .route("/v1/journals", get(list_journals).post(create_journal))
         .route("/v1/journals/{journal}/files", get(list_files))
@@ -1173,6 +1265,20 @@ async fn put_file(
         && let Some(other) = pod.journals().iter().map(|other| other.info()).find(|o| o.id != j.id() && settings::same_name(&o.name, &name))
     {
         return error(StatusCode::CONFLICT, api::NAME_TAKEN, &journals::NameTaken(other.name).to_string());
+    }
+    if let Some(kept) = j.store.lasting() {
+        let (now, new) = (kept.size_of(&path).unwrap_or(0), body.len() as u64);
+        if crate::durable::journal::lazy(&path) {
+            // An attachment new to the pod, or larger than it was.
+            if new > now
+                && let Some(full) = pod.no_room_for(new - now)
+            {
+                return full;
+            }
+        } else if text_over(kept.text_bytes(), now, new, KEPT_TEXT_ROOM) {
+            let message = format!("This journal's text is at the most this pod holds ({}). This change isn't kept on the pod", size_words(KEPT_TEXT_ROOM));
+            return error(StatusCode::INSUFFICIENT_STORAGE, api::FULL, &message);
+        }
     }
     let base = text(&headers, header::HeaderName::from_static(api::BASE)).map(str::to_owned);
     stored(blocking(move || j.store.put_mine(&path, &body, expect, base.as_deref(), &device.name)).await)
@@ -1883,6 +1989,9 @@ async fn add_upload(State(pod): State<Arc<Pod>>, Path(journal): Path<String>, ax
         return no_journal();
     };
     let name = query.get("name").cloned().unwrap_or_default();
+    if let Some(full) = pod.no_room_for(body.len() as u64) {
+        return full;
+    }
     let durable = pod.durable.clone();
     let add = move || {
         let added = crate::uploads::add(j.uploads(), &name, &body)?;
@@ -2259,6 +2368,17 @@ pub(crate) fn unauthorized() -> Response {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn text_is_over_its_room_only_as_it_grows_past_it() {
+        use super::{size_words, text_over};
+        assert!(!text_over(90, 10, 20, 100));
+        assert!(text_over(90, 10, 21, 100));
+        // New text, and text made smaller on a journal already past it.
+        assert!(text_over(100, 0, 1, 100));
+        assert!(!text_over(150, 40, 30, 100) && !text_over(150, 40, 40, 100));
+        assert_eq!([size_words(5 << 30), size_words(535 << 20), size_words((49 << 30) / 10), size_words(900)], ["5 GB", "535 MB", "4.9 GB", "1 KB"]);
+    }
+
     use super::*;
     use axum::body::{Body, to_bytes};
     use tempfile::TempDir;

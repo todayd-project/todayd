@@ -1,7 +1,8 @@
 //! Amazon S3 as the object store: GET, PUT and DELETE of whole objects,
 //! signed with Signature Version 4, which S3's conditional writes need
 //! (`If-Match`, `If-None-Match`; S3's user guide, "conditional writes").
-//! Nothing is listed: the manifest and the catalogs name every object.
+//! Nothing is found by listing: the manifest and the catalogs name every
+//! object. A prefix is listed only to count what it takes (room.rs).
 //!
 //! The calls are made on a thread of their own with its own small runtime,
 //! and waited for: the store is synchronous and is called from threads of
@@ -87,6 +88,38 @@ fn encode(path: &str) -> String {
     out
 }
 
+/// A query's value as S3 signs it: `encode`, and `/` too.
+fn encode_value(value: &str) -> String {
+    encode(value).replace('/', "%2F")
+}
+
+/// The text between `<name>` and `</name>`, first in `xml`, with XML's
+/// five escapes undone.
+fn element<'a>(xml: &'a str, name: &str) -> Option<(String, &'a str)> {
+    let (_, rest) = xml.split_once(&format!("<{name}>"))?;
+    let (text, rest) = rest.split_once(&format!("</{name}>"))?;
+    let text = text.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&");
+    Some((text, rest))
+}
+
+/// A page of a listing: each object's name and size handed to `each`, and
+/// the token to ask the next page with, if there is one.
+fn listed(xml: &str, each: &mut dyn FnMut(&str, u64)) -> io::Result<Option<String>> {
+    let unread = || io::Error::new(io::ErrorKind::InvalidData, "S3's listing can't be read");
+    let mut rest = xml;
+    while let Some((object, after)) = rest.split_once("<Contents>").and_then(|(_, r)| r.split_once("</Contents>")) {
+        let (name, _) = element(object, "Key").ok_or_else(unread)?;
+        let size = element(object, "Size").and_then(|(size, _)| size.parse().ok()).ok_or_else(unread)?;
+        each(&name, size);
+        rest = after;
+    }
+    match element(xml, "IsTruncated").map(|(said, _)| said) {
+        Some(said) if said == "true" => Ok(Some(element(xml, "NextContinuationToken").ok_or_else(unread)?.0)),
+        Some(_) => Ok(None),
+        None => Err(unread()),
+    }
+}
+
 fn sign(key: &[u8], text: &str) -> Vec<u8> {
     hmac::sign(&hmac::Key::new(hmac::HMAC_SHA256, key), text.as_bytes()).as_ref().to_vec()
 }
@@ -136,6 +169,13 @@ impl S3 {
     /// The signed request for `name`.
     /// The body is passed on, not copied: a try again sends the same bytes.
     fn request(&self, method: reqwest::Method, name: &str, body: &Bytes, when: &When) -> io::Result<reqwest::Request> {
+        self.request_with(method, name, "", body, when)
+    }
+
+    /// `request`, with a query: `key=value` pairs in the order of their
+    /// keys, each value encoded, as Signature Version 4 signs them. With
+    /// an empty `name` it is the bucket's own address.
+    fn request_with(&self, method: reqwest::Method, name: &str, query: &str, body: &Bytes, when: &When) -> io::Result<reqwest::Request> {
         let c = &self.config;
         let credentials = self.credentials.read().unwrap().clone();
         let (base, host, path) = match &c.endpoint {
@@ -159,7 +199,7 @@ impl S3 {
         let signed: Vec<&str> = headers.iter().map(|(k, _)| *k).collect();
         let signed = signed.join(";");
         let canonical: String = headers.iter().map(|(k, v)| format!("{k}:{v}\n")).collect();
-        let canonical = format!("{method}\n{path}\n\n{canonical}\n{signed}\n{body_hash}");
+        let canonical = format!("{method}\n{path}\n{query}\n{canonical}\n{signed}\n{body_hash}");
         let scope = format!("{day}/{}/s3/aws4_request", c.region);
         let to_sign = format!("AWS4-HMAC-SHA256\n{stamp}\n{scope}\n{}", sha256_hex(canonical.as_bytes()));
         let mut key = sign(format!("AWS4{}", credentials.secret_key).as_bytes(), &day);
@@ -167,7 +207,8 @@ impl S3 {
             key = sign(&key, part);
         }
         let authorization = format!("AWS4-HMAC-SHA256 Credential={}/{scope}, SignedHeaders={signed}, Signature={}", credentials.access_key, hex(&sign(&key, &to_sign)));
-        let mut request = self.client.request(method, format!("{base}{path}")).header("authorization", authorization);
+        let asked = if query.is_empty() { String::new() } else { format!("?{query}") };
+        let mut request = self.client.request(method, format!("{base}{path}{asked}")).header("authorization", authorization);
         for (k, v) in headers.into_iter().skip(1) {
             request = request.header(k, v);
         }
@@ -253,5 +294,71 @@ impl Objects for S3 {
             200 | 204 | 404 => Ok(()),
             _ => Err(io::Error::other(format!("S3: {}", failure(&answer)))),
         }
+    }
+
+    /// `ListObjectsV2`, a thousand objects an ask, until S3 says that is all.
+    fn list(&self, prefix: &str, each: &mut dyn FnMut(&str, u64)) -> io::Result<()> {
+        let mut token: Option<String> = None;
+        loop {
+            // In the order of the keys, as the signature wants them.
+            let mut query = String::new();
+            if let Some(token) = &token {
+                query.push_str(&format!("continuation-token={}&", encode_value(token)));
+            }
+            query.push_str(&format!("list-type=2&prefix={}", encode_value(prefix)));
+            let mut last = String::new();
+            let mut answer = None;
+            for n in 0..TRIES {
+                if n > 0 {
+                    std::thread::sleep(Duration::from_millis(200 << n));
+                }
+                match self.send(self.request_with(reqwest::Method::GET, "", &query, &Bytes::new(), &When::Always)?)?.recv() {
+                    Ok(Ok(a)) if a.status < 500 => {
+                        answer = Some(a);
+                        break;
+                    }
+                    Ok(Ok(a)) => last = failure(&a),
+                    Ok(Err(e)) => last = e,
+                    Err(_) => last = "no answer".to_owned(),
+                }
+            }
+            let answer = answer.ok_or_else(|| io::Error::other(format!("S3, listing: {last}")))?;
+            if answer.status != 200 {
+                return Err(io::Error::other(format!("S3, listing: {}", failure(&answer))));
+            }
+            let text = String::from_utf8_lossy(&answer.bytes);
+            token = listed(&text, each)?;
+            if token.is_none() {
+                return Ok(());
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_page_of_a_listing_is_read_with_its_next_token() {
+        let page = "<?xml version=\"1.0\"?><ListBucketResult><Name>b</Name><Prefix>pods/mine/</Prefix><KeyCount>2</KeyCount><IsTruncated>true</IsTruncated>\
+<Contents><Key>pods/mine/a&amp;b</Key><LastModified>2026-12-01T00:00:00.000Z</LastModified><ETag>&quot;x&quot;</ETag><Size>12</Size><StorageClass>STANDARD</StorageClass></Contents>\
+<Contents><Key>pods/mine/j/c</Key><Size>3000000000</Size></Contents><NextContinuationToken>1a/b+c=</NextContinuationToken></ListBucketResult>";
+        let mut found = Vec::new();
+        let next = listed(page, &mut |name, size| found.push((name.to_owned(), size))).unwrap();
+        assert_eq!(found, [("pods/mine/a&b".to_owned(), 12), ("pods/mine/j/c".to_owned(), 3_000_000_000)]);
+        assert_eq!(next.as_deref(), Some("1a/b+c="));
+        // The last page, and one with nothing in it.
+        let last = "<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>k</Key><Size>1</Size></Contents></ListBucketResult>";
+        assert_eq!(listed(last, &mut |_, _| ()).unwrap(), None);
+        assert_eq!(listed("<ListBucketResult><KeyCount>0</KeyCount><IsTruncated>false</IsTruncated></ListBucketResult>", &mut |_, _| panic!()).unwrap(), None);
+        // An answer that is no listing is an error, not an empty prefix.
+        assert!(listed("<Error><Code>AccessDenied</Code></Error>", &mut |_, _| ()).is_err());
+    }
+
+    #[test]
+    fn a_querys_value_is_encoded_as_the_signature_wants() {
+        assert_eq!(encode_value("pods/mine/"), "pods%2Fmine%2F");
+        assert_eq!(encode_value("1a/b+c="), "1a%2Fb%2Bc%3D");
     }
 }

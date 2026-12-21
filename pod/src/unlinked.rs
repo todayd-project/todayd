@@ -8,6 +8,10 @@
 //! 30 days count from when the pod first saw the image with no link, which
 //! it records (`FILE` in the journal's pod data): a file's own age says
 //! nothing of when its link went.
+//!
+//! A look reads every text of the journal, so it is made once a day at the
+//! most (`sweep_if_due`), by a record of the last one (`SWEPT`) that a pod
+//! started many times a day reads again.
 
 use std::collections::BTreeMap;
 use std::io;
@@ -25,6 +29,12 @@ pub const KEPT_DAYS: u64 = 30;
 
 /// Since when each image has had no link: journal path to Unix seconds.
 pub const FILE: &str = "unlinked.json";
+
+/// When the journal's images were last looked at, Unix seconds, beside `FILE`.
+pub const SWEPT: &str = "unlinked-swept";
+
+/// How long after a look the next one is due, in seconds.
+pub const EVERY: u64 = 24 * 60 * 60;
 
 /// Who deletes them, in the history.
 const WRITER: &str = "sweep";
@@ -44,6 +54,24 @@ pub struct Swept {
 /// those without one for `KEPT_DAYS`, each with its reading beside it.
 pub fn sweep(store: &Store, data: &Path) -> io::Result<Swept> {
     sweep_at(store, data, store.clock())
+}
+
+/// `sweep`, unless the last one was within `EVERY`: what it did, or `None`
+/// when none was due.
+pub fn sweep_if_due(store: &Store, data: &Path) -> io::Result<Option<Swept>> {
+    sweep_if_due_at(store, data, store.clock())
+}
+
+fn sweep_if_due_at(store: &Store, data: &Path, now: u64) -> io::Result<Option<Swept>> {
+    let last: Option<u64> = std::fs::read_to_string(data.join(SWEPT)).ok().and_then(|text| text.trim().parse().ok());
+    // A record from after now is a clock set back: looked at again.
+    if last.is_some_and(|last| last <= now && now < last + EVERY) {
+        return Ok(None);
+    }
+    let swept = sweep_at(store, data, now)?;
+    std::fs::create_dir_all(data)?;
+    atomic_write(&data.join(SWEPT), now.to_string().as_bytes())?;
+    Ok(Some(swept))
 }
 
 fn sweep_at(store: &Store, data: &Path, now: u64) -> io::Result<Swept> {
@@ -182,6 +210,22 @@ mod tests {
 
     fn at(f: &Fixture, day: u64) -> Swept {
         sweep_at(&f.store, f.data.path(), 1_000_000 + day * DAY).unwrap()
+    }
+
+    #[test]
+    fn a_look_is_made_once_a_day_however_often_the_pod_starts() {
+        let f = fixture();
+        put(&f, SHOT, "png");
+        put(&f, "2026-11-04.md", "nothing shown\n");
+        let due = |seconds: u64| sweep_if_due_at(&f.store, f.data.path(), 1_000_000 + seconds).unwrap();
+        // The first look, then none for a day, as a pod started again reads the record.
+        assert_eq!(due(0).unwrap().found, [SHOT]);
+        assert_eq!(due(600), None);
+        assert_eq!(due(DAY - 1), None);
+        assert_eq!(due(DAY).unwrap().waiting, 1);
+        // Thirty days of such looks from the first, and the image goes.
+        assert_eq!(due(31 * DAY).unwrap().gone, [SHOT]);
+        assert!(!has(&f, SHOT));
     }
 
     #[test]

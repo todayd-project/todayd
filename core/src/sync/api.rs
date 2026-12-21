@@ -115,6 +115,36 @@ pub const BASES: &str = "bases";
 pub const UNSEEN: &str = "unseen";
 /// A journal's tool secrets, under `JOURNALS/{journal}`.
 pub const SECRETS: &str = "secrets";
+/// `GET ROOM`, answered with `Room`: what the pod's lasting copy takes and
+/// may take. `404` on a pod that keeps its journals on its own disks.
+pub const ROOM: &str = "room";
+
+/// What a pod's lasting copy takes of its object store, everything
+/// counted (its history too), and how much it may.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Room {
+    /// Bytes taken; none until the pod has counted them, a little after
+    /// its start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub used: Option<u64>,
+    /// Bytes there is room for; none where nobody set a limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub room: Option<u64>,
+}
+
+/// From how full the room is warned about, in percent.
+pub const ROOM_NEARLY: u64 = 90;
+
+impl Room {
+    /// How full, in percent rounded down, where both numbers are known;
+    /// 100 only when nothing more fits.
+    pub fn percent(&self) -> Option<u64> {
+        match (self.used, self.room) {
+            (Some(used), Some(room)) if room > 0 => Some((used.saturating_mul(100) / room).min(if used >= room { u64::MAX } else { 99 })),
+            _ => None,
+        }
+    }
+}
 /// A journal's storage, under `JOURNALS/{journal}`; `STORAGE/CHECK`.
 pub const STORAGE: &str = "storage";
 pub const CHECK: &str = "check";
@@ -652,6 +682,10 @@ pub const INVALID: &str = "invalid";
 /// A file larger than the pod takes (`413`): a private pod takes 24 MB at
 /// most (docs/epics/private-pod-memory.md, PM-4). The message says both sizes.
 pub const TOO_LARGE: &str = "too_large";
+/// No room left for the file (`507`): the pod's lasting copy is at what
+/// its account may keep, or its text at what a sandbox's memory holds
+/// (docs/epics/beta-seeded-key.md, LIMIT-5). The message says which.
+pub const FULL: &str = "full";
 /// A private pod's session is ending: it takes no more requests, and the
 /// next session is another sandbox (`503`).
 pub const ENDING: &str = "ending";
@@ -1306,6 +1340,17 @@ pub struct WokenJournal {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_rooms_percent_is_100_only_when_nothing_more_fits() {
+        use super::Room;
+        let of = |used, room| Room { used, room }.percent();
+        assert_eq!(of(Some(535), Some(5000)), Some(10));
+        assert_eq!(of(Some(4999), Some(5000)), Some(99));
+        assert_eq!(of(Some(5000), Some(5000)), Some(100));
+        assert_eq!(of(Some(6000), Some(5000)), Some(120));
+        assert_eq!((of(None, Some(5000)), of(Some(1), None)), (None, None));
+    }
+
     use super::*;
 
     #[test]

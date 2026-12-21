@@ -43,6 +43,10 @@ pub struct Place {
     pub region: String,
     /// The pod's place in the bucket.
     pub prefix: String,
+    /// How many bytes the pod may keep there, everything counted, where
+    /// whoever gave the place set a limit (a hosted pod's account).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub room: Option<u64>,
 }
 
 /// The bucket's credentials. They guard against deleting and writing over;

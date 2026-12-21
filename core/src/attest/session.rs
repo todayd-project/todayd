@@ -470,6 +470,10 @@ struct Granted {
 struct Bucket {
     bucket: String,
     region: String,
+    /// How many bytes the account may keep there, where the control plane
+    /// says (`unlock::Place::room`).
+    #[serde(default)]
+    room: Option<u64>,
 }
 
 #[derive(Serialize)]
@@ -1232,7 +1236,7 @@ impl Session {
         }
         let (granted, address) = self.ask(false).await?;
         let attested = self.connect(address).await?;
-        let store = Place { bucket: granted.store.bucket, region: granted.store.region, prefix: self.config().prefix };
+        let store = Place { bucket: granted.store.bucket, region: granted.store.region, prefix: self.config().prefix, room: granted.store.room };
         let info = unlock::keyring(&attested, &self.config().url(), &unlock::Ask { store, credentials: granted.credentials, meter: granted.meter })
             .await
             .map_err(|refused| Error::new("private_pod", format!("The private pod didn't say whether it has a password: {refused}")))?;
@@ -1246,7 +1250,7 @@ impl Session {
     async fn unlock(&self, attested: &Attested, granted: Granted) -> Result<(unlock::Unlocked, Option<password::Info>)> {
         let secrets = self.secrets().await?;
         let url = self.config().url();
-        let store = Place { bucket: granted.store.bucket, region: granted.store.region, prefix: self.config().prefix };
+        let store = Place { bucket: granted.store.bucket, region: granted.store.region, prefix: self.config().prefix, room: granted.store.room };
         let ask = Unlock {
             key: None,
             plain: false,

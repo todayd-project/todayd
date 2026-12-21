@@ -16,6 +16,7 @@
 pub mod files;
 pub mod journal;
 pub mod objects;
+pub mod room;
 pub mod s3;
 pub mod seal;
 
@@ -116,6 +117,8 @@ impl Scope {
 /// The pod's lasting copy.
 pub struct Durable {
     objects: Arc<dyn Objects>,
+    /// `objects`, as what counts them.
+    counted: Arc<room::Counted>,
     prefix: String,
     keys: Option<Arc<Keys>>,
     /// How a journal first kept in this run is kept.
@@ -138,9 +141,28 @@ impl Durable {
         }
         let keys = keys.map(Arc::new);
         let prefix = prefix.trim_matches('/').to_owned();
+        // Everything kept from here on is counted (room.rs).
+        let counted = Arc::new(room::Counted::new(objects, &prefix));
+        let objects: Arc<dyn Objects> = counted.clone();
         let pod = format!("{prefix}/pod");
         let files = files::Mirror::new(data, Scope::new(objects.clone(), &pod, keys.clone()), Scope::new(objects.clone(), &format!("{pod}/plain"), None));
-        Ok(Self { objects, prefix, keys, new, data: data.to_owned(), files, modes: Mutex::new(()), seen: BTreeMap::new() })
+        Ok(Self { objects, counted, prefix, keys, new, data: data.to_owned(), files, modes: Mutex::new(()), seen: BTreeMap::new() })
+    }
+
+    /// The copy with room for `bytes` in the object store; `None` is no limit.
+    pub fn with_room(self, bytes: Option<u64>) -> Self {
+        self.counted.set_room(bytes);
+        self
+    }
+
+    /// What the copy takes of the object store, once counted, and its room.
+    pub fn room(&self) -> room::Room {
+        self.counted.room()
+    }
+
+    /// Counts what the copy takes by listing it (`room::Counted::count`). Blocks.
+    pub fn count(&self) -> io::Result<room::Room> {
+        self.counted.count()
     }
 
     /// The copy, refusing a journal kept behind the rev a device saw of it

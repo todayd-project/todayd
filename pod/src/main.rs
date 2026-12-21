@@ -359,7 +359,7 @@ fn main() -> ExitCode {
     let result = match cli.command {
         Command::Serve { listen, embed_url, embed_model, tls_listen, locked, store } => serve(cli.journals, cli.data, listen, tls_listen, embed_url.map(|url| (url, embed_model)), locked, store),
         Command::Unlock { url, address, images, devices, key_file, plain, bucket, region, prefix, seen, seen_file, tz } => {
-            unlock(&url, address, &images, &devices, key_file.as_deref(), plain, Place { bucket, region, prefix }, &seen, seen_file.as_deref(), tz)
+            unlock(&url, address, &images, &devices, key_file.as_deref(), plain, Place { bucket, region, prefix, room: None }, &seen, seen_file.as_deref(), tz)
         }
         Command::Account(command) => account(command),
         Command::Health { listen } => health(listen),

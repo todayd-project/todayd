@@ -204,6 +204,12 @@ async fn sync(root: &Path, client: &Client, state: &mut State, backup_dir: &Path
                         summary.held.push(Held { path, reason: e.message });
                         continue;
                     }
+                    // No room for it on the pod: it waits, saying so, and
+                    // the rest syncs (text and deletions still do).
+                    Err(e) if e.kind == api::FULL => {
+                        summary.held.push(Held { path, reason: e.message });
+                        continue;
+                    }
                     // A file the pod doesn't take (a reminder list, on a pod
                     // not updated yet): it waits, the rest syncs.
                     Err(e) if e.kind == api::INVALID => {

@@ -9,6 +9,8 @@
 //!
 //! The history is thinned now and then (`thin`, SYNC-7): each file's
 //! current version stays, and older ones by the recovery steps (`keeps`).
+//! A deleted file's versions go `DELETED_FOR` after it was deleted
+//! (`deleted.json` has since when), so that deleting frees its room.
 //! The pod holds nothing back for merging: a device keeps its own copy of
 //! each text file as last synced, and sends it when the pod's is gone
 //! (`Put::BaseMissing`, `keep_base`). A deleted file stays in the index.
@@ -59,6 +61,13 @@ const ALL_FOR: u64 = 7 * DAY;
 const HOURLY_FOR: u64 = 30 * DAY;
 const HOUR: u64 = 3600;
 const DAY: u64 = 24 * HOUR;
+/// How long a deleted file's versions stay in the history, from the
+/// thinning that first saw it deleted (the developer, 2026-12-21: what I
+/// delete has to stop taking room, and until then it can be got back).
+pub const DELETED_FOR: u64 = 30 * DAY;
+/// Since when each deleted file has been seen deleted: journal path to
+/// Unix seconds. The index has no time for a deletion.
+pub const DELETED: &str = "deleted.json";
 /// The journals' folders in the pod's data.
 pub const JOURNALS: &str = "journals";
 /// The attachments a journal's folder holds at most, in bytes, when the
@@ -839,9 +848,10 @@ impl Store {
 
     /// Thins the history (SYNC-7): drops the versions the recovery steps
     /// don't keep, then the content no kept version has. Each file's
-    /// current version always stays. Content listed as no version at all
-    /// (a pod's history from before SYNC-7, a base a device sent) goes once
-    /// it is a week old.
+    /// current version always stays. A file deleted for `DELETED_FOR` keeps
+    /// no version: it stays in the index as deleted, and its content goes.
+    /// Content listed as no version at all (a pod's history from before
+    /// SYNC-7, a base a device sent) goes once it is a week old.
     pub fn thin(&self) -> io::Result<Thinned> {
         let _guard = self.lock.lock().unwrap();
         let index = self.scan()?;
@@ -852,8 +862,24 @@ impl Store {
         for version in &versions {
             by_path.entry(&version.path).or_default().push(version);
         }
+        // Since when each deleted file has been seen deleted; one that is
+        // back, or gone from the index, is no longer counted.
+        let mut deleted = self.read_deleted()?;
+        let before = deleted.clone();
+        deleted.retain(|path, _| index.files.get(path).is_some_and(|e| e.deleted));
+        for (path, _) in index.files.iter().filter(|(_, e)| e.deleted) {
+            deleted.entry(path.clone()).or_insert(now);
+        }
+        if deleted != before {
+            fs::create_dir_all(&self.data)?;
+            journal::atomic_write(&self.data.join(DELETED), serde_json::to_string(&deleted).map_err(io::Error::other)?.as_bytes())?;
+        }
+        let let_go = |path: &str| deleted.get(path).is_some_and(|at| now.saturating_sub(*at) >= DELETED_FOR);
         let mut kept = Vec::new();
-        for list in by_path.values() {
+        for (path, list) in &by_path {
+            if let_go(path) {
+                continue;
+            }
             for (n, version) in list.iter().enumerate() {
                 if current(version) || keeps(version, list.get(n + 1).copied(), now) {
                     kept.push((*version).clone());
@@ -899,6 +925,14 @@ impl Store {
             thinned.contents += 1;
         }
         Ok(thinned)
+    }
+
+    fn read_deleted(&self) -> io::Result<BTreeMap<String, u64>> {
+        match fs::read(self.data.join(DELETED)) {
+            Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("{DELETED}: {e}"))),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(BTreeMap::new()),
+            Err(e) => Err(e),
+        }
     }
 
     fn load(&self) -> io::Result<Index> {
@@ -1239,22 +1273,44 @@ mod tests {
     }
 
     #[test]
-    fn a_deleted_file_stays_deleted_and_its_content_is_thinned() {
+    fn a_deleted_files_content_goes_thirty_days_after_and_it_stays_deleted() {
         let f = fixture();
         let now = clock(&f.store, 0);
-        f.store.put(DAY, b"gone soon", Expect::New, None, "laptop").unwrap();
+        f.store.put(DAY, b"an older day", Expect::New, None, "laptop").unwrap();
+        now.store(2 * D, Ordering::Relaxed);
+        f.store.put(DAY, b"gone soon", Expect::Rev(1), None, "laptop").unwrap();
         f.store.put("2026-10-23.md", b"keep", Expect::New, None, "laptop").unwrap();
-        f.store.delete(DAY, 1, "laptop").unwrap();
-        // Within the week, a deleted file's content can be got back.
-        now.store(D, Ordering::Relaxed);
+        f.store.delete(DAY, 2, "laptop").unwrap();
+        // Seen deleted at the next thinning; until thirty days from then
+        // its versions are kept by the steps, like any other file's.
+        now.store(3 * D, Ordering::Relaxed);
         f.store.thin().unwrap();
-        assert!(has(&f, "gone soon"));
-        // Its last version is kept as the last of its day, like any other.
-        now.store(100 * D, Ordering::Relaxed);
-        f.store.thin().unwrap();
-        assert!(has(&f, "gone soon"));
+        now.store(32 * D, Ordering::Relaxed);
+        assert_eq!(f.store.thin().unwrap(), Thinned::default());
+        assert!(has(&f, "gone soon") && has(&f, "an older day"));
+        // Then every version of it goes, and it stays deleted for the devices.
+        now.store(33 * D, Ordering::Relaxed);
+        assert_eq!(f.store.thin().unwrap(), Thinned { versions: 2, contents: 2 });
+        assert!(!has(&f, "gone soon") && !has(&f, "an older day") && has(&f, "keep"));
         let day = f.store.list().unwrap().files.into_iter().find(|f| f.path == DAY).unwrap();
         assert!(day.deleted && day.sha256 == sha256_hex(b"gone soon"));
+        assert_eq!(f.store.thin().unwrap(), Thinned::default());
+    }
+
+    #[test]
+    fn a_file_written_again_after_its_deletion_keeps_its_history() {
+        let f = fixture();
+        let now = clock(&f.store, 0);
+        f.store.put(DAY, b"first", Expect::New, None, "laptop").unwrap();
+        f.store.delete(DAY, 1, "laptop").unwrap();
+        f.store.thin().unwrap();
+        // Back within its days: the count ends, whenever it is deleted next.
+        now.store(10 * D, Ordering::Relaxed);
+        f.store.put(DAY, b"again", Expect::New, None, "laptop").unwrap();
+        now.store(100 * D, Ordering::Relaxed);
+        f.store.thin().unwrap();
+        assert!(has(&f, "first") && has(&f, "again"));
+        assert_eq!(fs::read_to_string(f.data.path().join(DELETED)).unwrap(), "{}");
     }
 
     #[test]

@@ -187,6 +187,19 @@ impl Kept {
         self.state.lock().unwrap().manifest.rev
     }
 
+    /// The bytes of the journal's text now: every file that is loaded
+    /// whole at a start, so held in a sandbox's memory (not `lazy`).
+    pub fn text_bytes(&self) -> u64 {
+        let state = self.state.lock().unwrap();
+        state.groups.values().flat_map(|g| g.files.iter()).filter(|(path, f)| !f.deleted && !lazy(path)).map(|(_, f)| f.size).sum()
+    }
+
+    /// The size of `path` as kept, if it is.
+    pub fn size_of(&self, path: &str) -> Option<u64> {
+        let state = self.state.lock().unwrap();
+        state.groups.values().find_map(|g| g.files.get(path)).filter(|f| !f.deleted).map(|f| f.size)
+    }
+
     /// Whether anything of it is kept yet.
     pub fn is_new(&self) -> bool {
         self.state.lock().unwrap().tag.is_none()

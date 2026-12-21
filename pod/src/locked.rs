@@ -269,7 +269,7 @@ impl Gate {
         };
         let keys = journal.as_ref().map(Keys::new);
         let mode = if keys.is_some() { Mode::Encrypted } else { Mode::Plain };
-        let durable = Arc::new(Durable::new(objects, &ask.store.prefix, keys, mode, &self.data)?.with_seen(ask.seen.clone()));
+        let durable = Arc::new(Durable::new(objects, &ask.store.prefix, keys, mode, &self.data)?.with_seen(ask.seen.clone()).with_room(ask.store.room));
         durable.start()?;
         let pod = (self.build)(durable)?;
         // A journal a device saw and the copy doesn't list: the copy is an

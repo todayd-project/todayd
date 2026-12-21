@@ -74,6 +74,13 @@ pub trait Objects: Send + Sync {
 
     /// Deletes the object; one already gone is no error.
     fn delete(&self, name: &str) -> io::Result<()>;
+
+    /// Every object whose name starts with `prefix`: its name and its size
+    /// as kept. For counting what is taken (room.rs); nothing is found by
+    /// listing. A store that can't list says so.
+    fn list(&self, _prefix: &str, _each: &mut dyn FnMut(&str, u64)) -> io::Result<()> {
+        Err(io::Error::new(io::ErrorKind::Unsupported, "This object store can't be listed"))
+    }
 }
 
 /// Objects in memory.
@@ -166,6 +173,13 @@ impl Objects for Memory {
 
     fn delete(&self, name: &str) -> io::Result<()> {
         self.objects.lock().unwrap().remove(name);
+        Ok(())
+    }
+
+    fn list(&self, prefix: &str, each: &mut dyn FnMut(&str, u64)) -> io::Result<()> {
+        for (name, (bytes, _)) in self.objects.lock().unwrap().range(prefix.to_owned()..).take_while(|(name, _)| name.starts_with(prefix)) {
+            each(name, bytes.len() as u64);
+        }
         Ok(())
     }
 }
