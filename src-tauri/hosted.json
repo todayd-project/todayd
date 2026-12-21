@@ -2,10 +2,10 @@
   "control": "https://api.todayd.app",
   "list": "https://raw.githubusercontent.com/todayd-project/todayd-images/main/images.json",
   "images": [
+    "d3aca55d63044c90d3c291ab26c94fc044d451568facb348b06f817de6d333ddc81e33f83da8cea01078c14d69a6ae54",
     "135ed6922ecb1bd6e3a90d838948671a607aab363107a9da880bc5363a97ed6961131556555a4eeb6151a19d7cef6184",
     "a762e69a1e6c5e2300f7c1f0b631d69a1f4e9635e41c09a0a0b369c4f315568aae7d1e68dfea498ab9fa147bc0e185a5",
-    "ee11a087eff21e6d8db0b768fd667d3bdba505df45ad69f4777e9464080ce04c359f98f520ed7bc43372b87b6b08da2d",
-    "fd3c7985aefd79759694ceca3f7eea6ccaa53c2a0de201a2a10960ff1d1e3d4fc0d97c51ae5c777a76c6e37e5684c8f2"
+    "ee11a087eff21e6d8db0b768fd667d3bdba505df45ad69f4777e9464080ce04c359f98f520ed7bc43372b87b6b08da2d"
   ],
   "devices": "cec039181ea3065d95ab64fe22d0d6c56dd528b3b6b7f34d315794abe1901d2c8853ec6fe699dfe5420fff23602f2d61"
 }
