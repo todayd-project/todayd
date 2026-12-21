@@ -67,8 +67,8 @@ impl Served {
     }
 
     async fn room(&self) -> Room {
-        let answer = self.client.get(format!("{}/api/v1/room", self.address)).bearer_auth(&self.token).send().await.unwrap();
-        json(answer).await
+        // Asked as the app asks (the client's own path to it).
+        todayd_core::sync::client::Client::new(&self.address, &self.token).unwrap().room().await.unwrap().expect("a pod with a lasting copy says its room")
     }
 
     fn count(&self) -> u64 {

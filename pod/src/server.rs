@@ -1004,7 +1004,7 @@ async fn sweep_unlinked(journal: Arc<PodJournal>) {
 pub fn router(pod: Arc<Pod>) -> Router {
     let api = Router::new()
         .route("/v1/device", get(device))
-        .route(&format!("/v1/{}", api::ROOM), get(room))
+        .route("/v1/room", get(room))
         .route("/v1/pairing-codes", post(new_pairing_code))
         .route("/v1/journals", get(list_journals).post(create_journal))
         .route("/v1/journals/{journal}/files", get(list_files))

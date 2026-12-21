@@ -117,7 +117,7 @@ pub const UNSEEN: &str = "unseen";
 pub const SECRETS: &str = "secrets";
 /// `GET ROOM`, answered with `Room`: what the pod's lasting copy takes and
 /// may take. `404` on a pod that keeps its journals on its own disks.
-pub const ROOM: &str = "room";
+pub const ROOM: &str = "/api/v1/room";
 
 /// What a pod's lasting copy takes of its object store, everything
 /// counted (its history too), and how much it may.
