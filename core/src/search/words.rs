@@ -32,6 +32,10 @@ fn leading_jamo(c: char) -> bool {
 /// A word in Latin letters or digits as the index has it: lowercased,
 /// without accents, compatibility forms made plain.
 pub(super) fn fold(word: &str) -> String {
+    // Plain letters and digits, most of what is written, have nothing to fold but their case.
+    if word.is_ascii() {
+        return word.to_ascii_lowercase();
+    }
     word.nfkd().filter(|&c| !is_combining_mark(c)).collect::<String>().to_lowercase()
 }
 
@@ -73,7 +77,9 @@ fn split_as(text: &str, pairs: bool) -> Vec<Token> {
                     }
                 }
                 let written = &text[chars[from].0..end_of(i)];
-                syllables.push((chars[from].0, end_of(i), written.nfc().collect()));
+                // A syllable written whole is as it is; one in pieces is put together.
+                let syllable = if i == from + 1 && hangul(chars[from].1) { written.to_owned() } else { written.nfc().collect() };
+                syllables.push((chars[from].0, end_of(i), syllable));
             }
             if !pairs {
                 if let (Some(first), Some(last)) = (syllables.first(), syllables.last()) {

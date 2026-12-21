@@ -352,10 +352,21 @@ impl SearchIndex {
         }
         let stamps = stamps.as_mut().expect("read above");
         // The notes first: a log one links since, or no longer, is a day to read again.
-        let (linked, indexes) = self.link_index.with(&self.root, |index| (links::Links::from_index(index), beyond::indexes(index)));
+        // It has just looked at every day's and every note's file: their stamps are read from it, not from the disk again.
+        let (linked, indexes, mut files, notes) = self.link_index.with(&self.root, |index| {
+            let (mut days, mut notes) = (Vec::new(), Vec::new());
+            for (path, size, mtime) in index.stamps() {
+                match path.strip_prefix("notes/") {
+                    Some(note) => notes.extend(note.strip_suffix(".md").map(|name| (name.to_owned(), (size, mtime)))),
+                    None => days.extend(path.strip_suffix(".md").filter(|date| parse_date(date).is_ok()).map(|date| (date.to_owned(), (size, mtime)))),
+                }
+            }
+            (links::Links::from_index(index), beyond::indexes(index), days, notes)
+        });
         let links = if self.plain { links::Links::default() } else { linked };
         *self.links.lock().unwrap() = links.clone();
-        let files = day_files(&self.root)?;
+        // Newest first.
+        files.sort_by(|a, b| b.0.cmp(&a.0));
         let present: HashSet<&str> = files.iter().map(|(date, _)| date.as_str()).collect();
         let gone = stamps.keys().filter(|&date| !present.contains(date.as_str())).cloned();
         let changed_days: Vec<String> =
@@ -370,7 +381,7 @@ impl SearchIndex {
                 committed = Instant::now();
             }
         }
-        changed += self.catch_up_beyond(&indexes, &mut committed)?;
+        changed += self.catch_up_beyond(notes, &indexes, &mut committed)?;
         self.commit()?;
         self.ready.store(true, Ordering::SeqCst);
         Ok(changed)
@@ -668,9 +679,16 @@ fn expand(searcher: &tantivy::Searcher, field: Field, term: &query::Term) -> Res
             }
         }
         if let Some(typos) = &typos {
-            let mut stream = dict.search(Typos(typos)).into_stream()?;
-            while stream.advance() {
-                add(stream.key(), stream.value().doc_freq, Matched::Typo);
+            // Not among the Korean words: a word with a typo is five letters
+            // or more (`typos_for`) and a Korean one a pair of syllables, so
+            // none is a typo away; and the automaton, which reads bytes,
+            // walks every pair of them before it knows (2026-12-22: 3 ms a
+            // segment where half the words are Korean).
+            for among in [dict.search(Typos(typos)).lt(HANGUL_FIRST), dict.search(Typos(typos)).gt(HANGUL_LAST)] {
+                let mut stream = among.into_stream()?;
+                while stream.advance() {
+                    add(stream.key(), stream.value().doc_freq, Matched::Typo);
+                }
             }
         }
     }
@@ -679,6 +697,10 @@ fn expand(searcher: &tantivy::Searcher, field: Field, term: &query::Term) -> Res
     words.truncate(EXPANDED_WORDS);
     Ok(words)
 }
+
+/// The first and the last Hangul syllable (가, 힣) as the index has them, in bytes.
+const HANGUL_FIRST: &[u8] = "가".as_bytes();
+const HANGUL_LAST: &[u8] = "힣".as_bytes();
 
 /// How an indexed word matched a query word, the best first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -690,11 +712,27 @@ enum Matched {
 }
 
 /// The automaton of the words a query word's typos away, built from one
-/// builder per distance, made once (they take a while).
-fn typo_automaton(term: &query::Term) -> DFA {
+/// builder per distance, made once (they take a while). The automaton of
+/// a word takes a few ms to build too, and one search asks for it in each
+/// field of each index (2026-12-22: 11 ms of a search of the notes), so
+/// the last ones built are kept.
+fn typo_automaton(term: &query::Term) -> std::sync::Arc<DFA> {
     static BUILDERS: OnceLock<[LevenshteinAutomatonBuilder; 2]> = OnceLock::new();
+    static BUILT: Mutex<Vec<((String, u8), std::sync::Arc<DFA>)>> = Mutex::new(Vec::new());
+    /// A search's words, the days' and the notes', as typed letter by letter for a while.
+    const KEPT: usize = 64;
+    let typos = term.typos.clamp(1, 2);
+    let mut built = BUILT.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, dfa)) = built.iter().find(|((text, edits), _)| *text == term.text && *edits == typos) {
+        return dfa.clone();
+    }
     let builders = BUILDERS.get_or_init(|| [LevenshteinAutomatonBuilder::new(1, true), LevenshteinAutomatonBuilder::new(2, true)]);
-    builders[usize::from(term.typos.clamp(1, 2)) - 1].build_dfa(&term.text)
+    let dfa = std::sync::Arc::new(builders[usize::from(typos) - 1].build_dfa(&term.text));
+    if built.len() == KEPT {
+        built.remove(0);
+    }
+    built.push(((term.text.clone(), typos), dfa.clone()));
+    dfa
 }
 
 /// A typo automaton for tantivy's term dictionary (as tantivy's own

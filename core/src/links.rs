@@ -383,7 +383,10 @@ impl Links {
         }
         let mut changed = false;
         let before = self.files.len();
-        self.files.retain(|path, _| seen.iter().any(|(p, _)| p == path));
+        // By a set: looked up one by one in the list, ten thousand files took longer than reading the folders did.
+        let there: std::collections::HashSet<&str> = seen.iter().map(|(path, _)| path.as_str()).collect();
+        self.files.retain(|path, _| there.contains(path.as_str()));
+        drop(there);
         changed |= self.files.len() != before;
         for (path, stamp) in seen {
             if self.files.get(&path).is_some_and(|r| r.stamp == stamp) {
@@ -417,6 +420,14 @@ impl Links {
     /// What file `path` is, if the index has it.
     pub fn file(&self, path: &str) -> Option<&From> {
         self.files.get(path).map(|r| &r.from)
+    }
+
+    /// Every file the index has, by path, as the last `catch_up` found it
+    /// on disk: its size, and when it was written, in ms since 1970. For
+    /// the search index, which then needn't look at each file itself.
+    pub fn stamps(&self) -> impl Iterator<Item = (&str, u64, u64)> {
+        let ms = |at: Option<std::time::SystemTime>| at.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as u64);
+        self.files.iter().map(move |(path, read)| (path.as_str(), read.stamp.len, ms(read.stamp.modified)))
     }
 
     /// Every file the index has, by path.

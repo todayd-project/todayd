@@ -43,6 +43,38 @@ pub struct Query {
     pub terms: Vec<Term>,
     /// The days the results must be in, if a time was said.
     pub when: Option<When>,
+    /// The words matched so far (`which`).
+    seen: Seen,
+}
+
+/// For each word a query was matched against, which of the query's words
+/// it is (a bit each, the first 64): the results of one search say the
+/// same words over and over in their snippets, and a match is a stem and
+/// a typo's distance worked out for each of the query's words (2026-12-22:
+/// showing twenty notes' sections took 15 ms of a search otherwise done in
+/// one). Not part of what a query is: a copy starts with none, and two
+/// queries are the same whatever each has seen.
+#[derive(Default)]
+struct Seen(std::sync::Mutex<HashMap<String, u64>>);
+
+impl Clone for Seen {
+    fn clone(&self) -> Self {
+        Seen::default()
+    }
+}
+
+impl PartialEq for Seen {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for Seen {}
+
+impl std::fmt::Debug for Seen {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Seen")
+    }
 }
 
 /// A word of the query, as the index has words (lowercased, Korean as
@@ -148,7 +180,7 @@ impl Query {
         if !terms.iter().all(small) {
             terms.retain(|term| !small(term));
         }
-        Query { terms, when: None }
+        Query { terms, when: None, seen: Seen::default() }
     }
 
     /// No words and no time: nothing to search for.
@@ -156,8 +188,28 @@ impl Query {
         self.terms.is_empty() && self.when.is_none()
     }
 
-    fn matches(&self, word: &str) -> bool {
-        self.terms.iter().any(|term| term.matches(word))
+    /// Which of the query's words each word of `text` is, a bit each (the
+    /// first 64; nobody types more), with the word as the text has it:
+    /// each different word matched once for as long as the query lives.
+    fn which<'t>(&self, text: &'t str) -> impl Iterator<Item = (tantivy::tokenizer::Token, u64)> + use<'_, 't> {
+        let terms = &self.terms[..self.terms.len().min(64)];
+        let mut seen = self.seen.0.lock().unwrap_or_else(|e| e.into_inner());
+        words::split(text).into_iter().map(move |token| {
+            let which = match seen.get(&token.text) {
+                Some(&which) => which,
+                None => {
+                    let which = terms.iter().enumerate().filter(|(_, term)| term.matches(&token.text)).fold(0, |all, (i, _)| all | 1 << i);
+                    seen.insert(token.text.clone(), which);
+                    which
+                }
+            };
+            (token, which)
+        })
+    }
+
+    /// How many of the query's words `text` has.
+    pub(super) fn held(&self, text: &str) -> usize {
+        self.which(text).fold(0, |all, (_, which)| all | which).count_ones() as usize
     }
 
     /// Where the query matches in `text`: byte ranges of whole written
@@ -167,8 +219,8 @@ impl Query {
             return Vec::new();
         }
         let mut found: Vec<Range<usize>> = Vec::new();
-        for token in words::split(text) {
-            if !self.matches(&token.text) {
+        for (token, which) in self.which(text) {
+            if which == 0 {
                 continue;
             }
             let word = whole_word(text, token.offset_from..token.offset_to);
@@ -189,22 +241,7 @@ impl Query {
     pub fn nearest(&self, text: &str) -> Option<Near> {
         // Each matching word of the text: its place among the words, its
         // byte, and which of the query's words it matches (the first 64).
-        let terms = &self.terms[..self.terms.len().min(64)];
-        let mut known: HashMap<String, u64> = HashMap::new();
-        let mut matched: Vec<(usize, usize, u64)> = Vec::new();
-        for (place, token) in words::split(text).into_iter().enumerate() {
-            let which = match known.get(&token.text) {
-                Some(&which) => which,
-                None => {
-                    let which = terms.iter().enumerate().filter(|(_, term)| term.matches(&token.text)).fold(0, |all, (i, _)| all | 1 << i);
-                    known.insert(token.text, which);
-                    which
-                }
-            };
-            if which != 0 {
-                matched.push((place, token.offset_from, which));
-            }
-        }
+        let matched: Vec<(usize, usize, u64)> = self.which(text).enumerate().filter(|(_, (_, which))| *which != 0).map(|(place, (token, which))| (place, token.offset_from, which)).collect();
         self.nearest_of(&matched)
     }
 

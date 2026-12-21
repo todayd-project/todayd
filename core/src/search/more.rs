@@ -78,37 +78,6 @@ fn score(query: &Query, text: &str) -> Option<usize> {
     Some(words.iter().filter(|w| query.terms.iter().any(|t| t.matches(w))).count())
 }
 
-/// Which of a query's words each of a search's texts has, each different
-/// word matched once: they say the same words over and over, and a match
-/// is a stem and a typo's distance worked out for each of the query's words.
-struct Matcher<'q> {
-    query: &'q Query,
-    /// For each word met, which of the query's words it matches: a bit each (the first 64).
-    seen: HashMap<String, u64>,
-}
-
-impl<'q> Matcher<'q> {
-    fn new(query: &'q Query) -> Self {
-        Self { query, seen: HashMap::new() }
-    }
-
-    /// How many of the query's words `text` has.
-    fn terms_in(&mut self, text: &str) -> usize {
-        let mut had = 0u64;
-        for token in words::split(text) {
-            had |= match self.seen.get(&token.text) {
-                Some(&bits) => bits,
-                None => {
-                    let bits = self.query.terms.iter().take(64).enumerate().filter(|(_, term)| term.matches(&token.text)).fold(0, |bits, (i, _)| bits | 1u64 << i);
-                    self.seen.insert(token.text, bits);
-                    bits
-                }
-            };
-        }
-        had.count_ones() as usize
-    }
-}
-
 /// What a note itself is found by: its title as a heading, over its summary.
 pub(super) fn top_of(title: &str, summary: &str) -> String {
     format!("# {title}\n{summary}")
@@ -258,23 +227,40 @@ pub fn with_meaning(root: &Path, words: Vec<NoteFound>, meant: &[NoteHit], query
     all.into_iter().take(limit).map(|(_, f)| f).collect()
 }
 
-/// A note's section the index found (`SearchIndex::notes`), as its file
-/// has it now: `line` 0 the note itself, by its title and summary. `None`
-/// when the file has no such section any more (changed since it was
-/// indexed: the next search reads it again).
-pub(super) fn note_found(name: &str, text: &str, line: usize, query: &Query) -> Option<NoteFound> {
-    let meta = notes::meta(text);
-    let title = notes::title_of(name, &meta).to_owned();
-    let (heading, snippet) = if line == 0 {
-        (String::new(), snippet_of(&top_of(&title, &meta.summary), true, query))
-    } else {
+/// A note's file as the results found in it are shown from: read into
+/// its sections once, however many of them were found.
+pub(super) struct Opened {
+    meta: notes::Meta,
+    /// Its document as its page has it, and each section's line and place in it.
+    doc: String,
+    sections: Vec<(usize, std::ops::Range<usize>)>,
+}
+
+impl Opened {
+    pub(super) fn of(text: &str) -> Self {
         let doc = notes::document(text);
-        let section = without_links(sections(&doc).into_iter().find(|(at, _)| *at == line)?.1);
-        let heading = heading_of(&section);
-        let snippet = snippet_of(&section, !heading.is_empty(), query);
-        (heading, snippet)
-    };
-    Some(NoteFound { note: name.to_owned(), title, color: meta.color.clone(), archived: meta.status == notes::Status::Archived, heading, line, snippet, summary: meta.summary, related: false })
+        let start = doc.as_ptr() as usize;
+        let sections = sections(&doc).into_iter().map(|(line, section)| (line, section.as_ptr() as usize - start..section.as_ptr() as usize - start + section.len())).collect();
+        Opened { meta: notes::meta(text), doc, sections }
+    }
+
+    /// The section of note `name` the index found at `line` (`SearchIndex::notes`),
+    /// as the file has it now: `line` 0 the note itself, by its title and
+    /// summary. `None` when the file has no such section any more (changed
+    /// since it was indexed: the next search reads it again).
+    pub(super) fn found(&self, name: &str, line: usize, query: &Query) -> Option<NoteFound> {
+        let meta = &self.meta;
+        let title = notes::title_of(name, meta).to_owned();
+        let (heading, snippet) = if line == 0 {
+            (String::new(), snippet_of(&top_of(&title, &meta.summary), true, query))
+        } else {
+            let section = without_links(&self.doc[self.sections.iter().find(|(at, _)| *at == line)?.1.clone()]);
+            let heading = heading_of(&section);
+            let snippet = snippet_of(&section, !heading.is_empty(), query);
+            (heading, snippet)
+        };
+        Some(NoteFound { note: name.to_owned(), title, color: meta.color.clone(), archived: meta.status == notes::Status::Archived, heading, line, snippet, summary: meta.summary.clone(), related: false })
+    }
 }
 
 /// Every article's name, text and front matter, read from `articles/`.
@@ -299,15 +285,10 @@ fn article_files(root: &Path) -> Vec<(String, String, articles::Meta)> {
 pub(super) fn article_found(name: &str, text: &str, query: &Query) -> ArticleFound {
     let meta = articles::meta(text);
     let body = without_links(articles::body(text));
-    let mut matcher = Matcher::new(query);
-    let passage = body
-        .split("\n\n")
-        .filter(|p| !p.trim_start().starts_with("!["))
-        .map(|p| (matcher.terms_in(p), p))
-        .filter(|(terms, _)| *terms > 0)
-        .map(|(terms, p)| (terms, query.find(p).len(), p))
-        .max_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)).then(std::cmp::Ordering::Greater))
-        .map(|(_, _, p)| p);
+    let passages: Vec<(usize, &str)> = body.split("\n\n").filter(|p| !p.trim_start().starts_with("![")).map(|p| (query.held(p), p)).filter(|(terms, _)| *terms > 0).collect();
+    // The matches are counted in those alone that have the most of the words; of equals, the first.
+    let most = passages.iter().map(|(terms, _)| *terms).max().unwrap_or(0);
+    let passage = passages.into_iter().filter(|(terms, _)| *terms == most).map(|(_, p)| (query.find(p).len(), p)).max_by(|a, b| a.0.cmp(&b.0).then(std::cmp::Ordering::Greater)).map(|(_, p)| p);
     let snippet = match passage {
         Some(passage) => snippet_of(passage.trim(), false, query),
         None => snippet_of(&meta.title, false, query),
@@ -643,6 +624,35 @@ mod tests {
         let index = crate::search::SearchIndex::open(cache.path(), dir.path()).unwrap();
         assert_eq!(index.catch_up().unwrap(), 0);
         assert_eq!(found(&index, "courgettes"), courgettes);
+    }
+
+    #[test]
+    fn the_notes_index_is_made_anew_alone_when_it_is_damaged() {
+        let dir = journal(&[("2026-03-02.md", "## 09:00
+
+Tomatoes sown.
+"), ("notes/Garden.md", "---\nstatus: active\n---\n\n## Plants\n\nTomatoes by the wall.\n")]);
+        let cache = tempfile::tempdir().unwrap();
+        let index = crate::search::SearchIndex::open(cache.path(), dir.path()).unwrap();
+        assert_eq!(index.catch_up().unwrap(), 2);
+        drop(index);
+        // Its folder with nothing readable in it: the notes are read again, the days are not.
+        let folder = walk(cache.path()).into_iter().find(|path| path.ends_with("beyond")).expect("the notes' index has a folder of its own");
+        fs::write(folder.join("meta.json"), "not an index").unwrap();
+        let index = crate::search::SearchIndex::open(cache.path(), dir.path()).unwrap();
+        assert_eq!(index.catch_up().unwrap(), 1);
+        assert_eq!(index.notes(&Query::parse("tomatoes "), 10).unwrap().len(), 1);
+        assert_eq!(index.search(&Query::parse("tomatoes "), "2026-03-03", 10).unwrap().len(), 1);
+    }
+
+    /// Every folder under `dir`.
+    fn walk(dir: &Path) -> Vec<std::path::PathBuf> {
+        let mut out = Vec::new();
+        for entry in fs::read_dir(dir).unwrap().flatten().filter(|e| e.path().is_dir()) {
+            out.push(entry.path());
+            out.extend(walk(&entry.path()));
+        }
+        out
     }
 
     #[test]

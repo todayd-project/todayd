@@ -199,10 +199,10 @@ pub(super) fn indexes(index: &crate::links::Links) -> Vec<(String, String)> {
     index.files().filter(|from| from.index).filter_map(|from| Some((from.note()?.to_owned(), from.title.clone()))).filter(|(name, _)| name != indexes::TOP).collect()
 }
 
-/// The files of `folder` in the journal at `root` that are a note's or an
-/// article's by their names, with their stamps. None when it has no such folder.
-fn files_in(root: &Path, folder: &str) -> Vec<(String, Stamp)> {
-    let Ok(items) = fs::read_dir(root.join(folder)) else { return Vec::new() };
+/// The articles' files in the journal at `root`, by their names, with
+/// their stamps. None when it has none.
+fn article_files(root: &Path) -> Vec<(String, Stamp)> {
+    let Ok(items) = fs::read_dir(root.join(articles::FOLDER)) else { return Vec::new() };
     let mut files = Vec::new();
     for item in items.flatten() {
         let Ok(file) = item.file_name().into_string() else { continue };
@@ -291,8 +291,10 @@ impl SearchIndex {
     /// differs from when it was indexed is read again, each one gone is
     /// dropped, and a note is read again when the titles of the indexes
     /// over it changed (`indexes`: the journal's, from the link index).
-    /// When no file of `notes/` changed, nothing of it is read. How many changed.
-    pub(super) fn catch_up_beyond(&self, indexes: &[(String, String)], committed: &mut Instant) -> Result<usize> {
+    /// When no file of `notes/` changed, nothing of it is read. `files`:
+    /// the notes' files and their stamps, as the link index has just found
+    /// them. How many changed.
+    pub(super) fn catch_up_beyond(&self, files: Vec<(String, Stamp)>, indexes: &[(String, String)], committed: &mut Instant) -> Result<usize> {
         let mut kept = self.beyond.kept.lock().unwrap();
         if kept.is_none() {
             *kept = Some(self.indexed_beyond()?);
@@ -307,7 +309,6 @@ impl SearchIndex {
             Ok(())
         };
 
-        let files = files_in(&self.root, notes::FOLDER);
         let present: HashSet<&str> = files.iter().map(|(name, _)| name.as_str()).collect();
         let gone: Vec<String> = kept.notes.keys().filter(|name| !present.contains(String::as_str(name))).cloned().collect();
         // An index is a file of `notes/` too: the titles over a note change only when one of these does.
@@ -332,7 +333,7 @@ impl SearchIndex {
             }
         }
 
-        let files = files_in(&self.root, articles::FOLDER);
+        let files = article_files(&self.root);
         let present: HashSet<&str> = files.iter().map(|(name, _)| name.as_str()).collect();
         let gone: Vec<String> = kept.articles.keys().filter(|name| !present.contains(String::as_str(name))).cloned().collect();
         for name in gone {
@@ -505,7 +506,8 @@ impl SearchIndex {
             let number = |name: &str| fast.column_opt::<u64>(name).map_err(search_error);
             let Some(kinds) = number("kind")? else { continue };
             let ours = |doc: DocId| !segment.is_deleted(doc) && kinds.first(doc) == Some(kind);
-            let mut found: HashMap<DocId, Matched> = HashMap::new();
+            // By document: a common word is in most of them, so a place for each, not a table.
+            let mut found: Vec<Option<Matched>> = vec![None; segment.max_doc() as usize];
             for (field, words) in &fields {
                 let inverted = segment.inverted_index(*field).map_err(search_error)?;
                 for (word, &bits) in words {
@@ -513,7 +515,7 @@ impl SearchIndex {
                     while postings.doc() != TERMINATED {
                         let doc = postings.doc();
                         if ours(doc) {
-                            let m = found.entry(doc).or_insert_with(|| Matched::new(ord as u32, doc));
+                            let m = found[doc as usize].get_or_insert_with(|| Matched::new(ord as u32, doc));
                             if *field == f.body {
                                 m.own |= bits;
                                 m.count += postings.term_freq();
@@ -527,7 +529,7 @@ impl SearchIndex {
                     }
                 }
             }
-            found.retain(|_, m| m.own == every || (under && m.own != 0 && m.own | m.above == every));
+            let mut found: HashMap<DocId, Matched> = found.into_iter().flatten().filter(|m| m.own == every || (under && m.own != 0 && m.own | m.above == every)).map(|m| (m.doc, m)).collect();
             if found.is_empty() {
                 continue;
             }
@@ -642,11 +644,12 @@ impl SearchIndex {
             })
             .collect();
         let first = self.first(&searcher, scored, limit, |(x, (p, a)), (y, (q, b))| x.archived.cmp(&y.archived).then(p.cmp(q)).then(b.total_cmp(a)))?;
-        let mut texts: HashMap<String, Option<String>> = HashMap::new();
+        // Each file read once, however many of its sections are among them.
+        let mut opened: HashMap<String, Option<more::Opened>> = HashMap::new();
         let mut found = Vec::new();
         for (name, m) in first {
-            let text = texts.entry(name.clone()).or_insert_with(|| fs::read_to_string(self.root.join(notes::path(&name))).ok());
-            found.extend(text.as_deref().and_then(|text| more::note_found(&name, text, m.line, query)));
+            let note = opened.entry(name.clone()).or_insert_with(|| fs::read_to_string(self.root.join(notes::path(&name))).ok().map(|text| more::Opened::of(&text)));
+            found.extend(note.as_ref().and_then(|note| note.found(&name, m.line, query)));
         }
         Ok(found)
     }
