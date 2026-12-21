@@ -18,6 +18,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use todayd_core::{
     search::Only,
+    attest::measure::{self, ms},
     journal::{self, Result},
     search::{
         self, Found, Kind, Located, Query, SearchIndex, Span, meaning,
@@ -281,11 +282,17 @@ pub(crate) async fn search_meaning(app: AppHandle, state: State<'_, AppState>, o
     }
     let limit_shown = limit;
     let limit = fetched(limit, only);
+    let began = Instant::now();
     let words_hits = index.search(&parsed, &today, limit)?;
     let when = parsed.when.as_ref().map(|when| Said { phrase: query[when.phrase.clone()].to_owned(), days: when.label() });
     let words = parsed.when.as_ref().map_or_else(|| query.clone(), |when| Query::without(&query, when));
-    let meant = match (vectors, crate::pod::client_of(&app, &root).await) {
-        (Some(vectors), Some(client)) if !words.trim().is_empty() => match in_time(QUERY_WAIT, client.embed_query(words.trim(), QUERY_WAIT_CLIENT)).await {
+    let words_took = began.elapsed();
+    let client = crate::pod::client_of(&app, &root).await;
+    let client_took = began.elapsed() - words_took;
+    // The pod's part of a search, if it was asked: how long its answer took.
+    let mut pod_took = None;
+    let meant = match (vectors, client) {
+        (Some(vectors), Some(client)) if !words.trim().is_empty() => match timed(&mut pod_took, in_time(QUERY_WAIT, client.embed_query(words.trim(), QUERY_WAIT_CLIENT))).await {
             Asked::Got(q) if q.model == vectors.profile.id => Some((vectors.search(&q.vector, &today, parsed.when.as_ref(), limit)?, q.notes)),
             Asked::Got(_) => None,
             Asked::Slow => {
@@ -313,6 +320,9 @@ pub(crate) async fn search_meaning(app: AppHandle, state: State<'_, AppState>, o
         && Only::notes(only)
     {
         notes = more::with_meaning(&root, notes, meant_notes, &parsed, MAX_MORE, MAX_RELATED);
+    }
+    if let (Some(pod_took), Ok(dir)) = (pod_took, crate::config_dir(&app)) {
+        measured(&dir, meant.is_some(), words_took, client_took, pod_took, began.elapsed());
     }
     Ok(Meant { results: Results { ready, found, notes, reminders, facts, articles, when, words, asks: false }, meaning: meant.is_some() })
 }
@@ -354,6 +364,25 @@ enum Asked<T> {
     /// It refused or couldn't be reached: offline, asleep, no model (`503`),
     /// the device's access gone.
     Failed(journal::Error),
+}
+
+/// `asking`'s answer, and in `took` how long it was waited for.
+async fn timed<T>(took: &mut Option<Duration>, asking: impl std::future::Future<Output = T>) -> T {
+    let began = Instant::now();
+    let got = asking.await;
+    *took = Some(began.elapsed());
+    got
+}
+
+/// Keeps where a search by meaning's time went, with the private pod's
+/// other measurements (`attest::measure`): the words on this computer, the
+/// way to the pod (its session asked of the host again, past its 30 s), the
+/// pod's answer (the query embedded), and the whole. Times only, never the
+/// words searched.
+fn measured(dir: &Path, meaning: bool, words: Duration, client: Duration, pod: Duration, total: Duration) {
+    let fields = serde_json::json!({ "meaning": meaning, "words_ms": ms(words), "client_ms": ms(client), "pod_ms": ms(pod), "total_ms": ms(total) });
+    let line = format!("a search by meaning in {} ms: the words {} ms, the way to the pod {} ms, its answer {} ms", ms(total), ms(words), ms(client), ms(pod));
+    measure::record(dir, "search", fields, &line);
 }
 
 async fn in_time<T>(wait: Duration, asking: impl std::future::Future<Output = Result<T>>) -> Asked<T> {

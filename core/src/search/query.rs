@@ -205,6 +205,14 @@ impl Query {
                 matched.push((place, token.offset_from, which));
             }
         }
+        self.nearest_of(&matched)
+    }
+
+    /// `nearest`, from a text's matching words already found: each one's
+    /// place among the text's words, its byte, and which of the query's
+    /// words it matches (the first 64).
+    pub(super) fn nearest_of(&self, matched: &[(usize, usize, u64)]) -> Option<Near> {
+        let terms = &self.terms[..self.terms.len().min(64)];
         let wanted = matched.iter().fold(0, |all, m| all | m.2);
         let mut counts = vec![0usize; terms.len()];
         let count = |counts: &mut [usize], which: u64, add: bool| {
@@ -252,10 +260,16 @@ impl Term {
     /// Whether an indexed `word` matches this term, as the index matches
     /// it (`SearchIndex::clause`).
     pub fn matches(&self, word: &str) -> bool {
-        word == self.text
-            || (self.prefix && word.starts_with(self.text.as_str()))
-            || (self.typos > 0 && within(word, &self.text, self.typos as usize))
-            || self.stem.as_ref().is_some_and(|own| stem(word).as_ref() == Some(own))
+        self.matches_plain(word) || self.stem.as_ref().is_some_and(|own| stem(word).as_ref() == Some(own))
+    }
+
+    /// `matches`, for a word whose stem (`stem`) is already worked out.
+    pub(super) fn matches_stemmed(&self, word: &str, stemmed: Option<&str>) -> bool {
+        self.matches_plain(word) || self.stem.as_deref().is_some_and(|own| stemmed == Some(own))
+    }
+
+    fn matches_plain(&self, word: &str) -> bool {
+        word == self.text || (self.prefix && word.starts_with(self.text.as_str())) || (self.typos > 0 && within(word, &self.text, self.typos as usize))
     }
 }
 
@@ -290,10 +304,11 @@ pub(super) fn without_particles(mut word: &str) -> &str {
 /// extra or changed, or two neighbours swapped, as one edit each (the
 /// distance the index's automata use).
 fn within(a: &str, b: &str, edits: usize) -> bool {
-    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
-    if a.len().abs_diff(b.len()) > edits {
+    // Most words are told apart by their lengths alone, before anything is laid out.
+    if a.chars().count().abs_diff(b.chars().count()) > edits {
         return false;
     }
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
     // Row i % 3 holds the distances between a[..i] and each b[..j]; the
     // two rows before it are kept.
     let mut rows = vec![vec![0usize; b.len() + 1]; 3];
@@ -310,6 +325,10 @@ fn within(a: &str, b: &str, edits: usize) -> bool {
                 d = d.min(rows[before][j - 2] + 1);
             }
             rows[now][j] = d;
+        }
+        // Every way on from this row and the one before costs more than allowed.
+        if rows[now].iter().chain(&rows[last]).all(|&d| d > edits) {
+            return false;
         }
     }
     rows[a.len() % 3][b.len()] <= edits
