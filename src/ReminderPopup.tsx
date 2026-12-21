@@ -6,6 +6,7 @@
 import { useEffect, useRef } from "react";
 import { BellDot, CalendarClock, X } from "lucide-react";
 import type { JustDue } from "./api";
+import { LAYER } from "./layers";
 
 /** How long an ignored pop-up stays; the pointer on it holds it. */
 export const POPUP_MS = 20_000;
@@ -31,7 +32,7 @@ export const withNew = (showing: JustDue[], fresh: JustDue[]) => [...showing, ..
 export function ReminderPopups(props: { popups: JustDue[]; onOpen: (r: JustDue) => void; onDismiss: (r: JustDue) => void }) {
   if (props.popups.length === 0) return null;
   return (
-    <div className="fixed top-3 right-3 z-50 flex w-72 flex-col gap-2" role="status" aria-live="polite">
+    <div className={`fixed top-3 right-3 ${LAYER.top} flex w-72 flex-col gap-2`} role="status" aria-live="polite">
       {props.popups.map((r) => (
         <Popup key={`${r.list}\n${r.when}\n${r.text}`} reminder={r} onOpen={() => props.onOpen(r)} onDismiss={() => props.onDismiss(r)} />
       ))}

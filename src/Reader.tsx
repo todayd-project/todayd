@@ -13,6 +13,7 @@ import type { JournalFile } from "./memory";
 import { landingLine, type Passage, withPassage } from "./passage";
 import { SearchField } from "./Search";
 import { revealLine } from "./searchmarks";
+import { LAYER } from "./layers";
 
 // The reader (docs/epics/reader.md): an article kept in the journal read in
 // the app, and the list of them. Both lie over the page, as the graph of
@@ -92,7 +93,7 @@ export function ReaderLayer(props: LayerProps) {
   const top = props.stack[props.stack.length - 1];
   const back = props.stack.length > 1 ? "Back" : "Close";
   return (
-    <div className="absolute inset-0 z-20 flex flex-col bg-bg" data-reader>
+    <div className={`absolute inset-0 ${LAYER.page} flex flex-col bg-bg`} data-reader>
       {"article" in top ? (
         <ArticleReader key={top.article} name={top.article} section={top.section} passage={top.passage} back={back} underList={props.stack.length > 1 && "list" in props.stack[props.stack.length - 2]} {...props} />
       ) : "list" in top ? (

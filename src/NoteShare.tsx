@@ -20,6 +20,7 @@ import { copyText } from "./copylink";
 import { choose } from "./dialog";
 import { isPhone } from "./device";
 import { awayWords, isOffline } from "./online";
+import { LAYER } from "./layers";
 
 /** The most characters a description has (core `share::DESCRIPTION_MOST`, which is the rule). */
 export const DESCRIPTION_MOST = 500;
@@ -206,11 +207,11 @@ export function NoteShare({ name, ask, save, onCanShare }: Props) {
       {at && state?.offered && (
         <>
           {/* A click anywhere else closes it. */}
-          <button className="fixed inset-0 z-20 cursor-default" aria-label="Close" tabIndex={-1} onClick={() => setAt(null)} />
+          <button className={`fixed inset-0 ${LAYER.box} cursor-default`} aria-label="Close" tabIndex={-1} onClick={() => setAt(null)} />
           <div
             role="dialog"
             aria-label="Share on the web"
-            className="fixed z-30 w-88 max-w-[calc(100vw-1rem)] rounded-lg border border-line bg-panel p-3 text-sm font-normal shadow-lg shadow-black/30"
+            className={`fixed ${LAYER.top} w-88 max-w-[calc(100vw-1rem)] rounded-lg border border-line bg-panel p-3 text-sm font-normal shadow-lg shadow-black/30`}
             style={at}
             data-share-box
           >

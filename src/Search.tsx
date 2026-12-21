@@ -6,6 +6,7 @@ import { asksForArticles } from "./articles";
 import { isPhone } from "./device";
 import { MEMORY_HOLDS, memoryAsked, type MemoryFile } from "./memory";
 import { noteColor } from "./NoteList";
+import { LAYER } from "./layers";
 
 /**
  * How long a search waits for its results by meaning before it shows the
@@ -775,7 +776,7 @@ export function Search({ focus, onShow, onShowNote, onShowReminder, onShowFact, 
   }
 
   return (
-    <section data-search-page aria-label="Search" className="absolute inset-0 z-30 flex flex-col bg-bg" onKeyDown={onKeyDown}>
+    <section data-search-page aria-label="Search" className={`absolute inset-0 ${LAYER.search} flex flex-col bg-bg`} onKeyDown={onKeyDown}>
      {/* The page's own column and paddings (App.tsx, a day's header), so the box is where the day's Search field was pressed. */}
      <div className={`mx-auto flex min-h-0 w-full max-w-(--page-width) flex-1 flex-col ${isPhone ? "" : "pt-12 pr-(--page-gutter-text) pl-(--page-gutter)"}`}>
       {/* On a phone as tall as the day list's top row, with larger buttons for a finger; on a computer the day's field, grown to the column. */}

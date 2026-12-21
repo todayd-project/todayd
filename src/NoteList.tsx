@@ -16,6 +16,7 @@ import { journalSrc } from "./images";
 import { isPhone } from "./device";
 import { awayWords, isOffline, useOnline } from "./online";
 import { Modal } from "./dialog";
+import { LAYER } from "./layers";
 
 type Props = {
   notes: Note[];
@@ -937,8 +938,8 @@ export function NoteMore({ items, path }: { items: NoteMoreItem[]; path?: string
       {at && (
         <>
           {/* A click anywhere else closes it. */}
-          <button className="fixed inset-0 z-20 cursor-default" aria-label="Close" tabIndex={-1} onClick={() => setAt(null)} />
-          <div role="menu" className="fixed z-30 w-60 rounded-lg border border-line bg-panel p-1 text-sm font-normal shadow-lg shadow-black/30" style={at}>
+          <button className={`fixed inset-0 ${LAYER.box} cursor-default`} aria-label="Close" tabIndex={-1} onClick={() => setAt(null)} />
+          <div role="menu" className={`fixed ${LAYER.top} w-60 rounded-lg border border-line bg-panel p-1 text-sm font-normal shadow-lg shadow-black/30`} style={at}>
             {items.map((item) => (
               <button
                 key={item.label}
@@ -1068,8 +1069,8 @@ export function NoteFiled({ name, pane, onChanged, onError }: { name: string; pa
       {open && (
         <>
           {/* A click anywhere else closes it. */}
-          <button className="fixed inset-0 z-20 cursor-default" aria-label="Close" tabIndex={-1} onClick={close} />
-          <div role="group" aria-label="Indexes" className="absolute top-full left-0 z-30 mt-1 max-h-64 w-56 overflow-y-auto rounded-lg border border-line bg-panel p-1 shadow-lg shadow-black/30">
+          <button className={`fixed inset-0 ${LAYER.box} cursor-default`} aria-label="Close" tabIndex={-1} onClick={close} />
+          <div role="group" aria-label="Indexes" className={`absolute top-full left-0 ${LAYER.top} mt-1 max-h-64 w-56 overflow-y-auto rounded-lg border border-line bg-panel p-1 shadow-lg shadow-black/30`}>
             {searched && (
               // Stays at the top while the list scrolls under it. Not focused on a phone, where it would raise the keyboard over the list.
               <div className="sticky top-0 z-10 -mx-1 -mt-1 mb-1 flex items-center gap-2 border-b border-line bg-panel px-3 py-1.5">

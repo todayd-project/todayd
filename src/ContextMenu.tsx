@@ -51,6 +51,7 @@ import { linkKind, type LinkKind } from "./memory";
 import * as format from "./format";
 import * as tables from "./tables";
 import { correct } from "./spelling";
+import { LAYER } from "./layers";
 
 const FORMAT: [title: string, Icon: LucideIcon, run: Command][] = [
   [`Bold (${keysHere("Ctrl+B")})`, Bold, format.toggleBold],
@@ -211,7 +212,7 @@ export function ContextMenu({ at, onClose }: { at: MenuAt; onClose: () => void }
     <div
       ref={box}
       role="menu"
-      className="fixed z-50 w-64 rounded-lg border border-line bg-panel p-1 text-sm shadow-lg"
+      className={`fixed ${LAYER.top} w-64 rounded-lg border border-line bg-panel p-1 text-sm shadow-lg`}
       style={{ left: at.x, top: at.y }}
       // The note keeps its selection: a press here doesn't take the focus.
       onMouseDown={(e) => e.preventDefault()}

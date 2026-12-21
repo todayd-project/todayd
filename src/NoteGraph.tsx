@@ -19,6 +19,7 @@ import { X } from "lucide-react";
 import type { Note, NotesPane } from "./api";
 import { isPhone } from "./device";
 import { TOP_INDEX, noteColor, trailTo } from "./NoteList";
+import { LAYER } from "./layers";
 
 export type GraphNode = {
   /** Its file's name. */
@@ -241,7 +242,7 @@ export function NoteGraph({ notes, pane, active, onOpen, onIndex, onClose }: Pro
     .join(" · ");
 
   return (
-    <div className="absolute inset-0 z-20 bg-bg" data-note-graph>
+    <div className={`absolute inset-0 ${LAYER.page} bg-bg`} data-note-graph>
       {graph.nodes.length === 0 ? (
         <p className="p-12 text-muted">No notes yet.</p>
       ) : (

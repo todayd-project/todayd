@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { LAYER } from "./layers";
 
 // Questions asked in the app's own dialog, drawn over the window like the
 // settings panel. The native GTK dialog was used before; it shows its title
@@ -91,7 +92,7 @@ export function Dialogs() {
   if (!pending) return null;
   const button = "rounded px-3 py-1";
   return (
-    <div className="fixed inset-0 z-30 flex items-start justify-center bg-black/50 p-6 pt-32" onMouseDown={() => answer(false)}>
+    <div data-ask className={`fixed inset-0 ${LAYER.top} flex items-start justify-center bg-black/50 p-6 pt-32`} onMouseDown={() => answer(false)}>
       <div
         role="alertdialog"
         aria-label={pending.title}
@@ -187,7 +188,7 @@ export function Modal({
 
   return createPortal(
     <UnsavedContext.Provider value={register}>
-      <div className={`fixed inset-0 z-20 flex justify-center bg-black/50 ${className}`} onMouseDown={(e) => void outside(e)}>
+      <div data-modal className={`fixed inset-0 ${LAYER.box} flex justify-center bg-black/50 ${className}`} onMouseDown={(e) => void outside(e)}>
         {children}
       </div>
     </UnsavedContext.Provider>,

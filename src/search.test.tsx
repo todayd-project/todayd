@@ -4,7 +4,7 @@
 // the newest search's answer, and its keys show, open and close results;
 // the opened day has the matches highlighted and is scrolled to them.
 
-import { act } from "react";
+import { act, createElement, Fragment } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
@@ -261,6 +261,19 @@ describe("the search page", () => {
     expect(shown.at(-1)).toEqual(["2026-10-20", "den", true]);
     await press("Escape");
     expect(closed).toBe(1);
+  });
+
+  it("lies under a box opened while it shows, and a question over that box", async () => {
+    // The developer, 2026-12-21: New note pressed in the left pane while the results showed; its box was under them.
+    const { Modal, ask, Dialogs } = await import("./dialog");
+    const over = createRoot(document.body.appendChild(document.createElement("div")));
+    await act(async () => over.render(createElement(Fragment, null, createElement(Modal, { onCancel: () => {}, children: "New note" }), createElement(Dialogs))));
+    void ask({ title: "Discard this new note?", ok: "Discard", cancel: "Keep editing" });
+    await act(async () => {});
+    const layer = (selector: string) => Number(/\bz-(\d+)\b/.exec(document.querySelector(selector)!.className)![1]);
+    expect(layer("[data-modal]")).toBeGreaterThan(layer("[data-search-page]"));
+    expect(layer("[data-ask]")).toBeGreaterThan(layer("[data-modal]"));
+    act(() => over.unmount());
   });
 
   it("runs no search while I type: the words likely next and the searches made before are suggested, and Enter searches", async () => {

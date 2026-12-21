@@ -2034,6 +2034,8 @@ export default function App() {
     // The reader lies over the page as a search does: with the day picked already the page under an article,
     // nothing closed it and the press did nothing (the developer, the same day: Today, from an article).
     if (readingRef.current.length) setReading([]);
+    // The graph too: a page picked that was already the one under it changed nothing, and the graph stayed.
+    if (graphOpenRef.current) setGraphOpen(false);
     if (!searchingRef.current) return;
     leaveSearch();
     session.current.returnTo = null;
@@ -2058,6 +2060,8 @@ export default function App() {
     const first = listsRef.current[0];
     // The first the pane lists, not the first file: the pane follows its index.
     const note = firstNoteShown(notesRef.current, paneShown.current.pane, paneShown.current.trail, paneShown.current.recent);
+    // With results showing the page is under them: nothing is opened there unseen, and the tab only lists.
+    if (searchingRef.current && !resultsHiddenRef.current) return;
     if (tab === "reminders" && first && !s.list) void openList(first.name);
     if (tab === "notes" && note && !s.chat) void openNote(note);
     if (tab === "days" && s.today && (s.list || s.chat || s.memory)) void openDay(s.today);
@@ -3101,6 +3105,8 @@ export default function App() {
           recentFolded={prefs.recent_folded}
           onFoldRecent={() => void setPref("recent_folded", !prefs.recent_folded)}
           onNoteGraph={() => {
+            // As a page picked in the pane: over whatever shows. Under the results it opened unseen (the developer, 2026-12-21).
+            endSearch();
             setGraphOpen(true);
             // On a phone the pane lies over the page: it gives way to the graph.
             if (isNarrow()) setDayList("closed");

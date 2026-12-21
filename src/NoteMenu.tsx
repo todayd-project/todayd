@@ -18,6 +18,7 @@ import { isApiError, type Note, type NoteRouted } from "./api";
 import { isPhone } from "./device";
 import { noteColor } from "./NoteList";
 import { away, awayWords, isOffline, useOnline, whenOnline } from "./online";
+import { LAYER } from "./layers";
 
 export type NoteMenuAt =
   /** An entry: `target` is its day link (`2026-11-08.md#12:40`), `label` its first words. */
@@ -179,7 +180,7 @@ export function NoteMenu({ menu, notes, onClose, onOpen, onAdd, onStart, onTakeO
     <div
       ref={box}
       role="menu"
-      className="fixed z-50 max-h-[60vh] w-72 overflow-y-auto rounded-lg border border-line bg-panel p-1 text-sm shadow-lg"
+      className={`fixed ${LAYER.top} max-h-[60vh] w-72 overflow-y-auto rounded-lg border border-line bg-panel p-1 text-sm shadow-lg`}
       style={place ? { left: place.left, top: place.top } : { left: -9999, top: -9999 }}
       // The note keeps its focus (and a phone its keyboard), but for a press in the filter's box.
       onMouseDown={(e) => {

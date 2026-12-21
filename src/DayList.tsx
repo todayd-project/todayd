@@ -5,6 +5,7 @@ import { listTitle, type Day, type JournalInfo, type ReminderList, type Note, ty
 import { NoteList, type NoteStart, newIn } from "./NoteList";
 import { isPhone } from "./device";
 import { JournalMenu } from "./JournalMenu";
+import { LAYER } from "./layers";
 
 /** The left pane's tabs (REM-1, TOP-9). */
 export type PaneTab = "days" | "notes" | "reminders";
@@ -382,7 +383,7 @@ export function DayList({ journal, today, weekStart, activeDate, onOpen, onOpenS
           {latestOnly && foldRow}
           {others.length === 0 && <p className="px-2 pt-4 text-muted">No earlier days yet.</p>}
           {hovered && (
-            <div className="pointer-events-none fixed z-50 w-[300px]" style={{ left: hovered.left, top: hovered.top }}>
+            <div className={`pointer-events-none fixed ${LAYER.top} w-[300px]`} style={{ left: hovered.left, top: hovered.top }}>
               <SummaryCard day={hovered.day} floating />
             </div>
           )}
