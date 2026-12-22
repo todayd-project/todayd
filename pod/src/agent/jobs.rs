@@ -543,7 +543,8 @@ async fn run(agent: &Arc<Agent>, journal: &Arc<PodJournal>, ready: &Ready, job: 
     let answer = answer.trim();
     // Nothing to post, as the job allowed: quiet, not a failure.
     let answer = if answer == super::answers::NO_REPLY { "" } else { answer };
-    Ok((answer.to_owned(), thread_scope.proposed()))
+    // Its links to notes, as a reply's (`tools::note_links`).
+    Ok((tools::note_links(journal, "", answer, None), thread_scope.proposed()))
 }
 
 /// How far back a repeating job is told what it posted, and the most posts.

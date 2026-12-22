@@ -2309,6 +2309,37 @@ async fn a_few_changes_to_one_note_in_one_answer_are_made_without_a_workflow() {
     assert!(note_file(&pod, "Kotor trip").contains("color: amber"));
 }
 
+#[tokio::test]
+async fn a_note_the_agent_links_by_its_title_is_linked_by_its_file() {
+    // The developer, 2026-12-22: an answer linked a note as `notes/<its
+    // title>.md` where the file has another name, a link that opens nothing.
+    // In a reply and in a post it makes, the link is the file's; a link to
+    // no note is left as written.
+    let peaks = "---\ntitle: Peaks to climb\nstatus: active\n---\n\n## Gear\n\nRope.\n";
+    let kotor = "---\nstatus: active\n---\n\nA resort.\n";
+    let post = json!([{ "name": "add_entry", "input": { "text": "From [the list](notes/Peaks%20to%20climb.md): bring rope." } }]);
+    let pod = answering_full(false, false, &[], &[("notes/Peak list.md", peaks), ("notes/Kotor trip.md", kotor)], vec![post.to_string(), "See [your peaks](notes/Peaks%20to%20climb.md#Gear), [Kotor](notes/Kotor%20trip.md) and [more](notes/No%20such.md).".into()]).await;
+    let at = chrono::Local::now().format("%H:%M").to_string();
+    fs::write(&pod.day, format!("<!-- entry {at} sent -->\n// what do I bring? post it too\n")).unwrap();
+    let text = pod.until(WAIT, |t| t.contains("See [your peaks]")).await;
+    assert!(text.contains("See [your peaks](notes/Peak%20list.md#Gear), [Kotor](notes/Kotor%20trip.md) and [more](notes/No%20such.md)."), "{text}");
+    assert!(text.contains("From [the list](notes/Peak%20list.md): bring rope."), "{text}");
+}
+
+#[tokio::test]
+async fn a_note_linked_by_its_title_in_a_drafted_document_is_linked_by_its_file() {
+    // In a note's document a link is written from `notes/`: the title, and
+    // a path as a day writes it, both become the file's name.
+    let peaks = "---\ntitle: Peaks to climb\nstatus: active\n---\n\nRope.\n";
+    let call = json!([{ "name": "edit_note", "input": { "note": "Kotor trip", "change": "start it with a pointer to the peaks" } }]);
+    let pod = answering_full(false, false, &[], &[("notes/Peak list.md", peaks), ("notes/Kotor trip.md", "---\nstatus: active\n---\n")], vec![call.to_string(), "After [the peaks](notes/Peaks%20to%20climb.md), the coast.".into(), "Done.".into()]).await;
+    let at = chrono::Local::now().format("%H:%M").to_string();
+    fs::write(&pod.day, format!("<!-- entry {at} sent -->\n// point Kotor trip at the peaks\n")).unwrap();
+    pod.until(WAIT, |t| t.contains("by a1")).await;
+    let note = note_file(&pod, "Kotor trip");
+    assert!(note.contains("After [the peaks](Peak%20list.md), the coast."), "{note}\n{:?}", tool_results(&pod.fake, 1).await);
+}
+
 /// `list_notes` by index (the developer, 2026-11-30: a job picking a note
 /// to teach from read all 188, the passwords and the project docs among
 /// them): only the notes filed there and under it, and the whole list says

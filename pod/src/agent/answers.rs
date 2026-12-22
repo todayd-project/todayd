@@ -722,6 +722,9 @@ async fn reply(agent: &Arc<Agent>, journal: &Arc<PodJournal>, ready: &Ready, thr
     let answer = scope.settle_pictures(answer).await;
     // After reading mail, no address the run wasn't given outside it.
     let answer = scope.settle_links(answer);
+    // A note linked by its title, where its file has another name, is
+    // linked by its file (`tools::note_links`).
+    let answer = tools::note_links(journal, "", &answer, None);
     // An answer from the web says how many pages it read, a research how
     // long it took too; the pages themselves are listed under it (`write`).
     let sources = scope.sources();

@@ -443,6 +443,38 @@ fn shown(bounds: &Bounds) -> Vec<&'static dyn Tool> {
 /// the web or a file (`Scope::settle_links`).
 pub const NOT_GIVEN: &str = "(a link left out: it wasn't in your words or on a page read)";
 
+/// `text`, which the agent wrote for a file in folder `dir` of `journal`
+/// (`notes`, or `` for a day), with its links to notes put right
+/// (`todayd_core::links::with_notes_found`: a note linked by its title
+/// where its file has another name, the developer's finding of
+/// 2026-12-22); `before` is the text it replaces. Each link put right,
+/// and each that names no note, is said in the pod's log.
+pub(crate) fn note_links(journal: &PodJournal, dir: &str, text: &str, before: Option<&str>) -> String {
+    let found = journal.journal.note_links_found(dir, text, before);
+    for (was, now) in &found.fixed {
+        println!("todayd: a link to a note the agent wrote in {} put right: {was} is {now}", journal.entry.folder);
+    }
+    for target in &found.unknown {
+        eprintln!("todayd: a link the agent wrote in {} names no note: {target}", journal.entry.folder);
+    }
+    found.text
+}
+
+/// The text a writing tool's call carries into the journal: the tool, its
+/// input's field, and the folder its file is in. `Scope::check` puts the
+/// links to notes in each right before the tool sees it. Not a job's task
+/// or a memory's line, which are my words passed on, and not a field that
+/// must match what a file has (`propose_edit`'s `old`).
+const WRITTEN: &[(&str, &str, &str)] = &[
+    ("add_entry", "text", ""),
+    ("reply_in_thread", "text", ""),
+    ("set_addendum", "text", ""),
+    ("add_reminder", "text", ""),
+    ("change_reminder", "text", ""),
+    ("propose_edit", "new", ""),
+    ("create_note", "text", todayd_core::notes::FOLDER),
+];
+
 /// The most changes to one note a run makes itself, in one answer: more
 /// is a workflow's.
 pub const MOST_DIRECT: usize = 3;
@@ -673,6 +705,17 @@ impl Scope {
 
     /// The check, as `check`; a refused call is logged on the pod.
     pub fn check(&self, name: &str, input: &Value) -> Result<Box<dyn Checked>, String> {
+        // What the call writes into the journal, its links to notes put right first.
+        let mut righted = None;
+        for (_, field, dir) in WRITTEN.iter().filter(|(tool, _, _)| *tool == name) {
+            if let Some(text) = input.get(*field).and_then(Value::as_str) {
+                let right = note_links(&self.journal, dir, text, None);
+                if right != text {
+                    righted.get_or_insert_with(|| input.clone())[*field] = Value::String(right);
+                }
+            }
+        }
+        let input = righted.as_ref().unwrap_or(input);
         check(name, input, &self.bounds).inspect_err(|why| eprintln!("Refused the agent's call to {name} in {}: {why}", self.journal.entry.folder))
     }
 

@@ -1,14 +1,13 @@
 import { useEffect, useState } from "react";
 import { api, type Prefs } from "./api";
 import { setTwelveHour } from "./clock";
-import { isPhone } from "./device";
 
 // This computer's preferences (text size, theme, colour set; prefs.rs)
 // applied to the page: the theme as `data-theme` and the colour set as
 // `data-palette` on <html>, which pick the colour tokens' values in
 // colors.css, and the text size as the `--text-size` CSS variable, which the
-// editor's font size reads, and on a computer as the page's own font size,
-// which the rest of the app is sized from. Changing either restyles the open note in place.
+// editor's font size reads, and as the page's own font size, which the rest
+// of the app is sized from. Changing either restyles the open note in place.
 
 const DEFAULTS: Prefs = { text_size: 16, theme: "system", palette: "paper", section_view: { hidden_by_default: false, except: [] }, wake_closed: true, clock_12: false, pane_pinned: false, days_folded: true, days_shown: 21, recent_folded: false };
 
@@ -40,10 +39,11 @@ export function usePrefs(onError: (e: unknown) => void) {
     root.dataset.theme = dark ? "dark" : "light";
     root.dataset.palette = prefs.palette;
     root.style.setProperty("--text-size", `${prefs.text_size}px`);
-    // On a computer the app's own text follows: the page's size is the note's, and all else is
-    // sized from it in rem (the developer on the Mac, 2026-12-07: the menus didn't change). A
-    // phone's bars and buttons are sized for a finger and stay.
-    root.style.fontSize = isPhone ? "" : `${prefs.text_size}px`;
+    // The app's own text follows: the page's size is the note's, and all else is sized from it in
+    // rem (the developer on the Mac, 2026-12-07: the menus didn't change). A phone's too, since
+    // its web view no longer takes the phone's font scale (MainActivity.kt; the developer,
+    // 2026-12-22: the note grew with the setting and the pane's lists of days and notes stayed small).
+    root.style.fontSize = `${prefs.text_size}px`;
   }, [dark, prefs.palette, prefs.text_size]);
 
   async function setPref<K extends keyof Prefs>(key: K, value: Prefs[K]) {

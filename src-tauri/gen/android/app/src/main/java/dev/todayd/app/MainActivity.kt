@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.view.View
+import android.webkit.WebView
 import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
@@ -32,6 +33,15 @@ class MainActivity : TauriActivity() {
       }
       networkChangedNow()
     }
+  }
+
+  // The app's text is sized by Todayd's own setting and nothing else. A
+  // web view multiplies every size by the phone's font scale (Settings,
+  // Display, Font size) unless told its zoom: when that scale changes,
+  // as it can with a system update (found 2026-12-22), the whole app
+  // grows or shrinks with no change of its own.
+  override fun onWebViewCreate(webView: WebView) {
+    webView.settings.textZoom = 100
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {

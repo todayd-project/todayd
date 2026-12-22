@@ -117,17 +117,7 @@ fn named(name: &str, text: &str) -> String {
 /// name's spaces and brackets escaped), titled as I know it.
 pub(crate) fn page_link(name: &str, text: &str) -> String {
     let title = notes::title_of(name, &notes::meta(text)).to_owned();
-    let mut href = String::new();
-    for c in name.chars() {
-        match c {
-            ' ' => href.push_str("%20"),
-            '(' => href.push_str("%28"),
-            ')' => href.push_str("%29"),
-            '%' => href.push_str("%25"),
-            c => href.push(c),
-        }
-    }
-    format!("[{}](notes/{href}.md)", title.replace(['[', ']'], ""))
+    format!("[{}](notes/{}.md)", title.replace(['[', ']'], ""), todayd_core::links::escaped(name))
 }
 
 /// What a note tool's result ends with when it changed note `name`: its

@@ -20,6 +20,25 @@ pub const VIA: &str = "via claude";
 /// our write, which the file's mtime shows (`journal::write_text`).
 const TRIES: usize = 5;
 
+/// `text`, which a tool's caller wrote for a file in folder `dir` (`notes`,
+/// or `` for a day), with its links to notes put right
+/// (`links::with_notes_found`: `list_notes` gives a note's title, and a
+/// link needs its file's name, which a rename leaves behind), and what to
+/// tell the caller of it, to add to the result: each link as it is now, and
+/// each that names no note, left as written. `before` is the text it
+/// replaces, whose links stay.
+pub fn links_right(journal: &Journal, dir: &str, text: &str, before: Option<&str>) -> (String, String) {
+    let found = journal.note_links_found(dir, text, before);
+    let mut said = String::new();
+    for (was, now) in &found.fixed {
+        said.push_str(&format!(" The link `{was}` was written as `{now}`: a link names a note's file, not its title."));
+    }
+    for target in &found.unknown {
+        said.push_str(&format!(" The link `{target}` names no note, and was left as written."));
+    }
+    (found.text, said)
+}
+
 /// Which entry a reply goes under.
 pub enum Target<'a> {
     /// The entry created at this time, as its header shows it (`14:30`).
@@ -31,26 +50,26 @@ pub enum Target<'a> {
 /// Adds `body` to the day `date` as a new entry stamped `now`, and says
 /// where it went.
 pub fn add_entry(journal: &Journal, date: &str, now: NaiveDateTime, body: &str) -> Result<String, String> {
-    let body = requests::reply_text(body);
+    let (body, links) = links_right(journal, "", &requests::reply_text(body), None);
     let created = stamp(date, now);
     change(journal, date, |text| {
         // The minute it gets: the next free one (`daylog::free_stamp`).
         let at = daylog::free_stamp(text, &created);
         let added = daylog::append_entry_by(text, &created, VIA, &body).ok_or("There is no text to add")?;
-        Ok((format!("{text}{added}"), format!("Added to {date} at {at}.")))
+        Ok((format!("{text}{added}"), format!("Added to {date} at {at}.{links}")))
     })
 }
 
 /// Adds `body` as a reply stamped `now` under an entry of the day `date`,
 /// after the thread's last post, and says where it went.
 pub fn reply(journal: &Journal, date: &str, now: NaiveDateTime, target: &Target, body: &str) -> Result<String, String> {
-    let body = requests::reply_text(body);
+    let (body, links) = links_right(journal, "", &requests::reply_text(body), None);
     let created = stamp(date, now);
     change(journal, date, |text| {
         let log = DayLog::parse(text);
         let i = find(&log, date, target)?;
         let next = daylog::append_reply_to(text, i, &created, VIA, &body).ok_or("There is no text to add")?;
-        Ok((next, format!("Replied under the {} entry of {date}.", log.entries[i].created)))
+        Ok((next, format!("Replied under the {} entry of {date}.{links}", log.entries[i].created)))
     })
 }
 

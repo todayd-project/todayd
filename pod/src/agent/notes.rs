@@ -1921,6 +1921,8 @@ pub async fn merge(agent: &Agent, journal: &Arc<PodJournal>, name: &str, how: &M
         // same, as merges did until TC-9: not kept.
         Drafted::Whole(answer) => clean_document(&split_summary(&answer).0)?,
     };
+    // A note it links by its title is linked by its file; the links the document had stay.
+    let answer = tools::note_links(journal, notes::FOLDER, &answer, Some(above));
     if answer.trim().is_empty() {
         return Err("The model wrote no document".into());
     }
@@ -2294,6 +2296,7 @@ pub async fn take_out(agent: &Agent, journal: &Arc<PodJournal>, name: &str, targ
         let scope = tools::Scope::new(journal.clone(), today, Vec::new(), None).with_item(&format!("notes/{name}"));
         let ask = Ask { system: TAKE_OUT_SYSTEM, context: &[], messages: model::messages(&[Turn { agent: false, text: request }]), tools: &[], max_tokens: 16_000, effort: "medium", answer_now: false, long_cache: false, once: false };
         let answer = clean_document(&agent.ask_whole(&ready, "take-out", ask, &scope).await.map_err(|f| f.0)?)?;
+        let answer = tools::note_links(journal, notes::FOLDER, &answer, Some(notes::content(&doc)));
         // Only the lines citing this log may change (TOP-10, as a merge):
         // anything else, and nothing is changed. Empty is fine when the log
         // was all the document held.
@@ -2509,6 +2512,8 @@ pub async fn edit(agent: &Agent, journal: &Arc<PodJournal>, name: &str, change: 
         Drafted::Edited(new, made) => (new, Some(made)),
         Drafted::Whole(answer) => (clean_document(&answer)?, None),
     };
+    // A note it links by its title is linked by its file; the links the document had stay.
+    let new_doc = tools::note_links(journal, notes::FOLDER, &new_doc, Some(&doc));
     let new_doc = notes::without_new_links(&doc, &new_doc, from.map(|(target, _)| target));
     let new_doc = match from {
         Some((target, label)) => notes::cite_change(&doc, &new_doc, target, label),

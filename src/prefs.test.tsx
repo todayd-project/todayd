@@ -54,10 +54,10 @@ describe("the text size", () => {
     expect([page().getPropertyValue("--text-size"), page().fontSize]).toEqual(["20px", "20px"]);
   });
 
-  it("is the note's only on a phone, whose bars stay a finger's size", async () => {
+  it("is the app's own on a phone too: its panes, bars and settings follow the note", async () => {
     phone = true;
     await open();
     await act(async () => setPref("text_size", 20));
-    expect([page().getPropertyValue("--text-size"), page().fontSize]).toEqual(["20px", ""]);
+    expect([page().getPropertyValue("--text-size"), page().fontSize]).toEqual(["20px", "20px"]);
   });
 });

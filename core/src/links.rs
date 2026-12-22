@@ -296,6 +296,158 @@ fn decoded(text: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
+/// A file of `notes/`, a note or an index, as `with_notes_found` knows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Named {
+    /// Its file's name, without `.md`.
+    pub name: String,
+    /// Its title: the name, where the file gives none.
+    pub title: String,
+}
+
+/// A text with its links to notes put right (`with_notes_found`).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Found {
+    pub text: String,
+    /// Each link put right: its target as written, and as it is now.
+    pub fixed: Vec<(String, String)>,
+    /// The targets, as written, that name a note no file or title is: left
+    /// as they were.
+    pub unknown: Vec<String>,
+}
+
+/// A note's file name as a link's path writes it: its spaces, brackets and
+/// `%` escaped, so the link's own `)` and `%20` can't be misread.
+pub fn escaped(name: &str) -> String {
+    let mut href = String::with_capacity(name.len());
+    for c in name.chars() {
+        match c {
+            ' ' => href.push_str("%20"),
+            '(' => href.push_str("%28"),
+            ')' => href.push_str("%29"),
+            '%' => href.push_str("%25"),
+            c => href.push(c),
+        }
+    }
+    href
+}
+
+/// A link's target as written, taken apart: the path, and what follows it
+/// (`#anchor`, a title in quotes), kept as written.
+struct Written<'a> {
+    angled: bool,
+    path: &'a str,
+    anchor: &'a str,
+    after: &'a str,
+}
+
+fn written(target: &str) -> Option<Written<'_>> {
+    let target = target.trim();
+    let (angled, address, after) = match target.strip_prefix('<') {
+        Some(rest) => {
+            let (address, after) = rest.split_once('>')?;
+            (true, address, after)
+        }
+        None => match target.find(" \"") {
+            Some(at) => (false, target[..at].trim_end(), &target[at..]),
+            None => (false, target, ""),
+        },
+    };
+    let (path, anchor) = match address.find('#') {
+        Some(at) => (&address[..at], &address[at..]),
+        None => (address, ""),
+    };
+    (path.ends_with(".md") && !path.contains("://")).then_some(Written { angled, path, anchor, after })
+}
+
+/// The note a path names, written in folder `dir`: its file's name as the
+/// path has it, and whether the path is one of the other folder's (a note
+/// linked from a day as `B.md`, or from a note as `notes/B.md`, which point
+/// nowhere). `None` for a path that names no note either way.
+fn note_asked(dir: &str, path: &str) -> Option<(String, bool)> {
+    let path = decoded(path)?;
+    let name = |dir: &str| {
+        let from_root = normalized(dir, &path)?;
+        let name = from_root.strip_prefix("notes/")?.strip_suffix(".md")?;
+        (crate::notes::is_name(name) && !crate::daylog::is_date(name)).then(|| name.to_owned())
+    };
+    let other = if dir.is_empty() { crate::notes::FOLDER } else { "" };
+    name(dir).map(|n| (n, false)).or_else(|| name(other).map(|n| (n, true)))
+}
+
+/// Whether `text`, written in folder `dir`, has a link that may be to a
+/// note: only then are the notes' files worth reading for
+/// `with_notes_found`.
+pub fn names_a_note(dir: &str, text: &str) -> bool {
+    if !text.contains(".md") || !text.contains("](") {
+        return false;
+    }
+    let masked = crate::notes::unfenced(text);
+    masked.lines().any(|line| links_on(&without_code_spans(line)).iter().any(|(_, target)| written(target).is_some_and(|w| note_asked(dir, w.path).is_some())))
+}
+
+/// `text`, written in folder `dir` (`notes`, or `` for a day), with each
+/// link to a note that names no file put right, where it can be (found
+/// 2026-12-22: an answer linked a note as `notes/<its title>.md` where
+/// its file has another name, a link that opens nothing, and not for
+/// the first time: agents had written such links before). A
+/// rename changes a note's title only, so a model that knows both writes
+/// the path from the title. For what an agent writes, as it lands: never
+/// for my own words.
+///
+/// A link is put right when its path names no file of `files` and one
+/// file alone is meant: by its title, then by its name or its title in
+/// another case. So is a path written for the other folder (`B.md` in a
+/// day, `notes/B.md` in a note). Its anchor and its words stay. A path
+/// that names nothing known is left and listed (`unknown`); so is every
+/// link in a code block or span, and any whose target as written is
+/// already a link's in `before`, the text this one replaces: what was
+/// there isn't the agent's to change in passing.
+pub fn with_notes_found(dir: &str, text: &str, files: &[Named], before: Option<&str>) -> Found {
+    let mut found = Found { text: String::with_capacity(text.len()), ..Found::default() };
+    let masked = crate::notes::unfenced(text);
+    if masked.len() != text.len() || (!dir.is_empty() && dir != crate::notes::FOLDER) {
+        found.text = text.to_owned();
+        return found;
+    }
+    for (line, masked) in text.split_inclusive('\n').zip(masked.split_inclusive('\n')) {
+        let masked = without_code_spans(masked);
+        let mut done = 0;
+        for (_, target) in links_on(&masked) {
+            let start = target.as_ptr() as usize - masked.as_ptr() as usize;
+            // As the text has it: not a target with a code span in it.
+            let Some(as_written) = line.get(start..start + target.len()).filter(|w| *w == target) else { continue };
+            let Some(w) = written(as_written) else { continue };
+            let Some((asked, misplaced)) = note_asked(dir, w.path) else { continue };
+            let exact = files.iter().any(|f| f.name == asked);
+            if (exact && !misplaced) || before.is_some_and(|b| b.contains(&format!("]({as_written})"))) {
+                continue;
+            }
+            let tests: [fn(&Named, &str) -> bool; 4] = [|f, a| f.name == a, |f, a| f.title == a, |f, a| f.name.to_lowercase() == a.to_lowercase(), |f, a| f.title.to_lowercase() == a.to_lowercase()];
+            // The first way any file answers to it, and only if one does.
+            let meant = tests.iter().map(|is| files.iter().filter(|f| is(f, &asked)).collect::<Vec<_>>()).find(|m| !m.is_empty()).filter(|m| m.len() == 1).map(|m| m[0]);
+            let Some(meant) = meant else {
+                // A path of the other folder that names nothing is some
+                // other file's, not a note missed.
+                if !misplaced && !found.unknown.iter().any(|u| u == as_written) {
+                    found.unknown.push(as_written.to_owned());
+                }
+                continue;
+            };
+            let path = format!("{}{}.md", if dir.is_empty() { "notes/" } else { "" }, escaped(&meant.name));
+            let right = if w.angled { format!("<{path}{}>{}", w.anchor, w.after) } else { format!("{path}{}{}", w.anchor, w.after) };
+            found.text.push_str(&line[done..start]);
+            found.text.push_str(&right);
+            done = start + target.len();
+            if !found.fixed.iter().any(|(was, _)| was == as_written) {
+                found.fixed.push((as_written.to_owned(), right));
+            }
+        }
+        found.text.push_str(&line[done..]);
+    }
+    found
+}
+
 /// What a file is, for the side of a link that makes it.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct From {
@@ -766,5 +918,58 @@ mod tests {
         let top = index.of_note("Top");
         assert_eq!((top.linked_from_words(), top.tagged().is_empty()), (None, false));
         assert_eq!(index.of_note("B").linked_from_words().as_deref(), Some("Linked from 1 note"));
+    }
+
+    fn named(files: &[(&str, &str)]) -> Vec<Named> {
+        files.iter().map(|(name, title)| Named { name: (*name).into(), title: (*title).into() }).collect()
+    }
+
+    #[test]
+    fn a_link_by_a_notes_title_is_made_its_files() {
+        let files = named(&[("LLM ranks (old)", "Model ranks"), ("Kotor trip", "Kotor trip"), ("Travel", "Travel")]);
+        // In a day: the title for the file, its anchor and the rest kept.
+        let found = with_notes_found("", "See [the ranks](notes/Model%20ranks.md#Prices) and [Kotor](notes/Kotor%20trip.md), [a log](2026-12-01.md#09:00), [a page](https://example.com/a.md).\n", &files, None);
+        assert_eq!(found.text, "See [the ranks](notes/LLM%20ranks%20%28old%29.md#Prices) and [Kotor](notes/Kotor%20trip.md), [a log](2026-12-01.md#09:00), [a page](https://example.com/a.md).\n");
+        assert_eq!(found.fixed, vec![("notes/Model%20ranks.md#Prices".to_owned(), "notes/LLM%20ranks%20%28old%29.md#Prices".to_owned())]);
+        assert!(found.unknown.is_empty());
+        // Another case, the path in angle brackets, a title after it.
+        assert_eq!(with_notes_found("", "[a](<notes/model ranks.md>) [b](notes/kotor%20trip.md \"Kotor\")", &files, None).text, "[a](<notes/LLM%20ranks%20%28old%29.md>) [b](notes/Kotor%20trip.md \"Kotor\")");
+        // In a note, from `notes/`.
+        assert_eq!(with_notes_found("notes", "- [ranks](Model%20ranks.md)\n- [a log](../2026-12-01.md#09:00)\n", &files, None).text, "- [ranks](LLM%20ranks%20%28old%29.md)\n- [a log](../2026-12-01.md#09:00)\n");
+    }
+
+    #[test]
+    fn a_note_linked_as_from_the_other_folder_is_linked_from_this_one() {
+        let files = named(&[("LLM ranks", "Model ranks"), ("Kotor trip", "Kotor trip")]);
+        assert_eq!(with_notes_found("notes", "[k](notes/Kotor%20trip.md#Plan) [r](notes/Model%20ranks.md)", &files, None).text, "[k](Kotor%20trip.md#Plan) [r](LLM%20ranks.md)");
+        assert_eq!(with_notes_found("", "[k](Kotor%20trip.md) [r](Model%20ranks.md)", &files, None).text, "[k](notes/Kotor%20trip.md) [r](notes/LLM%20ranks.md)");
+        // Another file of the journal's, no note: left, and not said.
+        let found = with_notes_found("", "[x](README.md) [y](../notes/Kotor%20trip.md)", &files, None);
+        assert_eq!((found.text.as_str(), found.fixed.len(), found.unknown.len()), ("[x](README.md) [y](notes/Kotor%20trip.md)", 1, 0));
+    }
+
+    #[test]
+    fn a_link_to_no_note_or_to_one_of_two_is_left_and_listed() {
+        let files = named(&[("A", "Plans"), ("B", "Plans"), ("C", "Budget")]);
+        let text = "[p](notes/Plans.md) [q](notes/Nothing.md) [c](notes/budget.md)";
+        let found = with_notes_found("", text, &files, None);
+        assert_eq!(found.text, "[p](notes/Plans.md) [q](notes/Nothing.md) [c](notes/C.md)");
+        assert_eq!(found.unknown, vec!["notes/Plans.md".to_owned(), "notes/Nothing.md".to_owned()]);
+        // A file's own name wins over another's title.
+        let files = named(&[("Plans", "Old plans"), ("B", "Plans")]);
+        assert_eq!(with_notes_found("", "[p](notes/Plans.md)", &files, None).text, "[p](notes/Plans.md)");
+    }
+
+    #[test]
+    fn code_and_what_the_text_had_before_are_left() {
+        let files = named(&[("LLM ranks", "Model ranks")]);
+        let text = "`[a](notes/Model%20ranks.md)`\n\n```\n[b](notes/Model%20ranks.md)\n```\n한글 [c](notes/Model%20ranks.md) `x` [d](notes/Model%20ranks.md)\n";
+        assert_eq!(with_notes_found("", text, &files, None).text, "`[a](notes/Model%20ranks.md)`\n\n```\n[b](notes/Model%20ranks.md)\n```\n한글 [c](notes/LLM%20ranks.md) `x` [d](notes/LLM%20ranks.md)\n");
+        let before = "Mine: [r](Model%20ranks.md)\n";
+        let found = with_notes_found("notes", "Mine: [r](Model%20ranks.md)\nNew: [r](Model%20ranks.md#Prices)\n", &files, Some(before));
+        assert_eq!(found.text, "Mine: [r](Model%20ranks.md)\nNew: [r](LLM%20ranks.md#Prices)\n");
+        assert!(names_a_note("", "[c](notes/Model%20ranks.md)") && names_a_note("", "[c](Any.md)"));
+        assert!(!names_a_note("", "[a log](2026-12-01.md#09:00) and [a page](https://example.com/a.md), `[c](notes/A.md)`"));
+        assert!(!names_a_note("notes", "[a log](../2026-12-01.md#09:00) ![i](../attachments/2026-12-01/a.jpg)"));
     }
 }

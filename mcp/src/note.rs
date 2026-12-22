@@ -97,22 +97,29 @@ fn change_file(journal: &Journal, name: &str, title: &str, change: &Change) -> R
             return Err(format!("{} has Windows line endings; it can be read here, but not changed.", title));
         }
         let doc = read.file.content;
+        // The new text's links to notes by their files; the document's own stay.
+        let mut links = String::new();
+        let mut right = |text: &str| {
+            let (text, said) = crate::post::links_right(journal, notes::FOLDER, text, Some(&doc));
+            links = said;
+            text
+        };
         let next = match change {
             Change::Replace { old, new } => {
-                let (old, new) = (old.replace("\r\n", "\n"), new.replace("\r\n", "\n"));
+                let (old, new) = (old.replace("\r\n", "\n"), right(&new.replace("\r\n", "\n")));
                 match doc.matches(&old).count() {
                     0 => return Err(format!("{} doesn't have that text (`old`). Read it again: it may have changed.", title)),
                     1 => doc.replacen(&old, &new, 1),
                     n => return Err(format!("{} has that text (`old`) in {n} places. Give more of it, so it names one.", title)),
                 }
             }
-            Change::Whole(text) => ended(text),
+            Change::Whole(text) => ended(&right(text)),
         };
         if next == doc {
             return Ok(format!("{} already reads so; nothing was changed.", title));
         }
         match journal.write_note(name, &next, read.file.mtime, false) {
-            Ok(_) => return Ok(format!("Changed {}.", title)),
+            Ok(_) => return Ok(format!("Changed {}.{links}", title)),
             Err(e) if e.kind == "conflict" => continue,
             Err(e) => return Err(e.message),
         }
@@ -132,15 +139,18 @@ pub fn create(journal: &Journal, title: &str, content: Option<&str>, within: Opt
     }
     let index = within.map(str::trim).filter(|w| !w.is_empty()).map(|within| index_named(journal, within)).transpose()?;
     let name = journal.create_note(title).map_err(|e| e.message)?;
+    let mut links = String::new();
     if let Some(content) = content {
         let read = journal.read_note(&name).map_err(|e| e.message)?;
-        journal.write_note(&name, &ended(content), read.file.mtime, false).map_err(|e| e.message)?;
+        let (content, said) = crate::post::links_right(journal, notes::FOLDER, content, None);
+        links = said;
+        journal.write_note(&name, &ended(&content), read.file.mtime, false).map_err(|e| e.message)?;
     }
     let made = format!("Created the note {name}");
     match index {
-        None => Ok(format!("{made}.")),
+        None => Ok(format!("{made}.{links}")),
         Some((index, said)) => match journal.file_in_index(&index, &name) {
-            Ok(_) => Ok(format!("{made} in {said}.")),
+            Ok(_) => Ok(format!("{made} in {said}.{links}")),
             Err(e) => Err(format!("{made}, but it isn't in {said}: {}. It is in Unsorted; `edit_index` can file it.", e.message)),
         },
     }
@@ -346,5 +356,23 @@ mod tests {
         assert!(create(&journal, "a/b", None, None).is_err());
         assert!(create(&journal, "  ", None, None).is_err());
         assert_eq!(fs::read_dir(dir.path().join("notes")).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn a_note_linked_by_its_title_is_written_by_its_file_and_the_documents_own_links_stay() {
+        let dir = tempfile::TempDir::new().unwrap();
+        fs::create_dir_all(dir.path().join("notes")).unwrap();
+        fs::write(dir.path().join("notes/Peak list.md"), "---\ntitle: Peaks to climb\nstatus: active\n---\nRope.\n").unwrap();
+        fs::write(dir.path().join("notes/Trips.md"), "---\nstatus: active\n---\nMine: [peaks](Peaks%20to%20climb.md).\n").unwrap();
+        let journal = Journal::open(dir.path()).unwrap();
+        let said = edit(&journal, "Trips", &Change::Replace { old: "Mine:".into(), new: "See [the list](notes/Peaks%20to%20climb.md#Gear) and [x](Nothing.md). Mine:".into() }).unwrap();
+        assert!(said.starts_with("Changed Trips. The link `notes/Peaks%20to%20climb.md#Gear` was written as `Peak%20list.md#Gear`") && said.contains("`Nothing.md` names no note"), "{said}");
+        assert!(fs::read_to_string(dir.path().join("notes/Trips.md")).unwrap().ends_with("See [the list](Peak%20list.md#Gear) and [x](Nothing.md). Mine: [peaks](Peaks%20to%20climb.md).\n"));
+        create(&journal, "Gear", Some("From [the list](Peaks%20to%20climb.md).\n"), None).unwrap();
+        assert!(fs::read_to_string(dir.path().join("notes/Gear.md")).unwrap().ends_with("From [the list](Peak%20list.md).\n"));
+        let now = chrono::NaiveDate::from_ymd_opt(2026, 12, 1).unwrap().and_hms_opt(9, 0, 0).unwrap();
+        let said = crate::post::add_entry(&journal, "2026-12-01", now, "Packed per [the list](notes/Peaks%20to%20climb.md).").unwrap();
+        assert!(said.contains("was written as `notes/Peak%20list.md`"), "{said}");
+        assert!(fs::read_to_string(dir.path().join("2026-12-01.md")).unwrap().contains("Packed per [the list](notes/Peak%20list.md)."));
     }
 }

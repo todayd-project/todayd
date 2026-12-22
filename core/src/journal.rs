@@ -564,6 +564,19 @@ impl Journal {
         files
     }
 
+    /// `text`, which an agent wrote for a file in folder `dir` (`notes`,
+    /// or `` for a day), with its links to notes put right against this
+    /// journal's files (`links::with_notes_found`); `before` is the text
+    /// it replaces, whose links stay as they are. The files are read
+    /// only when the text has a link that may be a note's.
+    pub fn note_links_found(&self, dir: &str, text: &str, before: Option<&str>) -> crate::links::Found {
+        if !crate::links::names_a_note(dir, text) {
+            return crate::links::Found { text: text.to_owned(), ..Default::default() };
+        }
+        let files: Vec<crate::links::Named> = self.note_files().into_iter().map(|(name, text)| crate::links::Named { title: crate::notes::title_of(&name, &crate::notes::meta(&text)).to_owned(), name }).collect();
+        crate::links::with_notes_found(dir, text, &files, before)
+    }
+
     /// The logs the agent proposed, waiting (`proposals`): the pod's
     /// file as this device has it. None without a pod.
     pub fn proposals(&self) -> crate::proposals::Proposals {
