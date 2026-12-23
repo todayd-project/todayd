@@ -4,6 +4,7 @@ title: Keep my reminders
 description: Remind me of something at a time, once or repeating ("remind me to call mom at 6"); and snooze, change, cancel or tick a reminder ("remind me again Monday", "I did it").
 short: Remind me at a time, once or repeating; snooze, change, cancel or tick one.
 tools: [list_reminders, add_reminder, change_reminder]
+pod_only: A reminder needs something that is always running.
 ---
 
 My reminders are lists in my journal; at a reminder's time it shows on that day's log. You keep them for me when I ask.

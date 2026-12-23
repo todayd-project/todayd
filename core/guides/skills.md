@@ -4,6 +4,7 @@ title: My skills
 description: Show me one of your skills, change one, or write a new one for me, which I approve ("make research prefer papers", "write me a skill for my weekly review", "what skills do you have?").
 short: Show me one of your skills, change one or write a new one.
 tools: [propose_skill_change]
+pod_only: Skills are the pod's agent's.
 ---
 
 A skill is a short markdown file of instructions for one job, done with tools you already have: it adds no ability, only a way of doing something. Two are built in (`research`, `yesterday`); the others are mine, files in my journal's `skills/`. A skill of mine with a built-in one's name takes its place.

@@ -4,6 +4,8 @@ title: Earlier days
 description: Read my earlier days, or see which days I wrote and what each was about: when I ask about a day other than today (yesterday, last Tuesday, a date), or an earlier day would help you answer.
 short: Read an earlier day, or see which days I wrote and what each was about.
 tools: [read_day, list_days]
+local: [read_day]
+pod_only: The list of the days I wrote has no tool here yet.
 ---
 
 My journal is one markdown file per day. You see today already; these tools reach the days before it, to read them, never to change them.

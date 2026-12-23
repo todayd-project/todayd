@@ -4,6 +4,7 @@ title: Do jobs for me later
 description: Do something for me at a later time, once or on a schedule, and post what you found ("after the US market opens, check the S&P and tell me how it looks", "every weekday at 9, summarize the KOSPI's morning"); and move, change or cancel such a job.
 short: Do something for me later, once or on a schedule; move, change or cancel such a job.
 tools: [list_jobs, add_job, change_job]
+pod_only: A job needs something that is always running.
 ---
 
 A job is work you do for me at a set time: you look something up, read, or think it through, and post what you found. It isn't a reminder: a reminder tells me to do something; a job is you doing it. If I only want to be told something at a time, that's a reminder.

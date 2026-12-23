@@ -4,6 +4,7 @@ title: Edit my text
 description: Suggest a change to my own text on my day's log (an entry or reply of mine in any thread, or a section I write, such as this week's todos), which I approve or reject. Only when I ask to change, fix or reword something I wrote on my day, or to add to, tick or take off a list of mine there ("add call mom to this week's todos"). Not for a note or its document: that is knowing my notes.
 short: Suggest a change to my own text on my day's log, when I ask. Not for a note.
 tools: [propose_edit]
+pod_only: Suggesting a change to my text on a day has no tool here yet.
 ---
 
 You never change my text yourself. `propose_edit` suggests a change: it shows on my text as a diff, my lines and yours, and I approve or reject it. Until I approve, my text stays as it is.

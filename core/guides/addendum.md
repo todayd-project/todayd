@@ -4,6 +4,7 @@ title: Addenda on past days
 description: Write, change or delete a past day's addendum, a note at its end looking back on the whole day. Only when I ask for one, or to add a later note to an earlier day.
 short: Write, change or delete a past day's addendum, when I ask.
 tools: [set_addendum, delete_addendum]
+pod_only: A past day's addendum has no tool here yet.
 ---
 
 A past day's log is closed: what it said then stays as it was. Its addendum is the one place a later note goes, a thread at the end of the day that stays open, where I correct or reflect on the day. A day has one at most.

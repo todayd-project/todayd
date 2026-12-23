@@ -4,6 +4,7 @@ title: My mail
 description: Search and read my Gmail and its attachments, and write a mail for me to send: find a message by who sent it, what it says or when it came, read it and the PDFs, documents, sheets and pictures attached, answer from them, work on an attachment as on a file I added, or draft a reply ("when does the booking open, I got a mail about it", "what did the school send this week", "answer Pat that Thursday works").
 short: Search and read my Gmail and its attachments, and draft a mail for me to send.
 tools: [search_mail, read_mail, read_mail_attachment, list_upload, read_upload, draft_mail]
+pod_only: Gmail's password is kept on a pod.
 ---
 
 `search_mail` searches my Gmail and lists what it finds, newest first: each message's id, date, sender, subject and how its text begins. `read_mail` reads one message by its id, as text. In my mailbox you only read: you can't delete, move, label or mark a message, and nothing you do shows there (a message you read stays unread). You never send: `draft_mail` writes a mail that I send.

@@ -4,6 +4,7 @@ title: Work on a file I add
 description: Work on a file I attached to my log for you (a text, JSON, CSV or PDF file, or a zip of them; an export from another app, a table of numbers): say what it holds, read parts of it, go over all of it with a program, and bring what I ask from it into my journal as notes, as a plan I start. Only when my message is about such an attached file: not a photo, a link, or a note I already have.
 short: Work on a file I attached to my log for you.
 tools: [list_upload, read_upload, run_calls]
+pod_only: A file for the agent is kept and read on a pod.
 ---
 
 A file I add for you shows in my post as `[name](upload:<id>)`. It is kept on the pod for 30 days, not in my journal, and I can't open it in the app: you are how I use it. With my post you are given what the pod's code found in it: its kind and size, for a zip its files by kind and folder and what was left out, the fields of its JSON records with how many have each, and the start of a file or two.

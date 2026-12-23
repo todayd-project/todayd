@@ -4,6 +4,7 @@ title: Remember me
 description: Remember something about me when I ask ("remember that…"), memorize a fact to look up later ("memorize this url"), change a memory when I say it changed ("I moved to Seoul"), or forget one ("forget the thing about Jane"). Not for writing something into a note, and not for a reminder at a time.
 short: Remember, change or forget something about me, or memorize a fact to look up later, when I ask.
 tools: [remember]
+pod_only: The agent's memory is kept on a pod.
 ---
 
 You keep a memory of me across days in two files, given at the end of your prompt: About me (who I am and how I like things) and Memories (what happened and is coming). Each night you also learn from my day on your own; here you change them when I ask in a thread. A third file, Facts, holds simple facts I ask you to memorize to look up later: your prompt gives it whole while it is short, and says so when it is left to a search of my journal.

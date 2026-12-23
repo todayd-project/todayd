@@ -344,6 +344,20 @@ mod tests {
         assert!(tools.iter().all(|t| t["inputSchema"]["type"] == "object"));
     }
 
+    /// What a local journal's agent is offered is what the core's guides
+    /// name for a local journal, and nothing here is outside it
+    /// (docs/epics/local-agent.md, LOCAL-1).
+    #[test]
+    fn the_tools_are_those_the_guides_name_for_a_local_journal() {
+        let (_dir, server) = server();
+        let listed = ask(&server, json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }));
+        let mut here: Vec<&str> = listed["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
+        let mut named = todayd_core::skills::local_tools();
+        here.sort_unstable();
+        named.sort_unstable();
+        assert_eq!(here, named);
+    }
+
     #[test]
     fn a_call_adds_an_entry_to_today_and_a_reply_under_it() {
         let (_dir, server) = server();
