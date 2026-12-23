@@ -11,6 +11,7 @@ import { actionLine, Row, rowAction } from "./SettingsRow";
 import { StorageRow, usePodRoom } from "./PodRoom";
 import { StartingPreview } from "./Starting";
 import { AgentSettings } from "./Agent";
+import { LocalAgentSettings } from "./LocalAgent";
 import { Fold, ToolsSettings } from "./Tools";
 import {
   api,
@@ -480,6 +481,8 @@ export function Settings({
           {/* Asked again for a new pod. */}
           <div data-pane="agent" className={paneClass("agent")}>
             <AgentSettings key={`agent ${device?.address}`} onInfo={heardAgent} onOpenMemory={onOpenMemory} triggers={settings?.triggers} onTriggers={onTriggers} keepPrompts={settings?.keep_prompts} onKeepPrompts={onKeepPrompts} />
+            {/* A journal with no pod is answered by a program on this computer (docs/epics/local-agent.md). */}
+            {!isPhone && <LocalAgentSettings />}
           </div>
           <div data-pane="tools" className={paneClass("tools")}>
             <ToolsSettings key={`tools ${device?.address}`} template={settings?.template ?? null} onInfo={heardAgent} />

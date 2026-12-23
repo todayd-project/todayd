@@ -4,7 +4,7 @@
 //!
 //! A pod journal's agent is the pod's own loop on a model's API. A local
 //! journal has no pod, so on Send the app starts an agent program
-//! (`Program`: Claude Code; Devin and Codex are to follow) and writes what
+//! (`Program`: Claude Code, Devin; Codex is to follow) and writes what
 //! it answers under my post. What holds for every program:
 //!
 //! - **The program is the whole agent.** It is given a request, Todayd's
@@ -22,8 +22,11 @@
 //!   program's own files (its settings, its sessions' names) stay out of
 //!   my journal.
 //!
-//! An adapter per program makes the command (`claude`) and reads its output
-//! (`claude_line`). `run` is the same for all: the request goes in on
+//! An adapter per program makes the command and reads its output. Claude
+//! Code takes everything as flags and answers in lines of JSON (`claude`,
+//! `claude_line`); Devin reads its tools and its rules from files in the
+//! folder it runs in, has no flag for instructions, and prints its answer
+//! as plain text (`devin`). `run` is the same for all: the request goes in on
 //! stdin, each line of output is read as it comes, and a stop or the time
 //! limit ends the program.
 
@@ -60,15 +63,17 @@ const SERVER: &str = "todayd";
 #[serde(rename_all = "lowercase")]
 pub enum Program {
     Claude,
+    Devin,
 }
 
 impl Program {
-    pub const ALL: [Program; 1] = [Program::Claude];
+    pub const ALL: [Program; 2] = [Program::Claude, Program::Devin];
 
     /// Its word in settings and in an answer's marker (`via claude`).
     pub fn id(self) -> &'static str {
         match self {
             Program::Claude => "claude",
+            Program::Devin => "devin",
         }
     }
 
@@ -80,6 +85,7 @@ impl Program {
     pub fn title(self) -> &'static str {
         match self {
             Program::Claude => "Claude Code",
+            Program::Devin => "Devin",
         }
     }
 
@@ -87,6 +93,7 @@ impl Program {
     pub fn provider(self) -> &'static str {
         match self {
             Program::Claude => "Anthropic",
+            Program::Devin => "Cognition",
         }
     }
 
@@ -94,6 +101,7 @@ impl Program {
     pub fn binary(self) -> &'static str {
         match self {
             Program::Claude => "claude",
+            Program::Devin => "devin",
         }
     }
 
@@ -101,6 +109,7 @@ impl Program {
     pub fn sign_in(self) -> &'static str {
         match self {
             Program::Claude => "claude, then /login",
+            Program::Devin => "devin auth login",
         }
     }
 }
@@ -266,6 +275,51 @@ pub fn sent_again(text: &str, created: &str, triggers: &Triggers) -> Option<Stri
     daylog::set_post_word(text, request.entry, *request.posts.last()?, requests::SENT, true)
 }
 
+/// Devin, for one request (its CLI's docs as read on 2026-12-23,
+/// docs/epics/local-agent.md; built from them and a stand-in, not yet run
+/// against the program). It takes no tools or rules as flags: it reads
+/// `.devin/mcp_config.json` and `.devin/config.json` from the folder it
+/// runs in, so those are written there first, on every run, as Todayd's
+/// and not mine to edit. Its own tools (`read`, `edit`, `grep`, `glob`,
+/// `exec`) are denied and `todayd-mcp`'s allowed. It has no flag for
+/// instructions, so they open the prompt, which goes in as a file; and a
+/// run with no one to ask can't be shown the folder's trust question
+/// (`--respect-workspace-trust false`).
+fn devin(ask: &Ask) -> std::io::Result<Command> {
+    let dir = ask.folder.join(".devin");
+    std::fs::create_dir_all(&dir)?;
+    let servers = json!({ "mcpServers": { SERVER: { "command": ask.mcp, "args": ["--journal", ask.journal] } } });
+    let allowed: Vec<String> = skills::local_tools().iter().map(|tool| format!("mcp__{SERVER}__{tool}")).collect();
+    let rules = json!({ "permissions": { "allow": allowed, "deny": ["exec", "edit", "read", "grep", "glob"] } });
+    std::fs::write(dir.join("mcp_config.json"), serde_json::to_vec_pretty(&servers)?)?;
+    std::fs::write(dir.join("config.json"), serde_json::to_vec_pretty(&rules)?)?;
+    let prompt = ask.folder.join("prompt.md");
+    std::fs::write(&prompt, format!("{}\n\n{}\n", instructions(ask.name), ask.prompt))?;
+    let mut command = Command::new(ask.program);
+    command.arg("-p").arg("--prompt-file").arg(prompt).args(["--respect-workspace-trust", "false"]);
+    Ok(command)
+}
+
+/// A line of a program that answers in plain text: part of its answer,
+/// without a terminal's colour codes.
+fn plain_line(line: &str) -> Step {
+    let mut text = String::with_capacity(line.len());
+    let mut chars = line.chars().peekable();
+    while let Some(c) = chars.next() {
+        // An escape sequence: `ESC [ … letter`.
+        if c == '\u{1b}' && chars.peek() == Some(&'[') {
+            for c in chars.by_ref() {
+                if c.is_ascii_alphabetic() {
+                    break;
+                }
+            }
+        } else {
+            text.push(c);
+        }
+    }
+    Step::Line(text)
+}
+
 /// What a run tells while it works.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Progress {
@@ -278,6 +332,8 @@ pub enum Progress {
 enum Step {
     Progress(Progress),
     Answer(String),
+    /// A line of an answer given as plain text: all of them are the answer, if the program ends well.
+    Line(String),
     Failed(Failure),
     Nothing,
 }
@@ -325,7 +381,7 @@ fn claude_line(line: &str) -> Step {
 /// Which failure a program's own words of one are.
 fn failure(words: &str) -> Failure {
     let lower = words.to_lowercase();
-    if lower.contains("/login") || lower.contains("not logged in") || lower.contains("invalid api key") || lower.contains("authentication") {
+    if lower.contains("/login") || lower.contains("auth login") || lower.contains("not logged in") || lower.contains("invalid api key") || lower.contains("authentication") {
         Failure::NotSignedIn
     } else if lower.contains("limit") || lower.contains("quota") {
         Failure::Limit(words.to_owned())
@@ -380,8 +436,10 @@ fn one_line(words: &str) -> String {
 /// (`Failure::Stopped`), as does `LIMIT`.
 pub async fn run(program: Program, ask: &Ask<'_>, mut progress: impl FnMut(Progress), stop: &Notify) -> Result<String, Failure> {
     std::fs::create_dir_all(ask.folder).map_err(|e| Failure::Other(format!("its folder couldn't be made: {e}")))?;
-    let (mut command, read): (Command, fn(&str) -> Step) = match program {
-        Program::Claude => (claude(ask), claude_line),
+    let (mut command, read, sent): (Command, fn(&str) -> Step, &str) = match program {
+        Program::Claude => (claude(ask), claude_line, ask.prompt),
+        // Its prompt is a file in the folder.
+        Program::Devin => (devin(ask).map_err(|e| Failure::Other(format!("its files couldn't be written: {e}")))?, plain_line, ""),
     };
     command.current_dir(ask.folder).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
     // The folders `find` looks in, for a program that starts another by name (a `node` script's interpreter).
@@ -399,24 +457,33 @@ pub async fn run(program: Program, ask: &Ask<'_>, mut progress: impl FnMut(Progr
     let mut stderr = child.stderr.take().expect("stderr is piped");
     let work = async {
         // A program that reads nothing closes the pipe: its own output says why.
-        let _ = stdin.write_all(ask.prompt.as_bytes()).await;
+        let _ = stdin.write_all(sent.as_bytes()).await;
         drop(stdin);
         let mut lines = BufReader::new(stdout).lines();
-        let mut end = None;
+        let (mut end, mut plain) = (None, Vec::new());
         while let Ok(Some(line)) = lines.next_line().await {
             match read(&line) {
                 Step::Progress(step) => progress(step),
                 Step::Answer(text) => end = Some(Ok(text)),
+                Step::Line(text) => plain.push(text),
                 Step::Failed(why) => end = Some(Err(why)),
                 Step::Nothing => {}
             }
         }
         let mut said = String::new();
         let _ = stderr.read_to_string(&mut said).await;
-        end.unwrap_or_else(|| Err(if said.trim().is_empty() { Failure::Empty } else { failure(said.trim()) }))
+        (end, plain.join("\n").trim().to_owned(), said.trim().to_owned())
     };
     let result = tokio::select! {
-        result = work => result,
+        (end, plain, said) = work => match end {
+            Some(end) => end,
+            // Plain text is the answer only from a program that ended well; from one that didn't, it is what went wrong.
+            None if !plain.is_empty() && child.wait().await.is_ok_and(|status| status.success()) => Ok(plain),
+            None => Err(match [said, plain].into_iter().find(|words| !words.is_empty()) {
+                Some(words) => failure(&words),
+                None => Failure::Empty,
+            }),
+        },
         () = stop.notified() => Err(Failure::Stopped),
         () = tokio::time::sleep(LIMIT) => Err(Failure::TookTooLong),
     };
@@ -433,7 +500,11 @@ mod tests {
     /// A stand-in for a program: a shell script that keeps its arguments
     /// and what it was sent, then does `body`.
     fn stand_in(dir: &Path, body: &str) -> PathBuf {
-        let file = dir.join("claude");
+        stand_in_named(dir, "claude", body)
+    }
+
+    fn stand_in_named(dir: &Path, name: &str, body: &str) -> PathBuf {
+        let file = dir.join(name);
         std::fs::write(&file, format!("#!/bin/sh\nprintf '%s\\n' \"$@\" > args\ncat > asked\n{body}\n")).unwrap();
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
         file
@@ -495,6 +566,40 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"  You plan
             assert_eq!(got.as_ref().unwrap_err(), &failure, "{body}");
             assert_eq!(failure.said(Program::Claude), words);
         }
+    }
+
+    /// Devin is set up by files in its folder and answers in plain text.
+    #[tokio::test]
+    async fn devin_is_given_its_files_and_its_plain_text_is_the_answer() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("run");
+        let run_it = |body: &'static str| {
+            let program = stand_in_named(dir.path(), "devin", body);
+            let folder = folder.clone();
+            async move {
+                let ask = Ask { program: &program, mcp: Path::new("/opt/todayd/todayd-mcp"), journal: Path::new("/journals/Mine"), folder: &folder, name: "Otis", prompt: "what did I plan?" };
+                run(Program::Devin, &ask, |_| {}, &Notify::new()).await
+            }
+        };
+        assert_eq!(run_it("printf '\\033[1mYou planned\\033[0m the walk.\\n\\nAnd lunch.\\n'").await.unwrap(), "You planned the walk.\n\nAnd lunch.");
+        let args = std::fs::read_to_string(folder.join("args")).unwrap();
+        assert_eq!(args.lines().collect::<Vec<_>>(), ["-p", "--prompt-file", folder.join("prompt.md").to_str().unwrap(), "--respect-workspace-trust", "false"]);
+        // Nothing on stdin: the prompt is the file, Todayd's instructions first.
+        assert_eq!(std::fs::read_to_string(folder.join("asked")).unwrap(), "");
+        let prompt = std::fs::read_to_string(folder.join("prompt.md")).unwrap();
+        assert!(prompt.starts_with("You are Otis, the assistant in my Todayd journal") && prompt.ends_with("\n\nwhat did I plan?\n"));
+        let servers: Value = serde_json::from_slice(&std::fs::read(folder.join(".devin/mcp_config.json")).unwrap()).unwrap();
+        assert_eq!(servers, json!({ "mcpServers": { "todayd": { "command": "/opt/todayd/todayd-mcp", "args": ["--journal", "/journals/Mine"] } } }));
+        let rules: Value = serde_json::from_slice(&std::fs::read(folder.join(".devin/config.json")).unwrap()).unwrap();
+        assert_eq!(rules["permissions"]["deny"], json!(["exec", "edit", "read", "grep", "glob"]));
+        assert_eq!(rules["permissions"]["allow"].as_array().unwrap().len(), skills::local_tools().len());
+        assert!(rules["permissions"]["allow"].as_array().unwrap().iter().all(|rule| rule.as_str().unwrap().starts_with("mcp__todayd__")));
+
+        // What a run that ends badly printed is why, not an answer.
+        assert_eq!(run_it("echo 'Not logged in. Run devin auth login'; exit 1").await, Err(Failure::NotSignedIn));
+        assert_eq!(run_it("echo 'half an answer'; echo 'the model is down' >&2; exit 2").await, Err(Failure::Other("the model is down".into())));
+        assert_eq!(run_it("exit 0").await, Err(Failure::Empty));
+        assert_eq!(Failure::NotSignedIn.said(Program::Devin), "Devin isn't signed in. In a terminal, run devin auth login and ask again.");
     }
 
     #[tokio::test]
@@ -603,6 +708,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"  You plan
     #[test]
     fn a_program_is_named_by_its_id() {
         assert_eq!(Program::from_id("claude"), Some(Program::Claude));
+        assert_eq!(Program::from_id("devin"), Some(Program::Devin));
         assert_eq!(Program::from_id("nope"), None);
         assert_eq!(serde_json::to_string(&Program::Claude).unwrap(), "\"claude\"");
     }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { LOCAL_AGENT_CHANGED } from "./LocalAgent";
 import { Starting } from "./Starting";
 import { createPortal } from "react-dom";
 import { Text, Transaction } from "@codemirror/state";
@@ -213,16 +214,19 @@ export default function App() {
             if (!current) return;
             localAgent.current = agent !== null;
             setAuthors(agent ? { [agent.id]: agent.name } : {});
-            if (agent) setWayToPod(null);
+            // With none picked, a `//` post is shown the way to a pod again.
+            podWay(false);
           },
           () => {},
         );
       void ask();
       window.addEventListener("focus", ask);
+      window.addEventListener(LOCAL_AGENT_CHANGED, ask);
       return () => {
         current = false;
         localAgent.current = false;
         window.removeEventListener("focus", ask);
+        window.removeEventListener(LOCAL_AGENT_CHANGED, ask);
       };
     }
     if (!podLink.online) return;

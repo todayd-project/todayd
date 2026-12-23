@@ -133,6 +133,13 @@ export type SectionView = {
 /** A local journal's agent: a program on this computer (`program`, its id; `title`, its name). */
 export type LocalAgent = { id: string; name: string; program: string; title: string };
 
+/** Settings' agent of this computer: each program Todayd can start and whether it is installed here. */
+export type LocalAgentSettings = {
+  programs: { id: string; title: string; provider: string; found: boolean; sign_in: string }[];
+  picked: string | null;
+  name: string;
+};
+
 export type Prefs = {
   /** The note's text size in CSS pixels (12 to 28). */
   text_size: number;
@@ -1428,6 +1435,10 @@ export const api = {
    * (docs/epics/local-agent.md): its id and name, as a pod's agent's; `null` for a pod's journal, or with none picked.
    */
   localAgent: () => invoke<LocalAgent | null>("local_agent"),
+  /** This computer's local agent as settings shows it: the programs Todayd knows, the one picked, the name. */
+  localAgentSettings: () => invoke<LocalAgentSettings>("local_agent_settings"),
+  /** Picks the program (`null`: none) and names the agent. */
+  localAgentSet: (program: string | null, name: string) => invoke<LocalAgentSettings>("local_agent_set", { program, name }),
   /** Starts the picked program on each request of the day `date` that was sent. Nothing for a pod's journal. */
   localAsk: (date: string) => invoke<void>("local_ask", { date }),
   /** Names the agent, picks its model or sends its key to the pod; rejects with `agent` and why. */
