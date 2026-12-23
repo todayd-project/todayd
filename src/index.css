@@ -26,6 +26,11 @@
      computer the page's own size too (prefs.ts), so the app's menus, panes
      and settings, sized in rem, grow and shrink with it. */
   --text-size: 16px;
+  /* A list's row, every list's (the days, the notes, a note's links, the
+     note menu): at least this tall, and a button inside it as tall. One
+     number, so two lists can't differ; a phone's is 32px (prefs.ts), where
+     the days had 32 and the notes 40 until 2026-12-23. */
+  --row: calc(var(--spacing) * 7);
   /* The page's column, every view's (the day, a note, an article, the
      reminders): 48 times the text's size, so a line holds about as many
      characters at any size; 816px at 17. It was 814px at every size until
@@ -42,6 +47,10 @@
   --page-gutter: clamp(16px, calc(16px + (100vw - 700px) * 0.06), 34px);
   /* The same less the 6px CodeMirror gives each line of text. */
   --page-gutter-text: calc(var(--page-gutter) - 6px);
+}
+
+@utility row-h {
+  min-height: var(--row);
 }
 
 html,

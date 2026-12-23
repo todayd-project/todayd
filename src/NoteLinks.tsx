@@ -80,7 +80,7 @@ function KindIcon({ kind, article = false }: { kind: NoteLink["kind"]; article?:
 }
 
 // A row is as wide as its words, its X right after them (a control next to what it acts on).
-const ROW = `flex min-w-0 items-center gap-2 rounded-full px-2 text-left text-sm outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-accent ${isPhone ? "h-10" : "h-7"}`;
+const ROW = `flex min-w-0 items-center gap-2 rounded-full px-2 text-left text-sm outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-accent row-h`;
 
 interface ListProps {
   which: FootList;
@@ -108,7 +108,7 @@ export function NoteLinkList({ which, links, onOpenLink, onOpenFrom, onTakeOut }
             {l.kind === "log" && onTakeOut && (
               <button
                 data-take-out
-                className={`grid shrink-0 place-items-center rounded-full text-muted/60 hover:bg-hover hover:text-fg ${isPhone ? "size-10" : "size-7"}`}
+                className={`grid shrink-0 place-items-center rounded-full text-muted/60 hover:bg-hover hover:text-fg h-(--row) ${isPhone ? "w-10" : "w-7"}`}
                 title="Take this log out of the note"
                 aria-label="Take this log out of the note"
                 onClick={() => onTakeOut(l.target)}

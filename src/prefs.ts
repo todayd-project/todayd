@@ -52,7 +52,11 @@ export function usePrefs(onError: (e: unknown) => void) {
     // and widths are multiples of `--spacing`, a quarter rem, so held at 4px they don't grow with
     // the letters (the developer, 2026-12-23: the pane's rows stood further apart since the page's
     // size followed the setting). A computer's grow with its text, as since 2026-12-07.
-    if (isPhone) root.style.setProperty("--spacing", "4px");
+    // And a list's row there is 32px, a finger's (`--row`, index.css).
+    if (isPhone) {
+      root.style.setProperty("--spacing", "4px");
+      root.style.setProperty("--row", "32px");
+    }
   }, [dark, prefs.palette, prefs.text_size]);
 
   async function setPref<K extends keyof Prefs>(key: K, value: Prefs[K]) {

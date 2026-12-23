@@ -295,6 +295,8 @@ export function NoteList({ notes, pane = NO_PANE, trail = [], onTrail, active, o
 
   // One size for the pane's small buttons, so they stand in a column at the right: New note, New index, an index as a note, a row's handle.
   const tool = `grid shrink-0 place-items-center rounded-full text-muted hover:bg-accent/12 hover:text-fg ${isPhone ? "size-10" : "size-7"}`;
+  // A button inside a row is as tall as the row (`--row`, index.css) and a finger wide.
+  const rowTool = `grid shrink-0 place-items-center rounded-full text-muted hover:bg-accent/12 hover:text-fg h-(--row) ${isPhone ? "w-10" : "w-7"}`;
   const icon = isPhone ? 18 : 14;
 
   return (
@@ -375,7 +377,7 @@ export function NoteList({ notes, pane = NO_PANE, trail = [], onTrail, active, o
           {!atTop && shown && (
             <div className="flex items-center" data-index-shown={current}>
               <button
-                className={`flex min-w-0 flex-1 items-center gap-2 rounded-full px-2 text-left font-semibold hover:bg-accent/12 ${isPhone ? "h-10" : "h-7"}`}
+                className={`flex min-w-0 flex-1 items-center gap-2 rounded-full px-2 text-left font-semibold hover:bg-accent/12 row-h`}
                 title="Back"
                 aria-label={`Back from ${shown.title}`}
                 onClick={() => onTrail?.(path.slice(0, -1))}
@@ -385,7 +387,7 @@ export function NoteList({ notes, pane = NO_PANE, trail = [], onTrail, active, o
                 <span className="truncate text-accent">{shown.title}</span>
               </button>
               {/* Straight to the top index from any depth (the developer, 2026-11-16): Back goes one step, the way I came. */}
-              <button title="Top: the first list" aria-label="Go to the top index" className={tool} onClick={() => onTrail?.([])}>
+              <button title="Top: the first list" aria-label="Go to the top index" className={rowTool} onClick={() => onTrail?.([])}>
                 <House size={icon} />
               </button>
             </div>
@@ -410,7 +412,7 @@ export function NoteList({ notes, pane = NO_PANE, trail = [], onTrail, active, o
                     <button
                       title="Drag to move"
                       aria-label={`Move ${r.title}: drag, or the up and down arrow keys`}
-                      className={`${tool} cursor-grab touch-none active:cursor-grabbing ${isPhone || dragged ? "" : "invisible group-focus-within:visible group-hover:visible"}`}
+                      className={`${rowTool} cursor-grab touch-none active:cursor-grabbing ${isPhone || dragged ? "" : "invisible group-focus-within:visible group-hover:visible"}`}
                       onPointerDown={(e) => startDrag(e, i, r.name)}
                       onKeyDown={(e) => {
                         const to = e.key === "ArrowUp" ? i - 1 : e.key === "ArrowDown" ? i + 1 : null;
@@ -482,7 +484,7 @@ export function NoteList({ notes, pane = NO_PANE, trail = [], onTrail, active, o
                       <button
                         aria-label={`Delete ${t.title}`}
                         title="Delete…"
-                        className={`absolute top-0 right-1 grid w-7 place-items-center rounded-full text-muted hover:text-danger focus-visible:opacity-100 ${isPhone ? "h-10" : "h-7 opacity-0 group-hover:opacity-100"}`}
+                        className={`absolute top-0 right-1 grid w-7 place-items-center rounded-full text-muted hover:text-danger focus-visible:opacity-100 h-(--row) ${isPhone ? "" : "opacity-0 group-hover:opacity-100"}`}
                         onClick={() => onDelete(t.name, t.title)}
                       >
                         <Trash2 size={14} />
@@ -501,7 +503,7 @@ export function NoteList({ notes, pane = NO_PANE, trail = [], onTrail, active, o
               <button
                 title="Show every note as a graph"
                 aria-label="Show the graph of notes"
-                className={`grid shrink-0 place-items-center rounded-full text-muted opacity-35 hover:bg-accent/12 hover:text-fg hover:opacity-100 focus-visible:opacity-100 ${isPhone ? "size-10" : "size-7"}`}
+                className={`grid shrink-0 place-items-center rounded-full text-muted opacity-35 hover:bg-accent/12 hover:text-fg hover:opacity-100 focus-visible:opacity-100 h-(--row) ${isPhone ? "w-10" : "w-7"}`}
                 onClick={onGraph}
               >
                 <GraphIcon size={isPhone ? 18 : 15} />
@@ -512,7 +514,7 @@ export function NoteList({ notes, pane = NO_PANE, trail = [], onTrail, active, o
             <button
               title={atTop ? "New index: a list of notes and other indexes" : `New index in ${shown?.title ?? "this index"}`}
               aria-label="New index"
-              className={`ml-auto ${tool} opacity-35 hover:opacity-100 focus-visible:opacity-100`}
+              className={`ml-auto ${rowTool} opacity-35 hover:opacity-100 focus-visible:opacity-100`}
               onClick={() => setAdding("index")}
             >
               <FolderPlus size={icon} />
@@ -588,7 +590,7 @@ function AsNote({ index, onOpen }: { index: NoteIndex; onOpen: () => void }) {
       title={index.review ? "Changes from another device to review: open it as text" : index.name === TOP_INDEX ? "Open as text, to edit its lines by hand" : "Open as text, to edit its lines by hand or delete it"}
       aria-label={index.review ? `${index.title} has changes to review: open it as text` : `Open ${index.title} as text`}
       // Faint until pointed at (the developer, 2026-11-14: most of the time it isn't needed); plain to see when there is something to review.
-      className={`grid shrink-0 place-items-center rounded-full hover:bg-accent/12 ${index.review ? "text-warning" : "text-muted opacity-35 hover:text-fg hover:opacity-100 focus-visible:opacity-100"} ${isPhone ? "size-10" : "size-7"}`}
+      className={`grid shrink-0 place-items-center rounded-full hover:bg-accent/12 ${index.review ? "text-warning" : "text-muted opacity-35 hover:text-fg hover:opacity-100 focus-visible:opacity-100"} h-(--row) ${isPhone ? "w-10" : "w-7"}`}
       onClick={onOpen}
     >
       <SquarePen size={isPhone ? 18 : 14} />
@@ -603,7 +605,7 @@ function IndexRow({ index, where, also, onOpen, onOpenNote }: { index: NoteIndex
       <button
         data-row
         data-index={index.name}
-        className={`flex min-w-0 flex-1 items-center gap-2 rounded-full px-2 text-left outline-none hover:bg-accent/12 focus-visible:ring-1 focus-visible:ring-accent ${isPhone ? "h-10" : "h-7"}`}
+        className={`flex min-w-0 flex-1 items-center gap-2 rounded-full px-2 text-left outline-none hover:bg-accent/12 focus-visible:ring-1 focus-visible:ring-accent row-h`}
         onClick={onOpen}
       >
         <Folder size={14} className="shrink-0 text-muted" />
@@ -632,7 +634,7 @@ function NoteRow({ note, active, where, also, onOpen }: { note: Note; active: bo
       data-active={active || undefined}
       title={note.summary || undefined}
       // As the day list's rows: the open one on an accent pill, a lighter one on hover.
-      className={`flex w-full items-center gap-2 rounded-full px-2 text-left outline-none focus-visible:ring-1 focus-visible:ring-accent ${isPhone ? "h-10" : "h-7"} ${
+      className={`flex w-full items-center gap-2 rounded-full px-2 text-left outline-none focus-visible:ring-1 focus-visible:ring-accent row-h ${
         active ? "bg-accent/20" : "hover:bg-accent/12"
       } ${note.status === "archived" ? "opacity-60" : ""}`}
       onClick={() => onOpen(note.name)}
@@ -729,7 +731,7 @@ export function Recent({ recent, active, onOpen, folded = false, onFold }: { rec
           // down the list's right side were a column to read that told little (the developer, 2026-12-02: "too much
           // info that's not useful"). The order says what is recent.
           title={newIn(r) > 0 ? "Logs wait in this note's New: merge each or take it out" : recentWords(r)}
-          className={`flex w-full items-center gap-2 rounded-full px-2 text-left outline-none focus-visible:ring-1 focus-visible:ring-accent ${isPhone ? "h-10" : "h-7"} ${active === r.name ? "bg-accent/20" : "hover:bg-accent/12"}`}
+          className={`flex w-full items-center gap-2 rounded-full px-2 text-left outline-none focus-visible:ring-1 focus-visible:ring-accent row-h ${active === r.name ? "bg-accent/20" : "hover:bg-accent/12"}`}
           onClick={() => onOpen(r.name)}
         >
           <span className="grid w-3.5 shrink-0 place-items-center">
@@ -741,7 +743,7 @@ export function Recent({ recent, active, onOpen, folded = false, onFold }: { rec
         </button>
       ))}
       {!folded && (all || shown.length < recent.length) && (
-        <button className={`w-full rounded-full px-2 pl-[30px] text-left text-xs text-muted hover:text-fg ${isPhone ? "h-9" : "h-6"}`} aria-expanded={all} onClick={() => setAll(!all)}>
+        <button className={`w-full rounded-full px-2 pl-[30px] text-left text-xs text-muted hover:text-fg ${isPhone ? "row-h" : "h-6"}`} aria-expanded={all} onClick={() => setAll(!all)}>
           {all ? "less" : "more"}
         </button>
       )}
@@ -945,7 +947,7 @@ export function NoteMore({ items, path }: { items: NoteMoreItem[]; path?: string
                 key={item.label}
                 role="menuitem"
                 title={item.title}
-                className={`flex w-full items-center rounded px-2 text-left hover:bg-accent/12 ${isPhone ? "h-10" : "h-7"}`}
+                className={`flex w-full items-center rounded px-2 text-left hover:bg-accent/12 row-h`}
                 onClick={() => {
                   if (!item.keep) setAt(null);
                   item.run();
@@ -1096,12 +1098,12 @@ export function NoteFiled({ name, pane, onChanged, onError }: { name: string; pa
                 />
               </div>
             )}
-            {asked && listed.length === 0 && <div className={`flex items-center px-2 text-muted ${isPhone ? "h-10" : "h-7"}`}>No index by that name</div>}
+            {asked && listed.length === 0 && <div className={`flex items-center px-2 text-muted row-h`}>No index by that name</div>}
             {listed.map(({ index: i, depth, found }) => (
               <label
                 key={i.name}
                 data-depth={depth}
-                className={`flex items-center gap-2 rounded pr-2 hover:bg-accent/12 ${isPhone ? "h-10" : "h-7"}`}
+                className={`flex items-center gap-2 rounded pr-2 hover:bg-accent/12 row-h`}
                 // A step in for each level, up to four: deeper ones stay readable in the list's width.
                 style={{ paddingLeft: 8 + Math.min(depth, 4) * 16 }}
               >
@@ -1111,12 +1113,12 @@ export function NoteFiled({ name, pane, onChanged, onError }: { name: string; pa
             ))}
             {/* An index that isn't there yet: made at the top of the pane, with this in it. */}
             {naming === null ? (
-              <button className={`flex w-full items-center gap-2 rounded px-2 text-left text-muted hover:bg-accent/12 hover:text-fg ${isPhone ? "h-10" : "h-7"}`} onClick={() => setNaming(listed.length === 0 ? asked : "")}>
+              <button className={`flex w-full items-center gap-2 rounded px-2 text-left text-muted hover:bg-accent/12 hover:text-fg row-h`} onClick={() => setNaming(listed.length === 0 ? asked : "")}>
                 <Plus size={13} className="shrink-0" />
                 New index
               </button>
             ) : (
-              <div className={`flex items-center gap-2 px-2 ${isPhone ? "h-10" : "h-7"}`}>
+              <div className={`flex items-center gap-2 px-2 row-h`}>
                 <Plus size={13} className="shrink-0 text-muted" />
                 <input
                   autoFocus

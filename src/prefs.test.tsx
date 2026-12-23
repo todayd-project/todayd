@@ -64,10 +64,11 @@ describe("the text size", () => {
   it("leaves the room around a phone's text as it is, and a computer's growing with it", async () => {
     phone = false;
     await open();
-    expect(page().getPropertyValue("--spacing")).toBe("");
+    expect([page().getPropertyValue("--spacing"), page().getPropertyValue("--row")]).toEqual(["", ""]);
     phone = true;
     await act(async () => setPref("text_size", 20));
-    expect(page().getPropertyValue("--spacing")).toBe("4px");
+    expect([page().getPropertyValue("--spacing"), page().getPropertyValue("--row")]).toEqual(["4px", "32px"]);
     page().removeProperty("--spacing");
+    page().removeProperty("--row");
   });
 });

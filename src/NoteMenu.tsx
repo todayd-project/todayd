@@ -162,7 +162,7 @@ export function NoteMenu({ menu, notes, onClose, onOpen, onAdd, onStart, onTakeO
   // It is looking now: not while offline, where the look waits.
   const looking = !!routing?.busy && online;
 
-  const item = `flex w-full items-center gap-2 rounded px-2 text-left ${isPhone ? "h-10" : "h-7"}`;
+  const item = `flex w-full items-center gap-2 rounded px-2 text-left row-h`;
   const act = (run: () => void) => () => {
     onClose();
     run();
@@ -231,7 +231,7 @@ export function NoteMenu({ menu, notes, onClose, onOpen, onAdd, onStart, onTakeO
           {inIt.map((r) => {
             const out = undone.includes(r.name);
             return (
-              <div key={r.name} data-in-note={r.how} className={`flex w-full items-center gap-2 rounded px-2 ${isPhone ? "h-10" : "h-7"}`}>
+              <div key={r.name} data-in-note={r.how} className={`flex w-full items-center gap-2 rounded px-2 row-h`}>
                 <Check size={14} className={`shrink-0 ${out ? "invisible" : r.how === "linked" ? "text-muted" : "text-accent"}`} />
                 <button className={`min-w-0 flex-1 truncate text-left text-fg hover:underline ${out ? "line-through opacity-60" : ""}`} title="Open the note" onClick={act(() => onOpen(r.name))}>
                   {titleOf(r.name)}
@@ -256,7 +256,7 @@ export function NoteMenu({ menu, notes, onClose, onOpen, onAdd, onStart, onTakeO
           })}
           {said && looking ? (
             // The agent at work, as a row of the menu with the app's turning circle: the muted line read as a label (the developer, 2026-12-06).
-            <p role="status" data-looking className={`flex items-center gap-2 px-2 text-fg ${isPhone ? "h-10" : "h-7"}`}>
+            <p role="status" data-looking className={`flex items-center gap-2 px-2 text-fg row-h`}>
               <LoaderCircle size={14} className="shrink-0 animate-spin text-accent" aria-hidden />
               {said}
             </p>

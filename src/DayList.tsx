@@ -522,7 +522,7 @@ function Row(props: { active: boolean; onClick: () => void; onHold?: () => void;
       onMouseLeave={props.onHover ? () => props.onHover?.(null) : undefined}
       // The open one on an accent pill, plain to see (the developer, 2026-11-08,
       // after Keep's menu). A little taller on a phone, for a finger.
-      className={`flex w-full items-center gap-2 rounded-full px-2 text-left text-muted outline-none focus-visible:ring-1 focus-visible:ring-accent ${isPhone ? "h-8" : "h-7"} ${
+      className={`flex w-full items-center gap-2 rounded-full px-2 text-left text-muted outline-none focus-visible:ring-1 focus-visible:ring-accent row-h ${
         // Hover a lighter tint of the same: the pane's grey hover hardly showed (the developer, 2026-11-08).
         props.active ? "bg-accent/20" : "hover:bg-accent/12"
       }`}
