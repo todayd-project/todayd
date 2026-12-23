@@ -194,8 +194,13 @@ fn a_save_the_pod_could_not_keep_is_kept_by_the_next() {
     pod.put("2026-11-18.md", "one\n");
     // Its content is kept, its index is not.
     objects.fail_after(Some(1));
+    let written = std::fs::metadata(pod.journal.path().join("2026-11-18.md")).unwrap().modified().unwrap();
     assert!(pod.try_put("2026-11-18.md", "two\n").is_err());
     objects.fail_after(None);
+    // As when both were written in one tick of the clock: the same size at
+    // the same time, which made this test fail once in some hundreds of
+    // runs. Only its hash tells the file from the one the index names.
+    std::fs::File::options().write(true).open(pod.journal.path().join("2026-11-18.md")).unwrap().set_modified(written).unwrap();
     // The same pod goes on: the file it wrote and couldn't keep is found
     // in its folder, and kept with the next change.
     pod.put("2026-11-17.md", "another day\n");

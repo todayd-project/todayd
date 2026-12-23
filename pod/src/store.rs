@@ -195,6 +195,10 @@ pub struct Store {
     /// attachment, and each attachment's count when it was last written or
     /// read. The least lately used leave the folder first.
     used: Mutex<(u64, BTreeMap<String, u64>)>,
+    /// A save of the index failed, so the folder may be ahead of the index
+    /// on record: until one succeeds, `scan` hashes every file, and takes
+    /// none as unchanged by its size and time (`save`).
+    behind: AtomicBool,
 }
 
 impl Store {
@@ -221,6 +225,7 @@ impl Store {
             kept,
             room: AtomicU64::new(ATTACHMENTS_ROOM),
             used: Mutex::default(),
+            behind: AtomicBool::new(false),
         };
         let index = store.load().unwrap_or_default();
         if let Err(e) = store.start_log(&index) {
@@ -699,12 +704,18 @@ impl Store {
     /// that changed it). Call with the lock held.
     fn scan(&self) -> io::Result<Index> {
         let mut index = self.load()?;
+        // After a save that failed, the index on record may name a file's
+        // old content while the folder has its new one, of the same size
+        // and written in the same millisecond: not to be told apart but by
+        // its hash (a test that wrote "one" then "two" lost "two" once in
+        // some hundreds of runs, 2026-12-24).
+        let behind = self.behind.load(Ordering::Relaxed);
         let mut changed = false;
         let mut seen = BTreeMap::new();
         for found in paths::scan(&self.journal)? {
             let old = index.files.get(&found.path);
             let entry = match old {
-                Some(e) if e.size == found.size && e.mtime == found.mtime && !e.deleted => e.clone(),
+                Some(e) if e.size == found.size && e.mtime == found.mtime && !e.deleted && !behind => e.clone(),
                 _ => {
                     let Ok(bytes) = fs::read(self.journal.join(&found.path)) else {
                         // Unreadable for now: as it was, never deleted.
@@ -944,6 +955,14 @@ impl Store {
     }
 
     fn save(&self, index: &Index) -> io::Result<()> {
+        let saved = self.saved(index);
+        // Failed: a file written before this may be in the folder and not
+        // in the index on record (`behind`). Saved: the two agree again.
+        self.behind.store(saved.is_err(), Ordering::Relaxed);
+        saved
+    }
+
+    fn saved(&self, index: &Index) -> io::Result<()> {
         // In the object store first: only then is a change answered.
         if let Some(kept) = &self.kept {
             kept.commit(index.rev, &records(index))?;
