@@ -7,5 +7,10 @@ fn main() {
         todayd_lib::wake_once();
         return;
     }
+    // A newer release installed with no window: the release script's rehearsal (update.rs).
+    #[cfg(desktop)]
+    if std::env::args().nth(1).as_deref() == Some("--update") {
+        std::process::exit(if todayd_lib::update_once() { 0 } else { 1 });
+    }
     todayd_lib::run()
 }

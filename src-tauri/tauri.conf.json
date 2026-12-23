@@ -1,7 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Todayd",
-  "version": "0.1.0",
   "identifier": "dev.todayd.app",
   "build": {
     "beforeDevCommand": "pnpm dev",
@@ -35,5 +34,12 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEU5RDNFODY1RERENTZDNjUKUldSbGJOWGRaZWpUNmNqSVNidjBZbWNxdmcvM01RL2d4eUVpK1U4Sy83R0ZMOStWRVhSaHpLTEUK",
+      "endpoints": ["https://github.com/todayd-project/todayd/releases/latest/download/latest.json"],
+      "requireSignedVersion": true
+    }
   }
 }

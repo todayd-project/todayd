@@ -1165,6 +1165,15 @@ export const api = {
   imagesExist: (paths: string[]) => invoke<boolean[]>("images_exist", { paths }),
   getSettings: () => invoke<Settings>("get_settings"),
   /** Changes one setting; resolves with all settings as they now are. */
+  /** Where the app is with its own update (update.rs); each change comes by `onUpdate` too. */
+  updateStatus: () => invoke<UpdateStatus>("update_status"),
+  /** Looks for a newer release now. */
+  updateCheck: () => invoke<UpdateStatus>("update_check"),
+  /** Downloads and installs the release found; the app runs on as it is until `updateRestart`. */
+  updateInstall: () => invoke<UpdateStatus>("update_install"),
+  updateRestart: () => invoke<void>("update_restart"),
+  /** Opens the found release's page in the browser. */
+  updateNotes: () => invoke<void>("update_notes"),
   getPrefs: () => invoke<Prefs>("get_prefs"),
   /** Changes one preference; resolves with all of them as they now are. */
   setPref: <K extends keyof Prefs>(key: K, value: Prefs[K]) => invoke<Prefs>("set_pref", { key, value }),
@@ -1604,3 +1613,17 @@ export function onPodSynced(onSync: (status: PodStatus) => void): Promise<() => 
   return listen<PodStatus>("pod-synced", ({ payload }) => onSync(payload));
 }
 
+
+/** Where the app is with its own update (update.rs). `off`: this build doesn't update itself. `failed` with a `version` is an install that failed, without one a look. */
+export type UpdateStatus = {
+  /** The version running. */
+  current: string;
+  step: "off" | "idle" | "checking" | "up_to_date" | "available" | "updating" | "ready" | "failed";
+  /** The newer version found. */
+  version: string | null;
+};
+
+/** Calls `onStatus` each time the app's update moves on (`update`), until the returned promise's function is called. */
+export function onUpdate(onStatus: (status: UpdateStatus) => void): Promise<() => void> {
+  return listen<UpdateStatus>("update", ({ payload }) => onStatus(payload));
+}

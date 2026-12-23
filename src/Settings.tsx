@@ -26,7 +26,9 @@ import {
   type Prefs,
   type Settings as JournalSettings,
   type AgentInfo,
+  type UpdateStatus,
 } from "./api";
+import { UpdateRow, type UpdateActions } from "./Update";
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 
@@ -111,6 +113,9 @@ type Props = {
   onSync: <T,>(run: () => Promise<T>) => Promise<T>;
   /** Called with the pod's agent as settings shows or changes it (its name for replies). */
   onAgent?: (info: AgentInfo) => void;
+  /** The app's own update and what its row does (Update.tsx); no row without them. */
+  update?: UpdateStatus | null;
+  updateActions?: UpdateActions;
   onClose: () => void;
 };
 
@@ -139,6 +144,8 @@ export function Settings({
   onJournalClosed,
   onSync,
   onAgent,
+  update,
+  updateActions,
   onClose,
 }: Props) {
   const templates = settings?.templates ?? [];
@@ -550,6 +557,14 @@ export function Settings({
               </span>
             </div>
           </Section>
+          {/* The version running and its update (Update.tsx). */}
+          {update && updateActions && (
+            <div className="mt-6">
+              <Section title="This app">
+                <UpdateRow status={update} actions={updateActions} />
+              </Section>
+            </div>
+          )}
           {/* Apart from Appearance's rows: its heading sat right under their last line (seen in the window). */}
           <div className="mt-6">
             <Section title="A problem?">

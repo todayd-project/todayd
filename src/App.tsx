@@ -80,6 +80,7 @@ import { sectionSpans } from "./sections";
 import { ask, Dialogs } from "./dialog";
 import { Help } from "./Help";
 import { Settings, type SettingsSection } from "./Settings";
+import { UpdateLine, updateShows, useUpdate, type UpdateActions } from "./Update";
 import { indicator, useUnfinished, Workflows } from "./Workflows";
 import { openTarget } from "./links";
 import { AgentNameBanner } from "./Agent";
@@ -1565,6 +1566,28 @@ export default function App() {
       void loadSettings();
     }
   }
+
+  // The app's own update (Update.tsx): Rust looks and installs; a restart saves the open note first.
+  const update = useUpdate();
+  const restartUpdated = async () => {
+    await flush();
+    if (session.current.dirty) return setError("Unsaved changes could not be saved, so Todayd did not restart.");
+    await api.updateRestart();
+  };
+  const updateActions: UpdateActions = {
+    check: () => void api.updateCheck().catch(fail),
+    // One question, then the update and the restart with no more asked (the developer, 2026-12-23).
+    install: () =>
+      void (async () => {
+        if (!(await ask({ title: "Update and restart?", ok: "Update", cancel: "Not now" }))) return;
+        if ((await api.updateInstall()).step === "ready") await restartUpdated();
+      })().catch(fail),
+    notes: () => void api.updateNotes().catch(fail),
+    restart: () => void restartUpdated().catch(fail),
+  };
+
+  // Over the search field of a day and of a note, only with something to say.
+  const updateLine = updateShows(update) ? <UpdateLine status={update} actions={updateActions} /> : undefined;
 
   function openSettings(section: SettingsSection) {
     setPendingDayStart(null);
@@ -3254,7 +3277,7 @@ export default function App() {
                     ]}
                   />
                   {/* Search, in the corner a day has it (ASK-2); a phone's row has the way back too, so its icon alone. */}
-                  <SearchField small={isPhone} onOpen={() => openSearch(true)} />
+                  <SearchField small={isPhone} onOpen={() => openSearch(true)} above={updateLine} />
                   {isPhone && (
                     <button className={`flex shrink-0 items-center gap-1 font-semibold whitespace-nowrap text-accent ml-auto`} onClick={threadBack?.note === open.note ? () => void backToThread() : openToday}>
                       <ArrowLeft size={14} /> {threadBack?.note === open.note ? backWord(threadBack.to, false) : "Today"}
@@ -3457,7 +3480,7 @@ export default function App() {
                       Keep): a field to tap, opening the search view with its types. On a
                       phone beside the way back, only its icon. A note and the Articles
                       page have it in the same corner (ASK-2). */}
-                  {!keyboardUp && <SearchField small={isPhone && (!!backTo || !isToday)} onOpen={() => openSearch(true)} />}
+                  {!keyboardUp && <SearchField small={isPhone && (!!backTo || !isToday)} onOpen={() => openSearch(true)} above={updateLine} />}
                   {/* A phone has no row to spare: the way back shares the title's. */}
                   {backTo && isPhone && (
                     <button
@@ -3948,6 +3971,8 @@ export default function App() {
           settings={settings}
           dayStart={pendingDayStart ?? settings?.day_start ?? 0}
           section={settingsOpen}
+          update={update}
+          updateActions={updateActions}
           onDayStart={setPendingDayStart}
           onTemplate={(name) => void changeSetting("template", name)}
           onEditTemplate={(name) => void closeSettings().then(() => editTemplate(name))}

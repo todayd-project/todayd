@@ -982,18 +982,27 @@ export function Search({ focus, onShow, onShowNote, onShowReminder, onShowFact, 
  * Articles page (ASK-2): the same corner everywhere. `small` is its icon
  * alone, where the row has no room (a phone's row with a way back in it).
  */
-export function SearchField({ onOpen, small = false }: { onOpen: () => void; small?: boolean }) {
+export function SearchField({ onOpen, small = false, above }: { onOpen: () => void; small?: boolean; above?: ReactNode }) {
   if (small)
     return (
       <button data-search-field title="Search" aria-label="Search" className="ml-auto shrink-0 rounded-full p-2 text-muted hover:bg-accent/12 hover:text-fg" onClick={onOpen}>
         <SearchIcon size={20} />
       </button>
     );
-  return (
-    <button data-search-field title="Search" className={`ml-auto flex min-w-0 shrink items-center gap-2 rounded-full bg-hover px-4 text-muted hover:text-fg ${isPhone ? "h-10 flex-1 basis-0" : "h-9 w-60"}`} onClick={onOpen}>
+  const field = (
+    <button data-search-field title="Search" className={`flex min-w-0 shrink items-center gap-2 rounded-full bg-hover px-4 text-muted hover:text-fg ${above ? "" : "ml-auto"} ${isPhone ? "h-10 flex-1 basis-0" : "h-9 w-60"}`} onClick={onOpen}>
       <SearchIcon size={isPhone ? 18 : 16} className="shrink-0" />
       <span className="truncate">Search</span>
     </button>
+  );
+  // A line over the field, in its corner (the app's update, Update.tsx): the two as one column.
+  return above ? (
+    <div className="ml-auto flex min-w-0 shrink flex-col items-stretch gap-2.5">
+      {above}
+      {field}
+    </div>
+  ) : (
+    field
   );
 }
 

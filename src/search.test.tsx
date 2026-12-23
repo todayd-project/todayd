@@ -152,6 +152,15 @@ afterEach(() => {
 });
 
 describe("the field that opens search", () => {
+  it("takes a line above it, in its corner (the app's update)", async () => {
+    await act(async () => root.render(<SearchField onOpen={() => {}} above={<p data-above>Update to 0.3.0</p>} />));
+    const field = document.querySelector("[data-search-field]")!;
+    expect(field.previousElementSibling?.matches("[data-above]")).toBe(true);
+    // Its corner is the pair's: the field alone no longer pushes itself right.
+    expect(field.parentElement!.className).toContain("ml-auto");
+    expect(field.className).not.toContain("ml-auto");
+  });
+
   it("opens it at a press, as a field or as its icon alone", async () => {
     let opens = 0;
     await act(async () => root.render(<SearchField onOpen={() => opens++} />));

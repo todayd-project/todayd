@@ -10,6 +10,7 @@ mod private;
 mod search;
 #[cfg(desktop)]
 mod spelling;
+mod update;
 #[cfg(desktop)]
 mod wake;
 
@@ -208,6 +209,17 @@ const IDENTIFIER: &str = "dev.todayd.app";
 #[cfg(desktop)]
 pub fn wake_once() {
     wake::once();
+}
+
+/// `todayd --update`: installs a newer release if there is one, with no window (update.rs). False if it could not.
+#[cfg(desktop)]
+pub fn update_once() -> bool {
+    update::once(context())
+}
+
+/// The app's config and page, built in once: the app's run and `--update` both take it.
+fn context() -> tauri::Context {
+    tauri::generate_context!()
 }
 
 /// Settings for the tools the active template names, drawn from what
@@ -1600,6 +1612,7 @@ pub fn run() {
         .manage(pod::RunIds::default())
         .manage(pod::Work::default())
         .manage(search::Search::default())
+        .manage(update::Updates::default())
         // The handler reads from disk, so it runs on its own thread rather
         // than blocking the webview's.
         .register_asynchronous_uri_scheme_protocol("journal", |ctx, request, responder| {
@@ -1634,6 +1647,12 @@ pub fn run() {
             // The private pod woken at its jobs' times (app-driven jobs, WAKE-4).
             #[cfg(desktop)]
             wake::start(app.handle());
+            // The app's own updates (update.rs). Rust API only: the page gets no updater permission.
+            #[cfg(desktop)]
+            {
+                app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
+                update::start(app.handle());
+            }
             let ctx = tools::Context::per_journal(move |root| Some(todayd_core::registry::secrets_dir(config.as_deref()?, root)));
             app.manage(Runner::new(emit, Arc::new(tools::find_in), runner::Limits::default(), ctx));
             let config = app.config().app.windows.first().cloned().expect("a window in tauri.conf.json");
@@ -1860,8 +1879,13 @@ pub fn run() {
             pod::agent_again,
             pod::agent_stop,
             pod::agent_requests,
+            update::update_status,
+            update::update_check,
+            update::update_install,
+            update::update_restart,
+            update::update_notes,
         ])
-        .run(tauri::generate_context!())
+        .run(context())
         .expect("error while running tauri application");
 }
 
