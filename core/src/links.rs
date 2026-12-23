@@ -234,6 +234,12 @@ fn resolve(dir: &str, target: &str) -> Option<(Kind, String)> {
     from.or_else(|| normalized("", &path).and_then(|p| classify(&p, anchor)).filter(|(kind, _)| matches!(kind, Kind::Log | Kind::Day)))
 }
 
+/// What a link's `target`, written in a file in folder `dir`, points at:
+/// `resolve`'s kind alone, for a reader of one link that needs no index.
+pub fn kind_of(dir: &str, target: &str) -> Option<Kind> {
+    resolve(dir, target).map(|(kind, _)| kind)
+}
+
 /// `path` written in folder `dir`, from the root, with `.` and `..` gone;
 /// `None` when it leaves the journal or is absolute.
 fn normalized(dir: &str, path: &str) -> Option<String> {

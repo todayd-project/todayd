@@ -12,7 +12,8 @@
 //!   comment (`<!-- shown -->`) is left out.
 //! - A link to the web or to mail keeps its target; any other (a day, a
 //!   log, a note, a heading) keeps its words only. An upload's chip goes,
-//!   words and all.
+//!   words and all, and so does a link to a log or a day at the end of
+//!   its line, which is that line's source (`without_citations`).
 //! - A picture of the journal, read by `load`, its tags taken out
 //!   (`without_tags`) and named by its content; an SVG, a picture from an
 //!   address, one `load` doesn't give and one past the room are their alt
@@ -20,7 +21,7 @@
 
 use pulldown_cmark::{CowStr, Event, Options, Parser, Tag, TagEnd};
 
-use crate::{attachments, notes, sync::sha256_hex, uploads};
+use crate::{attachments, links, notes, sync::sha256_hex, uploads};
 
 /// The most a share's description holds, in characters.
 pub const DESCRIPTION_MOST: usize = 500;
@@ -491,6 +492,8 @@ fn article(markdown: &str, id: &str, private: &Private, load: &mut dyn FnMut(&st
     // (`*_bare`); an upload's chip is skipped whole (`skipping`); a
     // comment may run over several events (`in_comment`).
     let (mut link_bare, mut image_bare, mut skipping, mut in_comment) = (false, false, false, false);
+    // The words of each link to a log or a day, as a range of `events`.
+    let (mut cite_from, mut cites): (Option<usize>, Vec<std::ops::Range<usize>>) = (None, Vec::new());
     let mut room = IMAGES_MOST;
     let mut events: Vec<Event> = Vec::new();
     for event in Parser::new_ext(markdown, Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS) {
@@ -533,13 +536,21 @@ fn article(markdown: &str, id: &str, private: &Private, load: &mut dyn FnMut(&st
                 }
             }
             Event::Start(Tag::Link { ref dest_url, .. }) if dest_url.trim_start().to_ascii_lowercase().starts_with(uploads::SCHEME) => skipping = true,
-            Event::Start(Tag::Link { ref dest_url, .. }) if !kept_link(dest_url, private) => link_bare = true,
+            Event::Start(Tag::Link { ref dest_url, .. }) if !kept_link(dest_url, private) => {
+                link_bare = true;
+                cite_from = matches!(links::kind_of(notes::FOLDER, dest_url), Some(links::Kind::Log | links::Kind::Day)).then_some(events.len());
+            }
             // A kept link's hover text is words of mine as any other.
             Event::Start(Tag::Link { link_type, dest_url, title, id: label }) => events.push(Event::Start(Tag::Link { link_type, dest_url, title: CowStr::from(private.hide(&title)), id: label })),
             // The address written out, as words or as code, where it isn't a link.
             Event::Text(words) => events.push(Event::Text(CowStr::from(private.hide(&words)))),
             Event::Code(words) => events.push(Event::Code(CowStr::from(private.hide(&words)))),
-            Event::End(TagEnd::Link) if link_bare => link_bare = false,
+            Event::End(TagEnd::Link) if link_bare => {
+                link_bare = false;
+                if let Some(from) = cite_from.take().filter(|from| *from < events.len()) {
+                    cites.push(from..events.len());
+                }
+            }
             Event::Start(Tag::Image { link_type, dest_url, title, id: label }) => {
                 let found = from_root(&dest_url).and_then(|path| load(&path)).filter(|bytes| bytes.len() <= IMAGE_MOST).and_then(|bytes| without_tags(&bytes));
                 match found {
@@ -559,12 +570,141 @@ fn article(markdown: &str, id: &str, private: &Private, load: &mut dyn FnMut(&st
         }
     }
     let mut out = String::new();
-    pulldown_cmark::html::push_html(&mut out, events.into_iter());
+    pulldown_cmark::html::push_html(&mut out, without_citations(events, &cites).into_iter());
     // A link to the web opens in a tab of its own, the note staying where
     // it is (the developer, 2026-12-19); mail stays a mail link. Only the
     // renderer writes `<a href="http`: the same letters in my text, in code
     // or in raw HTML come out escaped.
     out.replace("<a href=\"http", "<a target=\"_blank\" rel=\"noopener noreferrer\" href=\"http")
+}
+
+/// Whether `event` is part of a line's text, not what ends the line.
+fn inline(event: &Event) -> bool {
+    match event {
+        Event::Text(_) | Event::Code(_) | Event::TaskListMarker(_) => true,
+        Event::Start(tag) => matches!(tag, Tag::Emphasis | Tag::Strong | Tag::Strikethrough | Tag::Link { .. } | Tag::Image { .. }),
+        Event::End(tag) => matches!(tag, TagEnd::Emphasis | TagEnd::Strong | TagEnd::Strikethrough | TagEnd::Link | TagEnd::Image),
+        _ => false,
+    }
+}
+
+/// `events` without the sources cited at the end of a line. A note's
+/// point ends with a link to the log it was written from, its words that
+/// log's title (`…breakfast at the hotel. [Breakfast](../2026-11-08.md#07:30)`):
+/// with its target dropped the title stood after the sentence as words
+/// of it, often the sentence's own (found 2026-12-23). So a link to a log
+/// or a day (`cites`, each one's words as a range of `events`) goes whole
+/// where nothing but links, commas and brackets is between it and the end
+/// of its line; a link to the web among them stays. One in a sentence
+/// keeps its words, and so does a line that is nothing but such links (a
+/// list of days is what that line says).
+fn without_citations<'a>(events: Vec<Event<'a>>, cites: &[std::ops::Range<usize>]) -> Vec<Event<'a>> {
+    if cites.is_empty() {
+        return events;
+    }
+    // What may stand between two links and after the last, and what may
+    // stand before the first: a bracket or a full stop there closes the
+    // sentence before, and is its own.
+    let between = |text: &str| text.chars().all(|c| c.is_whitespace() || [',', ';', '·', '(', ')', '.'].contains(&c));
+    let before = |c: char| c.is_whitespace() || [',', ';', '·', '('].contains(&c);
+    let mut dropped = vec![false; events.len()];
+    let mut changed: Vec<Option<String>> = vec![None; events.len()];
+    let mut added: Vec<String> = vec![String::new(); events.len() + 1];
+    let mut start = 0;
+    while start < events.len() {
+        if !inline(&events[start]) {
+            start += 1;
+            continue;
+        }
+        let end = (start..events.len()).find(|&i| !inline(&events[i])).unwrap_or(events.len());
+        // Back from the line's end over links and what is between them.
+        let (mut at, mut first, mut cited, mut kept, mut closed, mut stopped) = (end, end, false, Vec::new(), false, false);
+        while at > start {
+            if let Some(cite) = cites.iter().find(|c| c.end == at && c.start >= start) {
+                (at, first, cited) = (cite.start, cite.start, true);
+            } else if matches!(events[at - 1], Event::End(TagEnd::Link)) {
+                let Some(from) = (start..at).rev().find(|&i| matches!(events[i], Event::Start(Tag::Link { .. }))) else { break };
+                kept.push(from..at);
+                (at, first) = (from, from);
+            } else if let Event::Text(text) = &events[at - 1] && between(text) {
+                // What follows the last link: no link is found yet.
+                if first == end {
+                    closed |= text.contains(')');
+                    stopped |= text.contains('.');
+                }
+                at -= 1;
+            } else {
+                break;
+            }
+        }
+        let line = start..end;
+        start = end;
+        if !cited {
+            continue;
+        }
+        kept.reverse();
+        // The words before the first link lose the comma or the bracket that led to it.
+        let (mut head, mut opened, mut trimmed) = (first, false, Vec::new());
+        while head > line.start {
+            let Event::Text(text) = &events[head - 1] else { break };
+            let rest = text.trim_end_matches(before);
+            opened |= text[rest.len()..].contains('(');
+            trimmed.push((head - 1, rest.to_owned()));
+            if !rest.is_empty() {
+                break;
+            }
+            head -= 1;
+        }
+        // A line of nothing but its links stays as it is.
+        let said = |i: usize| !matches!(events[i], Event::TaskListMarker(_)) && !trimmed.iter().any(|(at, rest)| *at == i && rest.is_empty());
+        if !(line.start..first).any(said) {
+            continue;
+        }
+        for (at, rest) in trimmed {
+            match rest.is_empty() {
+                true => dropped[at] = true,
+                false => changed[at] = Some(rest),
+            }
+        }
+        for i in first..line.end {
+            dropped[i] = !kept.iter().any(|link| link.contains(&i));
+        }
+        let wrapped = opened && closed && !kept.is_empty();
+        for (n, link) in kept.iter().enumerate() {
+            added[link.start].push_str(match (n, wrapped) {
+                (0, true) => " (",
+                (0, false) => " ",
+                _ => ", ",
+            });
+        }
+        if wrapped {
+            added[line.end].push(')');
+        }
+        // A full stop after the links was the sentence's, when it had none.
+        let ended = (line.start..first).rev().find(|&i| !dropped[i]).is_some_and(|i| match (&changed[i], &events[i]) {
+            (Some(text), _) => text.ends_with(['.', '!', '?', '。']),
+            (None, Event::Text(text)) => text.ends_with(['.', '!', '?', '。']),
+            _ => false,
+        });
+        if stopped && (!kept.is_empty() || !ended) {
+            added[line.end].push('.');
+        }
+    }
+    let mut out = Vec::with_capacity(events.len());
+    for (i, event) in events.into_iter().enumerate() {
+        if !added[i].is_empty() {
+            out.push(Event::Text(CowStr::from(std::mem::take(&mut added[i]))));
+        }
+        match changed[i].take() {
+            Some(text) => out.push(Event::Text(CowStr::from(text))),
+            None if dropped[i] => {}
+            None => out.push(event),
+        }
+    }
+    if let Some(last) = added.pop().filter(|last| !last.is_empty()) {
+        out.push(Event::Text(CowStr::from(last)));
+    }
+    out
 }
 
 fn image_name(bytes: &[u8], ext: &str) -> String {
@@ -853,6 +993,49 @@ mod tests {
         assert_eq!(asked, ["attachments/2026-11-08/gate.png", "attachments/2026-11-08/plan.svg"]);
         // A task list stays one.
         assert!(html.contains("type=\"checkbox\""), "{html}");
+    }
+
+    #[test]
+    fn a_source_cited_at_a_lines_end_is_not_on_the_page() {
+        let note = "---\ntitle: Harbour week\n---\n\n## Days\n\n\
+            - Morning: breakfast at the inn. [Breakfast](../2026-11-08.md#07:30)\n\
+            - **Ten o'clock, the old town:** [The walk settled](../2026-11-09.md#21:10)\n\
+            \x20 - Through the north gate.\n\
+            - Dinner at the quay (table for six). [The plan](../2026-11-09.md#11:53), [Booked](../2026-11-09.md#13:29)\n\
+            - The ferry is cheap. [Fares](https://example.com/fares), [Ferry notes](../2026-11-10.md#09:00)\n\
+            - The fort closes early ([Hours](https://example.com/hours), [Fort](../2026-11-10.md)).\n\
+            - A map of it. ([Map found](../2026-11-11.md#08:00))\n\
+            - As [the first day](../2026-11-08.md) showed, mornings are quiet.\n\
+            - Read with [Other harbours](Other%20harbours.md)\n\
+            - [The whole of the ninth](../2026-11-09.md)\n\
+            - [ ] pack the lamp [Packing](../2026-11-12.md#10:00)\n\n\
+            Two lines of one paragraph, the first cited. [First line](../2026-11-12.md#10:05)\n\
+            The second is not.\n\n\
+            | Day | What |\n|---|---|\n| Sat | the market [Market](../2026-11-13.md#09:00) |\n\n\
+            ![the gate](../attachments/2026-11-08/gate.png) <!-- shown --> ([Gate photo](../2026-11-08.md#12:00))\n";
+        let html = page("Harbour week", note, "", ID, &mut load).unwrap().html;
+        // The words of a source at a line's end are gone, with the comma or the brackets that held them.
+        for gone in ["Breakfast", "The walk settled", "The plan", "Booked", "Ferry notes", ">Fort<", "Fort)", "Map found", "Packing", "First line", "Market<", "Gate photo", "()", ", <", ",<", "2026-11"] {
+            assert!(!html.contains(gone), "{gone}: {html}");
+        }
+        for kept in [
+            "<li>Morning: breakfast at the inn.</li>",
+            "<strong>Ten o'clock, the old town:</strong>\n<ul>",
+            "<li>Dinner at the quay (table for six).</li>",
+            "The ferry is cheap. <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://example.com/fares\">Fares</a></li>",
+            "The fort closes early (<a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://example.com/hours\">Hours</a>).</li>",
+            "<li>A map of it.</li>",
+            // In a sentence, to a note, and a line of nothing else: the words stay.
+            "As the first day showed, mornings are quiet.",
+            "Read with Other harbours",
+            "<li>The whole of the ninth</li>",
+            "pack the lamp</li>",
+            "the first cited.\nThe second is not.",
+            "<td>the market</td>",
+            "alt=\"the gate\" /></p>",
+        ] {
+            assert!(html.contains(kept), "{kept}: {html}");
+        }
     }
 
     #[test]
