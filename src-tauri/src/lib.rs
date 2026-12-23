@@ -1,4 +1,5 @@
 mod links;
+mod local;
 #[cfg(desktop)]
 mod menu;
 mod notifications;
@@ -1879,6 +1880,10 @@ pub fn run() {
             pod::agent_again,
             pod::agent_stop,
             pod::agent_requests,
+            local::local_agent,
+            local::local_ask,
+            local::local_agent_settings,
+            local::local_agent_set,
             update::update_status,
             update::update_check,
             update::update_install,

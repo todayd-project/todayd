@@ -130,6 +130,9 @@ export type SectionView = {
   except: string[];
 };
 
+/** A local journal's agent: a program on this computer (`program`, its id; `title`, its name). */
+export type LocalAgent = { id: string; name: string; program: string; title: string };
+
 export type Prefs = {
   /** The note's text size in CSS pixels (12 to 28). */
   text_size: number;
@@ -1420,6 +1423,13 @@ export const api = {
   storageDisconnect: () => invoke<StorageInfo>("storage_disconnect"),
   /** The open journal's pod's agent. Rejects with `not_connected` for a journal with no pod. */
   agentStatus: () => invoke<AgentInfo>("agent_status"),
+  /**
+   * The agent of the open journal when it is a local one with a program picked on this computer
+   * (docs/epics/local-agent.md): its id and name, as a pod's agent's; `null` for a pod's journal, or with none picked.
+   */
+  localAgent: () => invoke<LocalAgent | null>("local_agent"),
+  /** Starts the picked program on each request of the day `date` that was sent. Nothing for a pod's journal. */
+  localAsk: (date: string) => invoke<void>("local_ask", { date }),
   /** Names the agent, picks its model or sends its key to the pod; rejects with `agent` and why. */
   agentChange: (change: AgentChange) => invoke<AgentInfo>("agent_change", { change }),
   /** Has the pod call the agent's model once; how it went is in `check`. */

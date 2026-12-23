@@ -462,6 +462,12 @@ pub(crate) async fn wake_device_pod(dir: &Path, wait: std::time::Duration) -> Re
     Client::new(&pod.address, &token)?.wake(wait).await
 }
 
+/// Whether the journal at `root` is a pod's: one with none is answered on
+/// this computer (local.rs).
+pub(crate) fn has_pod(dir: &Path, root: &Path) -> bool {
+    link(dir, root).is_some()
+}
+
 fn link(dir: &Path, root: &Path) -> Option<Link> {
     let (key, sync_state) = {
         let _moving = MOVING.lock().unwrap();
@@ -1324,6 +1330,9 @@ pub async fn note_undo(app: AppHandle, state: State<'_, AppState>, name: String)
 /// at `created`, after its answer failed (AGT-3).
 #[tauri::command]
 pub async fn agent_again(app: AppHandle, state: State<'_, AppState>, date: String, entry: usize, created: String) -> Result<()> {
+    if crate::local::is_local(&app, state.journal()?.root()) {
+        return crate::local::again(&app, state, &date, &created).await;
+    }
     open_client(&app, &state).await?.ask_again(&date, entry, &created).await
 }
 
@@ -1331,6 +1340,11 @@ pub async fn agent_again(app: AppHandle, state: State<'_, AppState>, date: Strin
 /// `entry`, created at `created`.
 #[tauri::command]
 pub async fn agent_stop(app: AppHandle, state: State<'_, AppState>, date: String, entry: usize, created: String) -> Result<()> {
+    let root = state.journal()?.root().to_owned();
+    if crate::local::is_local(&app, &root) {
+        crate::local::stop(&root, &date, &created);
+        return Ok(());
+    }
     open_client(&app, &state).await?.stop_answer(&date, entry, &created).await
 }
 

@@ -17,7 +17,7 @@ png = "0.18"
 # Plugin runs (runner.rs): the timers for limits and event batching, and the
 # channel from a plugin to its run. The runtime itself is the caller's.
 # `net`: looking up a pod's name before sending it plain HTTP (sync/client.rs).
-tokio = { workspace = true, features = ["net"] }
+tokio = { workspace = true, features = ["net", "process", "io-util"] }
 # Lets the Plugin trait have an async method and still be used as `dyn Plugin`.
 async-trait = "0.1"
 # The plugins' shared HTTP client (plugins/mod.rs, `Context`); rustls, so no

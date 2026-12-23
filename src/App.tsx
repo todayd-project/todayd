@@ -201,10 +201,29 @@ export default function App() {
     (info: AgentInfo) => setAuthors((was) => (was[info.id] === info.name ? was : { ...was, [info.id]: info.name })),
     [],
   );
+  /** The open journal is a local one with an agent program picked: Send asks it, so no way to a pod is offered. */
+  const localAgent = useRef(false);
   useEffect(() => {
     if (!podLink.connected) {
-      setAuthors({});
-      return;
+      // A local journal's agent is a program on this computer, if one is picked (docs/epics/local-agent.md).
+      let current = true;
+      const ask = () =>
+        api.localAgent().then(
+          (agent) => {
+            if (!current) return;
+            localAgent.current = agent !== null;
+            setAuthors(agent ? { [agent.id]: agent.name } : {});
+            if (agent) setWayToPod(null);
+          },
+          () => {},
+        );
+      void ask();
+      window.addEventListener("focus", ask);
+      return () => {
+        current = false;
+        localAgent.current = false;
+        window.removeEventListener("focus", ask);
+      };
     }
     if (!podLink.online) return;
     let current = true;
@@ -828,7 +847,11 @@ export default function App() {
     // folder were about 1.3 s before the pod saw any request (2026-12-19). With no pod the sync says so, unheard.
     if (sent) {
       void flush()
-        .then(() => api.podSync())
+        .then(() => {
+          // A local journal's request starts its program here (docs/epics/local-agent.md); a pod's journal does nothing of it.
+          void api.localAsk(s.date).catch(() => {});
+          return api.podSync();
+        })
         .catch(() => {});
       return;
     }
@@ -1696,7 +1719,7 @@ export default function App() {
 
   /** With no pod, a `//` post is shown the way to one (send.ts): settings' Pod, the join's form on a device with none. */
   function podWay(connected: boolean) {
-    setWayToPod(connected ? null : () => openSettingsRef.current("join"));
+    setWayToPod(connected || localAgent.current ? null : () => openSettingsRef.current("join"));
   }
 
   /**
