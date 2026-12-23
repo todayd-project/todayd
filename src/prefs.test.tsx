@@ -60,4 +60,14 @@ describe("the text size", () => {
     await act(async () => setPref("text_size", 20));
     expect([page().getPropertyValue("--text-size"), page().fontSize]).toEqual(["20px", "20px"]);
   });
+
+  it("leaves the room around a phone's text as it is, and a computer's growing with it", async () => {
+    phone = false;
+    await open();
+    expect(page().getPropertyValue("--spacing")).toBe("");
+    phone = true;
+    await act(async () => setPref("text_size", 20));
+    expect(page().getPropertyValue("--spacing")).toBe("4px");
+    page().removeProperty("--spacing");
+  });
 });

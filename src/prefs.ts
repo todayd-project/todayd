@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type Prefs } from "./api";
 import { setTwelveHour } from "./clock";
+import { isPhone } from "./device";
 
 // This computer's preferences (text size, theme, colour set; prefs.rs)
 // applied to the page: the theme as `data-theme` and the colour set as
@@ -47,6 +48,11 @@ export function usePrefs(onError: (e: unknown) => void) {
     // its web view no longer takes the phone's font scale (MainActivity.kt; the developer,
     // 2026-12-22: the note grew with the setting and the pane's lists of days and notes stayed small).
     root.style.fontSize = `${prefs.text_size}px`;
+    // On a phone the room around the text stays as it is at any size: Tailwind's padding, gaps
+    // and widths are multiples of `--spacing`, a quarter rem, so held at 4px they don't grow with
+    // the letters (the developer, 2026-12-23: the pane's rows stood further apart since the page's
+    // size followed the setting). A computer's grow with its text, as since 2026-12-07.
+    if (isPhone) root.style.setProperty("--spacing", "4px");
   }, [dark, prefs.palette, prefs.text_size]);
 
   async function setPref<K extends keyof Prefs>(key: K, value: Prefs[K]) {
