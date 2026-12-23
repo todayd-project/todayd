@@ -30,8 +30,12 @@
      reminders): 48 times the text's size, so a line holds about as many
      characters at any size; 816px at 17. It was 814px at every size until
      2026-12-11, so larger text meant fewer words a line. A cap: a window
-     with less room gives the column what it has. */
-  --page-width: calc(var(--text-size) * 48);
+     with less room gives the column what it has. In a wide window it grows
+     a little, to 52 times (884px at 17), by a third of what the window has
+     past 82 times the text's size: all of it from 94 times, 1598px at 17
+     (the developer, 2026-12-23, of a Mac's window 1700px wide: the room
+     left each side made the text look crowded). */
+  --page-width: clamp(calc(var(--text-size) * 48), calc(var(--text-size) * 48 + (100vw - var(--text-size) * 82) / 3), calc(var(--text-size) * 52));
   /* The room kept each side of the text inside the column, on a computer:
      34px in a window 1000px wide or more, less in a narrower one, down to
      16px at 700px. A phone's are its own, set where they are used. */

@@ -211,3 +211,20 @@ describe("where a link goes", () => {
     expect(titles()).toEqual([]);
   });
 });
+
+describe("a list's items", () => {
+  it("have room above each but the first, on the cursor's line too", async () => {
+    const doc = "Shopping:\n\n- milk\n- eggs\n  - brown\n  - white\n- tea\n\nDone.\n\n1. one\n2. two";
+    const view = new EditorView({
+      state: EditorState.create({ doc, selection: { anchor: doc.indexOf("eggs") }, extensions: [markdown({ base: markdownLanguage }), hideMarkup] }),
+      parent: document.body,
+    });
+    views.push(view);
+    const spaced = () => [...view.contentDOM.querySelectorAll(".cm-line.cm-md-item")].map((l) => l.textContent);
+    expect(spaced()).toEqual(["• eggs", "  • white", "• tea", "2. two"]);
+    // Written in, the cursor's line shows its `-` and keeps its room.
+    view.contentDOM.dispatchEvent(new FocusEvent("focus"));
+    await settled();
+    expect(spaced()).toEqual(["- eggs", "  • white", "• tea", "2. two"]);
+  });
+});

@@ -74,7 +74,8 @@ pub struct Prefs {
     pub clock_12: bool,
     /// The left pane pinned: open at all times on a wide window, not hidden
     /// after the note is used, or by Esc. Unpinned, it hides as
-    /// before.
+    /// before. Pinned until the pin button says otherwise, so a new install
+    /// starts with the pane open.
     pub pane_pinned: bool,
     /// The day list shows its latest `days_shown` days, the rest folded
     /// under a row "Earlier"; unfolded, every day. The fold is kept.
@@ -87,7 +88,7 @@ pub struct Prefs {
 
 impl Default for Prefs {
     fn default() -> Self {
-        Self { text_size: DEFAULT_TEXT_SIZE, theme: "system".into(), palette: DEFAULT_PALETTE.into(), section_view: SectionView::default(), wake_closed: true, clock_12: false, pane_pinned: false, days_folded: true, days_shown: DEFAULT_DAYS_SHOWN, recent_folded: false }
+        Self { text_size: DEFAULT_TEXT_SIZE, theme: "system".into(), palette: DEFAULT_PALETTE.into(), section_view: SectionView::default(), wake_closed: true, clock_12: false, pane_pinned: true, days_folded: true, days_shown: DEFAULT_DAYS_SHOWN, recent_folded: false }
     }
 }
 
@@ -190,10 +191,13 @@ mod tests {
         let dir = TempDir::new().unwrap();
         set_value(dir.path(), "last_journal", json!("/home/me/My Journal")).unwrap();
         let prefs = set(dir.path(), THEME, json!("light")).unwrap();
-        assert_eq!(prefs, Prefs { text_size: 16, theme: "light".into(), palette: "paper".into(), section_view: SectionView::default(), wake_closed: true, clock_12: false, pane_pinned: false, days_folded: true, days_shown: 21, recent_folded: false });
+        assert_eq!(prefs, Prefs { text_size: 16, theme: "light".into(), palette: "paper".into(), section_view: SectionView::default(), wake_closed: true, clock_12: false, pane_pinned: true, days_folded: true, days_shown: 21, recent_folded: false });
         assert!(set(dir.path(), CLOCK_12, json!(true)).unwrap().clock_12);
         assert_eq!(set(dir.path(), PALETTE, json!("dusk")).unwrap().palette, "dusk");
         assert!(set(dir.path(), PALETTE, json!("neon")).is_err());
+        // The pane is pinned until it is unpinned, and a later start reads it unpinned.
+        assert!(read(dir.path()).pane_pinned);
+        assert!(!set(dir.path(), PANE_PINNED, json!(false)).unwrap().pane_pinned && !read(dir.path()).pane_pinned);
         assert!(set(dir.path(), PANE_PINNED, json!(true)).unwrap().pane_pinned);
         assert!(set(dir.path(), PANE_PINNED, json!("yes")).is_err());
         // The day list's fold, and how many days it shows: kept within its bounds.

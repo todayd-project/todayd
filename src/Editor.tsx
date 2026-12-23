@@ -68,6 +68,12 @@ const NO_IMAGES_IN_MEMORY = "Images belong to a day, not to the agent's memory."
 // options. There is deliberately no `basicSetup` here: that bundle adds line
 // numbers and code-folding gutters, which suit code more than prose.
 
+// How far apart the lines of what I write and of the agent's answers are set,
+// as a multiple of the text's size. 1.55 until 2026-12-23 (the developer, from
+// the Mac: the text a little tight; 1.7 was tried and was too roomy); an
+// article keeps its own 1.75.
+const LINE_HEIGHT = "1.6";
+
 const theme = EditorView.theme(
   {
     "&": {
@@ -87,7 +93,7 @@ const theme = EditorView.theme(
     // scrollbar, it sat half a scrollbar to the left, the title starting right
     // of the text and a note's times ending past it (the developer's
     // screenshot, 2026-11-19). A phone's scrollbar takes no room.
-    ".cm-scroller": { fontFamily: "var(--font-sans)", lineHeight: "1.55", ...(isPhone ? {} : { scrollbarGutter: "stable both-edges" }) },
+    ".cm-scroller": { fontFamily: "var(--font-sans)", lineHeight: LINE_HEIGHT, ...(isPhone ? {} : { scrollbarGutter: "stable both-edges" }) },
     // A centred column of readable width, with room to scroll past the end.
     // A phone has no width to spare: the text starts 13px in and stops 13px
     // short of the right edge (with the 2px the lines have each side). Until
@@ -95,7 +101,7 @@ const theme = EditorView.theme(
     // margin on the left", "left and right margins differ"); the reminders'
     // view (ReminderView.tsx) keeps the same.
     ".cm-content": {
-      // 48 times the text's size (`--page-width`, index.css): 816px at 17. It was
+      // 48 times the text's size, to 52 in a wide window (`--page-width`, index.css): 816px to 884px at 17. It was
       // 814px at any size until 2026-12-11, and 740 until 2026-11-07.
       maxWidth: "var(--page-width)",
       margin: "0 auto",
@@ -328,7 +334,7 @@ const theme = EditorView.theme(
     ".cm-note-fold button[aria-expanded=true]": { color: "var(--color-fg)", backgroundColor: "var(--color-hover)" },
     // The agent's answer as it writes it, or why it couldn't (answers.ts):
     // drawn as its replies are, the text as it comes.
-    ".cm-answer-text": { padding: "0 2px 0 6px", whiteSpace: "pre-wrap", lineHeight: "1.55" },
+    ".cm-answer-text": { padding: "0 2px 0 6px", whiteSpace: "pre-wrap", lineHeight: LINE_HEIGHT },
     ".cm-answer-note": { fontStyle: "italic" },
     ".cm-answer-failed": { color: "var(--color-muted)" },
     // Send under a request to the agent (send.ts): a filled button with a
@@ -766,6 +772,8 @@ const theme = EditorView.theme(
     // bullet a dot.
     ".cm-md-quote": { borderLeft: "3px solid var(--color-muted)", paddingLeft: "12px" },
     ".cm-md-bullet": { color: "var(--color-muted)" },
+    // A list's item after its first (markup.ts): room above it, inside the line, so a thread's bar and a section's card run on.
+    ".cm-line.cm-md-item": { paddingTop: "0.35em" },
     // A reminder's context link, as an icon (markup.ts).
     ".cm-md-context": {
       display: "inline-flex",

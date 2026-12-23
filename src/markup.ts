@@ -369,6 +369,10 @@ const hide = Decoration.replace({});
 const done = Decoration.mark({ class: "cm-md-done" });
 const bullet = Decoration.replace({ widget: new BulletWidget() });
 const quoteLine = Decoration.line({ class: "cm-md-quote" });
+// A list's item after its first: a little room above it, so that items of
+// several lines read apart (Editor.tsx). On the cursor's line too, or the
+// items would shift as the cursor passes.
+const itemLine = Decoration.line({ class: "cm-md-item" });
 
 /** Draws every line, the cursor's too: I'm reading, not writing (see the top). */
 const setReading = StateEffect.define<boolean>();
@@ -430,6 +434,10 @@ export function build(view: Pick<EditorView, "state" | "visibleRanges">): { deco
       enter: (n) => {
         // Code blocks keep everything, fences included.
         if (n.name === "FencedCode" || n.name === "CodeBlock") return false;
+        if (n.name === "ListItem") {
+          if (n.node.prevSibling?.name === "ListItem") shown.push(itemLine.range(doc.lineAt(n.from).from));
+          return;
+        }
         if (n.name === "QuoteMark") {
           if (!isActive(n.from)) {
             const line = doc.lineAt(n.from);

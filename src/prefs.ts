@@ -9,6 +9,9 @@ import { setTwelveHour } from "./clock";
 // editor's font size reads, and as the page's own font size, which the rest
 // of the app is sized from. Changing either restyles the open note in place.
 
+// What is shown until the saved preferences are read. The pane's pin is off
+// here though a new install has it on (prefs.rs): on, the pane would open
+// before an unpinned pane's preference is read, and stay.
 const DEFAULTS: Prefs = { text_size: 16, theme: "system", palette: "paper", section_view: { hidden_by_default: false, except: [] }, wake_closed: true, clock_12: false, pane_pinned: false, days_folded: true, days_shown: 21, recent_folded: false };
 
 /** Matches when the desktop asks for a dark look (GTK's dark preference on Linux). */

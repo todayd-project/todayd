@@ -21,6 +21,9 @@ describe("a merge this device didn't press", () => {
   it("isn't offered when it is old", () => {
     const now = 1_800_000_000;
     expect(offersUndo("Kotor trip", now - OFFERED_FOR - 1, now)).toBe(false);
+    // A day: one of last night is offered in the morning, one of the morning before isn't.
+    expect(offersUndo("Kotor trip", now - 12 * 3600, now)).toBe(true);
+    expect(offersUndo("Kotor trip", now - 25 * 3600, now)).toBe(false);
   });
 
   it("is offered when what is kept can't be read", () => {

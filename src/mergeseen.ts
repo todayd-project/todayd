@@ -6,8 +6,12 @@
 
 const KEY = "todayd.mergeSeen";
 const KEPT = 300;
-/** An older merge isn't offered: its line would only be news on a note not opened since. */
-export const OFFERED_FOR = 7 * 24 * 3600;
+/**
+ * An older merge isn't offered: its line would only be news on a note not
+ * opened since. A day; a week until 2026-12-23 (the developer, of a merge of
+ * the day before whose line came on a device that hadn't opened the note).
+ */
+export const OFFERED_FOR = 24 * 3600;
 
 function read(): Record<string, number> {
   try {
