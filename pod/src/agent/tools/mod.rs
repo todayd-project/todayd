@@ -26,6 +26,7 @@
 //! (Q2): the scope holds because these are the only tools.
 
 mod calendar;
+pub mod data;
 mod days;
 mod indexes;
 mod delete;
@@ -185,6 +186,12 @@ pub trait Checked: Send + fmt::Debug {
     fn own_link(&self) -> Option<String> {
         None
     }
+    /// Whether what it gives is a skill's instructions, not something of
+    /// mine: kept out of what an address the run writes is checked against
+    /// (`Bounds::private`), since they name addresses as examples.
+    fn instructions(&self) -> bool {
+        false
+    }
 }
 
 /// What the checks hold a call to: the journal's today, the skills on,
@@ -200,6 +207,15 @@ pub struct Bounds {
     /// address in it (`web::seen`), so a text the run could have written
     /// itself must never get in: see `clean`.
     pub given: Mutex<String>,
+    /// What the run read that is mine: the request with its thread and
+    /// what came with it, and what every tool but the web's gave it (my
+    /// journal, my mail, a file I added), kept whatever the run had read
+    /// before. An address the run writes for `fetch_file` may hold no run
+    /// of it (`data::carried`).
+    pub private: Mutex<String>,
+    /// The files of data the run fetched from the web, for its Python
+    /// (`data::Fetched`): they go when the run ends.
+    pub fetched: data::Fetched,
     /// The web addresses the run's calls built in code for me to press
     /// (`Checked::own_link`): a drafted event's link to Google Calendar.
     /// `settle_links` keeps them in an answer that read outside, as it
@@ -382,7 +398,7 @@ impl Bounds {
 }
 
 /// Every tool there is.
-static ALL: [&dyn Tool; 56] = [&ReadSkill, &days::ReadDay, &days::ListDays, &search::SearchJournal, &edit::ProposeEdit, &delete::ProposeDelete, &photos::ViewImage, &subtitle::SetSubtitle, &addendum::SetAddendum, &addendum::DeleteAddendum, &web::WebSearch, &web::FetchPage, &articles::ListArticles, &articles::ReadArticle, &articles::KeepArticle, &web::Research, &python::RunPython, &post::AddEntry, &post::ReplyInThread, &web::SaveImage, &calendar::ReadCalendar, &calendar::DraftEvent, &markets::ReadMarkets, &reminders::ListReminders, &reminders::AddReminder, &reminders::ChangeReminder, &jobs::ListJobs, &jobs::AddJob, &jobs::ChangeJob, &memory::Remember, &notes::ListNotes, &notes::ReadNote, &new_note::CreateNote, &notes::SetNote, &notes::AddToNote, &notes::RemoveFromNote, &notes::MergeNote, &notes::EditNote, &notes::MoveContent, &indexes::ListIndexes, &indexes::FileInIndex, &indexes::CreateIndex, &workflow::StartWorkflow, &workflow::SteerWorkflow, &workflow::ListWorkflows, &template::ReadTemplate, &template::ProposeTemplateChange, &skill::ProposeSkillChange, &uploads::ListUpload, &uploads::ReadUpload, &workflow::RunCalls, &workflow::UndoWorkflow, &mail::SearchMail, &mail::ReadMail, &mail::ReadMailAttachment, &mail::DraftMail];
+static ALL: [&dyn Tool; 57] = [&ReadSkill, &days::ReadDay, &days::ListDays, &search::SearchJournal, &edit::ProposeEdit, &delete::ProposeDelete, &photos::ViewImage, &subtitle::SetSubtitle, &addendum::SetAddendum, &addendum::DeleteAddendum, &web::WebSearch, &web::FetchPage, &articles::ListArticles, &articles::ReadArticle, &articles::KeepArticle, &web::Research, &python::RunPython, &data::FetchFile, &post::AddEntry, &post::ReplyInThread, &web::SaveImage, &calendar::ReadCalendar, &calendar::DraftEvent, &markets::ReadMarkets, &reminders::ListReminders, &reminders::AddReminder, &reminders::ChangeReminder, &jobs::ListJobs, &jobs::AddJob, &jobs::ChangeJob, &memory::Remember, &notes::ListNotes, &notes::ReadNote, &new_note::CreateNote, &notes::SetNote, &notes::AddToNote, &notes::RemoveFromNote, &notes::MergeNote, &notes::EditNote, &notes::MoveContent, &indexes::ListIndexes, &indexes::FileInIndex, &indexes::CreateIndex, &workflow::StartWorkflow, &workflow::SteerWorkflow, &workflow::ListWorkflows, &template::ReadTemplate, &template::ProposeTemplateChange, &skill::ProposeSkillChange, &uploads::ListUpload, &uploads::ReadUpload, &workflow::RunCalls, &workflow::UndoWorkflow, &mail::SearchMail, &mail::ReadMail, &mail::ReadMailAttachment, &mail::DraftMail];
 
 /// No tool is `strict` (2026-11-06): Anthropic compiles a grammar for a
 /// request's strict tool schemas before it answers, which took 25 to 50 s
@@ -415,6 +431,8 @@ fn offered(bounds: &Bounds) -> Vec<&'static dyn Tool> {
         .copied()
         .filter(|tool| if tool.name() == ReadSkill.name() { !skills.is_empty() } else { skills.iter().any(|s| s.tools.iter().any(|t| t == tool.name())) })
         .filter(|tool| bounds.thread.is_some() || !tool.needs_thread())
+        // A file of data comes with Python, whose guide names it, and goes online: not with the web off.
+        .filter(|tool| tool.name() != data::FetchFile.name() || skills.iter().any(|s| s.name == "web"))
         .filter(|tool| !bounds.suggests_only || tool.lands() == Lands::Read || tool.name() == delete::ProposeDelete.name())
         .filter(|tool| !(bounds.suggests_only || bounds.reads_only) || !tool.in_talk_only())
         // A plan reads, looks things up on the web and computes, when those
@@ -551,7 +569,7 @@ const PART_TIME: std::time::Duration = std::time::Duration::from_secs(45);
 
 impl Scope {
     pub fn new(journal: Arc<PodJournal>, today: NaiveDate, skills: Vec<&'static Skill>, thread: Option<Arc<ThreadScope>>) -> Self {
-        Self { journal, bounds: Arc::new(Bounds { today, skills, thread, given: Mutex::default(), own_links: Mutex::default(), sources: Default::default(), researched: AtomicBool::new(false), closed: AtomicBool::new(false), round: (AtomicBool::new(true), AtomicBool::new(true)), tainted: AtomicBool::new(false), read_file: AtomicBool::new(false), read_mail: AtomicBool::new(false), note: None, reads_only: false, suggests_only: false, plan: Mutex::default(), ends: Mutex::default(), writes: Default::default(), author: None, lazy: false, loaded: Mutex::default(), parts: Mutex::default() }), online: None, agent: None, reader: None, item: String::new() }
+        Self { journal, bounds: Arc::new(Bounds { today, skills, thread, given: Mutex::default(), private: Mutex::default(), fetched: Default::default(), own_links: Mutex::default(), sources: Default::default(), researched: AtomicBool::new(false), closed: AtomicBool::new(false), round: (AtomicBool::new(true), AtomicBool::new(true)), tainted: AtomicBool::new(false), read_file: AtomicBool::new(false), read_mail: AtomicBool::new(false), note: None, reads_only: false, suggests_only: false, plan: Mutex::default(), ends: Mutex::default(), writes: Default::default(), author: None, lazy: false, loaded: Mutex::default(), parts: Mutex::default() }), online: None, agent: None, reader: None, item: String::new() }
     }
 
     /// The run is offered only the tools that read (a workflow's planning).
@@ -695,6 +713,23 @@ impl Scope {
         walk(value, &mut self.bounds.given.lock().unwrap());
     }
 
+    /// Keeps what the run read that is mine (`Bounds::private`): every
+    /// text in `value` (what the request is made of, a tool's result).
+    pub fn private(&self, value: &Value) {
+        fn walk(value: &Value, into: &mut String) {
+            match value {
+                Value::String(text) => {
+                    into.push_str(text);
+                    into.push('\n');
+                }
+                Value::Array(items) => items.iter().for_each(|v| walk(v, into)),
+                Value::Object(fields) => fields.values().for_each(|v| walk(v, into)),
+                _ => {}
+            }
+        }
+        walk(value, &mut self.bounds.private.lock().unwrap());
+    }
+
     /// The tools' definitions, as the model is given them.
     pub fn definitions(&self) -> Vec<Value> {
         shown(&self.bounds)
@@ -748,8 +783,18 @@ impl Scope {
     }
 
     /// Runs a call as `run` does, as the tool result's content: text or
-    /// blocks (an image), and whether it is an error.
+    /// blocks (an image), and whether it is an error. What any tool but
+    /// the web's gave is kept as mine (`Bounds::private`).
     pub async fn run_content(&self, call: Box<dyn Checked>) -> (Value, bool) {
+        let mine = call.on_web().is_none() && !call.instructions();
+        let (content, error) = self.ran_content(call).await;
+        if mine {
+            self.private(&content);
+        }
+        (content, error)
+    }
+
+    async fn ran_content(&self, call: Box<dyn Checked>) -> (Value, bool) {
         if let Some(call) = call.on_web() {
             let (text, error) = self.run_web(call).await;
             return (Value::String(text), error);
@@ -1051,6 +1096,27 @@ impl Scope {
         Ok(doc.on_for_model(&on, &given))
     }
 
+    /// Fetches a file of data and keeps it among the run's files
+    /// (`data::Fetched`): what the run is told of it, and its name.
+    async fn fetch_file(&self, url: &url::Url) -> Result<(String, String), String> {
+        let Some(online) = &self.online else { return Err("You can't go online here".into()) };
+        // Counted before anything is awaited: a round's calls run together.
+        if !self.bounds.fetched.take() {
+            return Err(format!("{} files are fetched in one answer, and you have them: work with those, and tell me what is still missing.", data::FILES_A_RUN));
+        }
+        let kept = match online.web.file(url).await {
+            Ok(file) => {
+                let (scope, url) = (self.clone(), url.clone());
+                tokio::task::spawn_blocking(move || data::kept(&scope.bounds.fetched, scope.journal.data_dir(), &url, &file)).await.map_err(|e| e.to_string()).and_then(|kept| kept)
+            }
+            Err(why) => Err(why),
+        };
+        if kept.is_err() {
+            self.bounds.fetched.give_back();
+        }
+        kept
+    }
+
     /// Runs a call on the web; what it gives is kept as given, so its
     /// addresses may be read next.
     async fn run_web(&self, call: web::WebCall) -> (String, bool) {
@@ -1065,6 +1131,11 @@ impl Scope {
                 }
                 ran.map(|text| (text.clone(), text))
             }
+            web::WebCall::File { url } => self.fetch_file(&url).await.map(|(text, name)| {
+                // Listed under the answer as a page read is: what was fetched, an address the run wrote too, is in sight.
+                self.read_pages(vec![(format!("Data: {name}"), url.to_string())]);
+                (text.clone(), text)
+            }),
             // The articles kept: read from the journal, and held as the web is (`tools/articles.rs`).
             web::WebCall::Articles => articles::list(&self.journal).map(|text| (text.clone(), text)),
             // A page kept at my asking, said to the agent: fetched by the pod's reader, as "Read here" does.
@@ -1149,6 +1220,10 @@ impl Checked for SkillCall {
         format!("read how to {}", self.skill.title.to_lowercase())
     }
 
+    fn instructions(&self) -> bool {
+        true
+    }
+
     fn run(&self, _: &PodJournal) -> std::io::Result<String> {
         if self.loads && !self.skill.tools.is_empty() {
             return Ok(format!("{}
@@ -1221,7 +1296,7 @@ mod tests {
     use crate::agent::skills;
 
     pub(super) fn bounds(skills: &[&str]) -> Bounds {
-        Bounds { today: NaiveDate::from_ymd_opt(2026, 11, 5).unwrap(), skills: skills.iter().map(|s| skills::find(s).unwrap()).collect(), thread: None, given: Mutex::default(), own_links: Mutex::default(), sources: Default::default(), researched: AtomicBool::new(false), closed: AtomicBool::new(false), round: (AtomicBool::new(true), AtomicBool::new(true)), tainted: AtomicBool::new(false), read_file: AtomicBool::new(false), read_mail: AtomicBool::new(false), note: None, reads_only: false, suggests_only: false, plan: Mutex::default(), ends: Mutex::default(), writes: Default::default(), author: None, lazy: false, loaded: Mutex::default(), parts: Mutex::default() }
+        Bounds { today: NaiveDate::from_ymd_opt(2026, 11, 5).unwrap(), skills: skills.iter().map(|s| skills::find(s).unwrap()).collect(), thread: None, given: Mutex::default(), private: Mutex::default(), fetched: Default::default(), own_links: Mutex::default(), sources: Default::default(), researched: AtomicBool::new(false), closed: AtomicBool::new(false), round: (AtomicBool::new(true), AtomicBool::new(true)), tainted: AtomicBool::new(false), read_file: AtomicBool::new(false), read_mail: AtomicBool::new(false), note: None, reads_only: false, suggests_only: false, plan: Mutex::default(), ends: Mutex::default(), writes: Default::default(), author: None, lazy: false, loaded: Mutex::default(), parts: Mutex::default() }
     }
 
     #[test]

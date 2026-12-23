@@ -11,6 +11,9 @@
 //! asks the agent to fetch an address with my journal in it gets a refusal,
 //! since that address appears nowhere. Its address is also checked for the
 //! public internet before the request, and again after DNS.
+//!
+//! `fetch_file` (data.rs) is the one tool that also goes to an address the
+//! run wrote, for data a program works on: what holds it instead is there.
 
 use reqwest::Url;
 use serde_json::{Value, json};
@@ -53,12 +56,15 @@ pub enum WebCall {
     /// and written into my journal (`articles::keep`); `from` the thread
     /// it was asked in.
     Keep { url: Url, from: Option<String> },
+    /// A file of data, kept whole among the run's files for its Python
+    /// (`tools/data.rs`).
+    File { url: Url },
 }
 
-/// An address the run was given, public, as a URL; or why not.
-pub(super) fn given_url(given: &str, bounds: &Bounds) -> Result<Url, String> {
+/// An address on the public internet, as a URL; or why not.
+pub(super) fn public_url(given: &str) -> Result<Url, String> {
     let with_scheme = if given.contains("://") { given.to_owned() } else { format!("https://{given}") };
-    let mut url = Url::parse(&with_scheme).map_err(|_| format!("{given} isn't a web address"))?;
+    let url = Url::parse(&with_scheme).map_err(|_| format!("{given} isn't a web address"))?;
     // Loopback passes here only to meet the run's own check (`Web::page`,
     // `Web::image`), which refuses it but for tests' fake sites.
     let loopback = match url.host() {
@@ -67,6 +73,12 @@ pub(super) fn given_url(given: &str, bounds: &Bounds) -> Result<Url, String> {
         _ => false,
     };
     web::check_url(&url, loopback).map_err(|why| format!("{given} can't be read: {why}"))?;
+    Ok(url)
+}
+
+/// An address the run was given, public, as a URL; or why not.
+pub(super) fn given_url(given: &str, bounds: &Bounds) -> Result<Url, String> {
+    let mut url = public_url(given)?;
     if !web::seen(given, &bounds.given.lock().unwrap()) {
         return Err(format!(
             "{given} wasn't given to you: use only an address from my words, a search result, or a link or image on a page you read, copied exactly. Don't make up addresses or put anything in one."
@@ -244,6 +256,11 @@ impl Checked for WebCall {
                 format!("researched “{}” with {n} search{}", research.question, if n == 1 { "" } else { "es" })
             }
             WebCall::Image { url, .. } => format!("saved an image from {}", url.host_str().unwrap_or_default().trim_start_matches("www.")),
+            WebCall::File { url } => {
+                let path = url.path().trim_end_matches('/');
+                let path = if path.chars().count() > 30 { format!("{}…", path.chars().take(30).collect::<String>()) } else { path.to_owned() };
+                format!("fetched data from {}{path}", url.host_str().unwrap_or_default().trim_start_matches("www."))
+            }
             WebCall::Articles => "read the articles I kept".into(),
             WebCall::Keep { url, .. } => format!("kept the page at {} to read", url.host_str().unwrap_or_default().trim_start_matches("www.")),
             WebCall::Article { article, part } if *part > 1 => format!("read the article “{article}”, part {part}"),
@@ -282,6 +299,7 @@ pub async fn run(call: WebCall, online: Option<&web::Online>, journal: &std::syn
         },
         // Run before here, with the agent and the run's count of parts (`Scope::run_web`, `Scope::fetch`).
         WebCall::Fetch { .. } => Err("A page can't be read from here".into()),
+        WebCall::File { .. } => Err("A file can't be fetched from here".into()),
         WebCall::Research(_) => Err("A research can't be run from here".into()),
         WebCall::Articles | WebCall::Article { .. } | WebCall::Keep { .. } => Err("An article can't be read or kept from here".into()),
         WebCall::Image { url, today } => {

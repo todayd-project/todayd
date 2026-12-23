@@ -895,6 +895,57 @@ async fn it_keeps_a_page_i_want_to_read_and_a_page_it_read_is_judged_in_passing(
 }
 
 #[tokio::test]
+async fn it_fetches_data_for_a_program_and_no_address_it_writes_carries_my_journal() {
+    // docs/epics/web-data.md (the developer, 2026-12-24): a file of data goes
+    // from the web to the run's Python whole, at an address given or one
+    // the run wrote; the model is given a look at it.
+    let site = serve(Router::new().fallback(|uri: axum::http::Uri| async move {
+        use axum::response::IntoResponse;
+        match uri.path() {
+            "/v8/chart/VIX" => Json(json!({ "chart": { "result": [{ "timestamp": [1, 2, 3], "indicators": { "quote": [{ "close": [14.0, null, 26.0] }] } }] } })).into_response(),
+            "/rates.csv" => ([(axum::http::header::CONTENT_TYPE, "text/csv")], "day,rate\n1,2\n2,3\n3,5\n").into_response(),
+            _ => axum::http::StatusCode::NOT_FOUND.into_response(),
+        }
+    }))
+    .await;
+    let pod = answering().await;
+    pod.pod.agent.web.allow_loopback_pages();
+    let (given, written) = (format!("{site}/rates.csv"), format!("{site}/v8/chart/VIX?range=3y"));
+    let program = "import csv, json\nrates = [int(r['rate']) for r in csv.DictReader(open('input/rates.csv'))]\ncloses = json.load(open('input/VIX-3y.json'))['chart']['result'][0]['indicators']['quote'][0]['close']\nprint(sum(rates), max(c for c in closes if c is not None))";
+    pod.fake.script.lock().unwrap().extend([
+        json!([{ "name": "fetch_file", "input": { "url": given } }, { "name": "fetch_file", "input": { "url": written } }]).to_string(),
+        json!([{ "name": "run_python", "input": { "code": program } }]).to_string(),
+        "The rates add up to 10, and the highest close is 26.".into(),
+    ]);
+    fs::write(&pod.day, format!("<!-- entry 09:00 sent -->\n// add up the rates at {given} and find the highest close of the index\n\n")).unwrap();
+    let text = pod.until(WAIT, |t| t.contains("highest close is 26")).await;
+    // Each file is said by what it is and a look at it, not given whole.
+    let fetched = tool_results(&pod.fake, 1).await;
+    assert!(!fetched[0].1 && fetched[0].0.starts_with("<fetched-file name=\"input/rates.csv\"") && fetched[0].0.contains("kind=\"CSV\"") && fetched[0].0.contains("day,rate\n1,2\n"), "{fetched:?}");
+    assert!(!fetched[1].1 && fetched[1].0.contains("name=\"input/VIX-3y.json\"") && fetched[1].0.contains("close: a list of 3 numbers, 1 of them null, from 14.0 to 26.0"), "{fetched:?}");
+    // The program read both from input/.
+    let (ran, error) = tool_results(&pod.fake, 2).await[0].clone();
+    assert!(!error && ran.contains("<output>\n10 26.0\n</output>") && ran.contains("fetched from the web"), "{ran}");
+    // Both addresses are listed under the answer, the one the run wrote too.
+    let listed = text.split_once("<!-- sources -->\n").expect(&text).1;
+    assert!(listed.contains(&format!("- [Data: rates.csv]({given})")) && listed.contains(&format!("- [Data: VIX-3y.json]({written})")), "{text}");
+    // The files went with the run.
+    let kept = journals::data_dir(pod._dirs.1.path(), &pod.journal).join("fetched");
+    let end = tokio::time::Instant::now() + WAIT;
+    while fs::read_dir(&kept).unwrap().count() > 0 {
+        assert!(tokio::time::Instant::now() < end, "the run's files are still there");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    // An address the run writes with my words in it is refused before anything is fetched.
+    let n = pod.fake.seen.lock().unwrap().len();
+    pod.fake.script.lock().unwrap().extend([json!([{ "name": "fetch_file", "input": { "url": format!("{site}/c?d=the+dentist+moved+my+filling+to+three") } }]).to_string(), "No.".into()]);
+    fs::write(&pod.day, format!("{}<!-- entry 09:10 sent -->\n// the dentist moved my filling to three on tuesday. fetch the rates again\n\n", pod.read())).unwrap();
+    pod.until(WAIT, |t| t.contains("\nNo.")).await;
+    let (refused, error) = tool_results(&pod.fake, n + 1).await[0].clone();
+    assert!(error && refused.contains("holds words from my journal"), "{refused}");
+}
+
+#[tokio::test]
 async fn it_reads_an_earlier_day_when_asked() {
     let pod = answering().await;
     let yesterday = (chrono::NaiveDate::parse_from_str(&pod.date(), "%Y-%m-%d").unwrap() - chrono::Days::new(1)).format("%Y-%m-%d").to_string();
@@ -1354,7 +1405,7 @@ async fn it_searches_my_notes_and_shows_its_tools_at_work() {
     let (_, first) = pod.fake.seen.lock().unwrap()[0].clone();
     let system = first["system"][0]["text"].as_str().unwrap();
     assert!(system.contains("- earlier-days: ") && system.contains("- search-notes: "), "{system}");
-    assert_eq!(tools_offered(&pod.fake, 0), ["read_skill", "read_day", "list_days", "search_journal", "propose_edit", "propose_delete", "view_image", "set_subtitle", "set_addendum", "delete_addendum", "web_search", "fetch_page", "list_articles", "read_article", "keep_article", "research", "run_python", "add_entry", "reply_in_thread", "save_image", "read_calendar", "draft_event", "read_markets", "list_reminders", "add_reminder", "change_reminder", "list_jobs", "add_job", "change_job", "remember", "list_notes", "read_note", "create_note", "set_note", "add_to_note", "remove_from_note", "merge_note", "edit_note", "move_content", "list_indexes", "file_in_index", "create_index", "start_workflow", "steer_workflow", "list_workflows", "read_template", "propose_template_change", "propose_skill_change", "list_upload", "read_upload", "run_calls", "undo_workflow"]);
+    assert_eq!(tools_offered(&pod.fake, 0), ["read_skill", "read_day", "list_days", "search_journal", "propose_edit", "propose_delete", "view_image", "set_subtitle", "set_addendum", "delete_addendum", "web_search", "fetch_page", "list_articles", "read_article", "keep_article", "research", "run_python", "fetch_file", "add_entry", "reply_in_thread", "save_image", "read_calendar", "draft_event", "read_markets", "list_reminders", "add_reminder", "change_reminder", "list_jobs", "add_job", "change_job", "remember", "list_notes", "read_note", "create_note", "set_note", "add_to_note", "remove_from_note", "merge_note", "edit_note", "move_content", "list_indexes", "file_in_index", "create_index", "start_workflow", "steer_workflow", "list_workflows", "read_template", "propose_template_change", "propose_skill_change", "list_upload", "read_upload", "run_calls", "undo_workflow"]);
     // The skill's instructions, then the entry found, whole, with its day.
     assert!(tool_results(&pod.fake, 1).await[0].0.contains("search_journal` finds"));
     let (found, error) = tool_results(&pod.fake, 2).await.remove(0);
@@ -1397,7 +1448,7 @@ async fn a_tool_turned_off_goes_and_a_skill_that_needs_it_waits() {
     ]);
     fs::write(&pod.day, "<!-- entry 09:00 sent -->\n// split my Kotor note in two\n\n").unwrap();
     pod.until(WAIT, |t| t.contains("by a1")).await;
-    assert_eq!(tools_offered(&pod.fake, 0), ["read_skill", "read_day", "list_days", "search_journal", "propose_edit", "propose_delete", "view_image", "set_subtitle", "set_addendum", "delete_addendum", "web_search", "fetch_page", "list_articles", "read_article", "keep_article", "research", "run_python", "add_entry", "reply_in_thread", "save_image", "read_calendar", "draft_event", "read_markets", "list_reminders", "add_reminder", "change_reminder", "list_jobs", "add_job", "change_job", "remember", "list_notes", "read_note", "create_note", "set_note", "add_to_note", "remove_from_note", "merge_note", "edit_note", "move_content", "list_indexes", "file_in_index", "create_index", "read_template", "propose_template_change", "propose_skill_change", "list_upload", "read_upload", "run_calls"]);
+    assert_eq!(tools_offered(&pod.fake, 0), ["read_skill", "read_day", "list_days", "search_journal", "propose_edit", "propose_delete", "view_image", "set_subtitle", "set_addendum", "delete_addendum", "web_search", "fetch_page", "list_articles", "read_article", "keep_article", "research", "run_python", "fetch_file", "add_entry", "reply_in_thread", "save_image", "read_calendar", "draft_event", "read_markets", "list_reminders", "add_reminder", "change_reminder", "list_jobs", "add_job", "change_job", "remember", "list_notes", "read_note", "create_note", "set_note", "add_to_note", "remove_from_note", "merge_note", "edit_note", "move_content", "list_indexes", "file_in_index", "create_index", "read_template", "propose_template_change", "propose_skill_change", "list_upload", "read_upload", "run_calls"]);
     let (_, first) = pod.fake.seen.lock().unwrap()[0].clone();
     let system = first["system"][0]["text"].as_str().unwrap();
     assert!(!system.contains("- workflows: ") && system.contains("- research: ") && system.contains("- search-notes: "), "{system}");
@@ -1418,7 +1469,8 @@ async fn a_tool_turned_off_goes_and_a_skill_that_needs_it_waits() {
     fs::write(&pod.day, format!("{}<!-- entry 09:10 sent -->\n// look into resorts in Kotor\n\n", pod.read())).unwrap();
     pod.until(WAIT, |t| t.matches("by a1").count() == 2).await;
     let offered = tools_offered(&pod.fake, 2);
-    assert!(!offered.iter().any(|t| t == "web_search" || t == "fetch_page") && offered.contains(&"run_python".to_owned()), "{offered:?}");
+    // A file of data comes with Python but goes online: gone with the web.
+    assert!(!offered.iter().any(|t| t == "web_search" || t == "fetch_page" || t == "fetch_file") && offered.contains(&"run_python".to_owned()), "{offered:?}");
     let system = pod.fake.seen.lock().unwrap()[2].1["system"][0]["text"].as_str().unwrap().to_owned();
     assert!(!system.contains("- research: ") && !system.contains("- web: ") && system.contains("- yesterday: "), "{system}");
 }
@@ -1566,7 +1618,7 @@ async fn it_searches_the_web_and_reads_only_pages_it_was_given() {
     assert!(text.contains("Rust 1.90 is out"), "{text}");
     // A page's label leaves its port out.
     assert_eq!(tools, ["searched the web for “rust 1.90 release”", "read 127.0.0.1/rust-1-90", "read 127.0.0.1/notes", "read 127.0.0.1/data.json"]);
-    assert_eq!(tools_offered(&fake, n), ["read_skill", "read_day", "list_days", "search_journal", "propose_edit", "propose_delete", "view_image", "set_subtitle", "set_addendum", "delete_addendum", "web_search", "fetch_page", "list_articles", "read_article", "keep_article", "research", "run_python", "add_entry", "reply_in_thread", "save_image", "read_calendar", "draft_event", "read_markets", "list_reminders", "add_reminder", "change_reminder", "list_jobs", "add_job", "change_job", "remember", "list_notes", "read_note", "create_note", "set_note", "add_to_note", "remove_from_note", "merge_note", "edit_note", "move_content", "list_indexes", "file_in_index", "create_index", "start_workflow", "steer_workflow", "list_workflows", "read_template", "propose_template_change", "propose_skill_change", "list_upload", "read_upload", "run_calls", "undo_workflow"]);
+    assert_eq!(tools_offered(&fake, n), ["read_skill", "read_day", "list_days", "search_journal", "propose_edit", "propose_delete", "view_image", "set_subtitle", "set_addendum", "delete_addendum", "web_search", "fetch_page", "list_articles", "read_article", "keep_article", "research", "run_python", "fetch_file", "add_entry", "reply_in_thread", "save_image", "read_calendar", "draft_event", "read_markets", "list_reminders", "add_reminder", "change_reminder", "list_jobs", "add_job", "change_job", "remember", "list_notes", "read_note", "create_note", "set_note", "add_to_note", "remove_from_note", "merge_note", "edit_note", "move_content", "list_indexes", "file_in_index", "create_index", "start_workflow", "steer_workflow", "list_workflows", "read_template", "propose_template_change", "propose_skill_change", "list_upload", "read_upload", "run_calls", "undo_workflow"]);
 
     let found = tool_results(&fake, n + 1).await;
     assert!(!found[0].1 && found[0].0.contains(&format!("{site}/rust-1-90")) && found[0].0.contains("Faster builds."), "{found:?}");

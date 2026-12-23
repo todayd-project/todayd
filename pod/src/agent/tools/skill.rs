@@ -142,7 +142,7 @@ mod tests {
     use std::sync::{Arc, Mutex, atomic::AtomicBool};
 
     fn bounds(author: Option<&str>) -> Bounds {
-        Bounds { today: NaiveDate::from_ymd_opt(2026, 11, 12).unwrap(), skills: skills::on(&[]), thread: Some(Arc::new(super::super::ThreadScope::new(&todayd_core::daylog::DayLog::parse("<!-- entry 09:00 -->\nhi\n").entries[0]))), given: Mutex::default(), own_links: Mutex::default(), sources: Default::default(), researched: AtomicBool::new(false), parts: Default::default(), closed: AtomicBool::new(false), round: (AtomicBool::new(true), AtomicBool::new(true)), tainted: AtomicBool::new(false), read_file: AtomicBool::new(false), read_mail: AtomicBool::new(false), note: None, reads_only: false, suggests_only: false, plan: Mutex::default(), ends: Mutex::default(), writes: Default::default(), author: author.map(str::to_owned), lazy: false, loaded: Mutex::default() }
+        Bounds { today: NaiveDate::from_ymd_opt(2026, 11, 12).unwrap(), skills: skills::on(&[]), thread: Some(Arc::new(super::super::ThreadScope::new(&todayd_core::daylog::DayLog::parse("<!-- entry 09:00 -->\nhi\n").entries[0]))), given: Mutex::default(), private: Mutex::default(), fetched: Default::default(), own_links: Mutex::default(), sources: Default::default(), researched: AtomicBool::new(false), parts: Default::default(), closed: AtomicBool::new(false), round: (AtomicBool::new(true), AtomicBool::new(true)), tainted: AtomicBool::new(false), read_file: AtomicBool::new(false), read_mail: AtomicBool::new(false), note: None, reads_only: false, suggests_only: false, plan: Mutex::default(), ends: Mutex::default(), writes: Default::default(), author: author.map(str::to_owned), lazy: false, loaded: Mutex::default() }
     }
 
     fn draft() -> Value {

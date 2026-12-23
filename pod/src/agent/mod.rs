@@ -577,7 +577,7 @@ pub enum Progress<'a> {
 
 /// The tools a research gathers with: the web's, and my journal's search
 /// and reads. They only read, and none counts on another's result.
-const GATHERS: [&str; 8] = ["web_search", "fetch_page", "research", "search_journal", "read_day", "list_days", "list_notes", "read_note"];
+const GATHERS: [&str; 9] = ["web_search", "fetch_page", "fetch_file", "research", "search_journal", "read_day", "list_days", "list_notes", "read_note"];
 
 /// Whether a round's calls only gather, and so can run together: a
 /// research looks in my journal and on the web at once.
@@ -1416,6 +1416,8 @@ impl Agent {
         let mut chatting = ready.chat_model != ready.model;
         // What it is given, for fetch_page's check: only an address in it.
         scope.given(&serde_json::Value::Array(ask.messages.clone()));
+        // And what of it is mine, for fetch_file's check of an address the run wrote: none may hold a run of it.
+        scope.private(&serde_json::json!([ask.system, ask.context, ask.messages]));
         let (journal, item) = (scope.journal_id(), scope.item());
         let mut shown: Option<Vec<serde_json::Value>> = None;
         // The run's calls are kept under one id, each with what it was made of.
