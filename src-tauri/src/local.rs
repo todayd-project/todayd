@@ -184,6 +184,8 @@ async fn answer(app: &AppHandle, journal: &Journal, date: &str, program: Program
     let thread_key = format!("{date} {}", asked.created);
     // The program's name for this run's session, once it says it.
     let mut session: Option<String> = None;
+    // The day as the run was given it, kept with the session.
+    let mut day = todayd_core::requests::Outline::default();
     let result = match (local::find(program), mcp(), folder(app, journal.root()), config_dir(app)) {
         (None, ..) => Err(Failure::NotFound),
         (_, None, ..) => Err(Failure::Other("the app couldn't find its own program, which gives it the journal".to_owned())),
@@ -195,7 +197,9 @@ async fn answer(app: &AppHandle, journal: &Journal, date: &str, program: Program
             let (today, weekday) = (now.format("%Y-%m-%d").to_string(), now.format("%A").to_string());
             // A follow-up in a thread the program answered goes on with that session, sent only what is new (LOCAL-8).
             let kept = local::session(&folder, &thread_key);
-            let more = kept.as_ref().and_then(|session| Some((session.id.as_str(), session.more(program, &asked.thread)?)));
+            let more = kept.as_ref().and_then(|session| Some((session, session.more(program, &asked.thread)?)));
+            // The thread's day in outline, as the pod's agent is given it with every reply: whole to a new session, what it gained to one that goes on.
+            day = journal.read_day(date).map(|day| local::outline(&day.content, &asked.created)).unwrap_or_default();
             let mut tools: Vec<String> = Vec::new();
             let mut progress = |step| match step {
                 // What it does now, once while it goes on doing it.
@@ -208,16 +212,16 @@ async fn answer(app: &AppHandle, journal: &Journal, date: &str, program: Program
                 Progress::Session(id) => session = Some(id),
             };
             let mut result = None;
-            if let Some((id, more)) = more {
-                let prompt = local::prompt_more(&today, &weekday, more);
-                let ask = Ask { program: &file, mcp: &mcp, journal: journal.root(), folder: &folder, name, prompt: &prompt, model: model.as_deref(), effort, resume: Some(id) };
+            if let Some((kept, more)) = more {
+                let prompt = local::prompt_more(&today, &weekday, &kept.since(&day, &asked.created), more);
+                let ask = Ask { program: &file, mcp: &mcp, journal: journal.root(), folder: &folder, name, prompt: &prompt, model: model.as_deref(), effort, resume: Some(&kept.id) };
                 // A session that is gone, or refused, is no failure of the ask: the thread is sent whole to a new one.
                 result = Some(local::run(program, &ask, &mut progress, stop).await).filter(|result| !matches!(result, Err(Failure::Other(_) | Failure::Empty)));
             }
             match result {
                 Some(result) => result,
                 None => {
-                    let prompt = local::prompt(&today, &weekday, date, &asked.thread);
+                    let prompt = local::prompt(&today, &weekday, date, &day, &asked.thread);
                     let ask = Ask { program: &file, mcp: &mcp, journal: journal.root(), folder: &folder, name, prompt: &prompt, model: model.as_deref(), effort, resume: None };
                     local::run(program, &ask, &mut progress, stop).await
                 }
@@ -233,9 +237,9 @@ async fn answer(app: &AppHandle, journal: &Journal, date: &str, program: Program
             let text = journal.note_links_found("", &text, None).text;
             match change(journal, date, |day| local::answered(day, asked, &stamp, &rest, &text)) {
                 Ok(()) => {
-                    // The session has seen the thread as it now stands, the answer with it.
-                    if let (Some(id), Ok(folder), Ok(day)) = (&session, folder(app, journal.root()), journal.read_day(date)) {
-                        let seen = local::thread(&day.content, &asked.created).map(|thread| local::Session::new(program, id, &thread));
+                    // The session has seen the thread as it now stands, the answer with it, and the day as the run was given it.
+                    if let (Some(id), Ok(folder), Ok(now)) = (&session, folder(app, journal.root()), journal.read_day(date)) {
+                        let seen = local::thread(&now.content, &asked.created).map(|thread| local::Session::new(program, id, &thread, &day));
                         let _ = local::keep_session(&folder, &thread_key, seen);
                     }
                     AnswerState::Written

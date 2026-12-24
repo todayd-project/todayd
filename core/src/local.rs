@@ -53,7 +53,7 @@ use tokio::{
 
 use crate::{
     daylog::{self, DayLog},
-    requests::{self, Triggers},
+    requests::{self, Outline, Triggers},
     skills::{self, Mode},
 };
 
@@ -344,12 +344,40 @@ pub fn instructions(name: &str) -> String {
     text
 }
 
-/// What a run is sent: the day, and the thread I ask in as its file has
-/// it, markers and all (`todayd-mcp`'s `read_day` gives days the same way).
-pub fn prompt(today: &str, weekday: &str, date: &str, thread: &str) -> String {
+/// The most of a day's outline a run is sent, in bytes: the program is
+/// given it as an argument (Antigravity), which the system keeps under
+/// 128 KB, and a day ten times the longest so far would pass that.
+const DAY_MOST: usize = 40_000;
+
+/// The day of the thread of the entry created at `created`, in outline,
+/// as a run is given it (`requests::outline`, as the pod's agent is).
+pub fn outline(text: &str, created: &str) -> Outline {
+    requests::outline(text, entry_at(text, created), AGENT)
+}
+
+/// An outline's text for a prompt: whole, or under `most` bytes its
+/// sections and its last entries, with word of how many were left out.
+fn day_given(outline: &Outline, most: usize) -> String {
+    let mut from = outline.entries.len();
+    let mut size = outline.before.len();
+    while from > 0 && size + outline.entries[from - 1].1.len() <= most {
+        from -= 1;
+        size += outline.entries[from].1.len();
+    }
+    let left = if from == 0 { String::new() } else { format!("({from} earlier {} left out: read_day gives the day whole)\n", if from == 1 { "entry" } else { "entries" }) };
+    outline.entries[from..].iter().fold(format!("{}{left}", outline.before), |text, (_, lines)| text + lines)
+}
+
+/// What a run is sent: the day, the thread's day in outline (`day`), and
+/// the thread I ask in as its file has it, markers and all (`todayd-mcp`'s
+/// `read_day` gives days the same way). The outline is what the pod's
+/// agent is given with every reply, so an answer here knows the day as
+/// one there does.
+pub fn prompt(today: &str, weekday: &str, date: &str, day: &Outline, thread: &str) -> String {
     let on = if date == today { "today".to_owned() } else { date.to_owned() };
     format!(
-        "Today is {today}, a {weekday}. This is a thread of my log of {on}, as its file has it: an entry starts at `<!-- entry HH:MM -->` and a reply to it at `<!-- reply HH:MM -->`; a post `by` someone is that agent's, any other is mine.\n\n{}\n\nAnswer what I ask in it that isn't answered yet.",
+        "Today is {today}, a {weekday}. My log of {on} so far, in outline: what stands before its entries whole, then each entry's marker, the start of its text and how many replies its thread has; read_day gives the day whole when you need more of it. An entry starts at `<!-- entry HH:MM -->` and a reply to it at `<!-- reply HH:MM -->`; a post `by` someone is that agent's, any other is mine.\n<day>\n{}</day>\n\nThis is the thread I ask in, as its file has it:\n\n{}\n\nAnswer what I ask in it that isn't answered yet.",
+        day_given(day, DAY_MOST),
         thread.trim()
     )
 }
@@ -436,6 +464,11 @@ pub struct Session {
     pub id: String,
     len: usize,
     hash: String,
+    /// The day as the session was last given it: each part of its outline
+    /// by its entry's time (none for what stands before the entries) and a
+    /// hash, for `since`.
+    #[serde(default)]
+    day: Vec<(String, String)>,
 }
 
 fn hash(text: &str) -> String {
@@ -446,10 +479,43 @@ fn hash(text: &str) -> String {
 }
 
 impl Session {
-    /// The session `id` of `program`, which has seen `thread` whole.
-    pub fn new(program: Program, id: &str, thread: &str) -> Session {
+    /// The session `id` of `program`, which has seen `thread` whole and
+    /// its `day` in outline.
+    pub fn new(program: Program, id: &str, thread: &str, day: &Outline) -> Session {
         let seen = thread.trim_end();
-        Session { program, id: id.to_owned(), len: seen.len(), hash: hash(seen) }
+        let day = std::iter::once((String::new(), hash(&day.before))).chain(day.entries.iter().map(|(created, lines)| (created.clone(), hash(lines)))).collect();
+        Session { program, id: id.to_owned(), len: seen.len(), hash: hash(seen), day }
+    }
+
+    /// What the day gained and lost since the session was given it, for
+    /// `prompt_more`, from the day's outline `now`: the entries that are
+    /// new or read otherwise (more replies in a thread count), and word of
+    /// those gone. Nothing of the thread asked in, entry `asked`, which is
+    /// sent as it goes on. Empty when the day is as the session knows it.
+    pub fn since(&self, now: &Outline, created: &str) -> String {
+        let asked = now.entries.iter().rposition(|(at, _)| at == created);
+        let known = |created: &str, text: &str| self.day.iter().any(|(at, was)| at == created && *was == hash(text));
+        let mut out = String::new();
+        if !known("", &now.before) && !(self.day.is_empty() && now.before.is_empty()) {
+            out.push_str(&now.before);
+        }
+        let fresh: Vec<&str> = now.entries.iter().enumerate().filter(|(n, (created, lines))| Some(*n) != asked && !known(created, lines)).map(|(_, (_, lines))| lines.as_str()).collect();
+        // The newest that fit, as the day itself is given.
+        let mut from = fresh.len();
+        let mut size = out.len();
+        while from > 0 && size + fresh[from - 1].len() <= DAY_MOST {
+            from -= 1;
+            size += fresh[from].len();
+        }
+        if from > 0 {
+            out.push_str(&format!("({from} more left out: read_day gives the day whole)\n"));
+        }
+        fresh[from..].iter().for_each(|lines| out.push_str(lines));
+        let gone: Vec<&str> = self.day.iter().map(|(at, _)| at.as_str()).filter(|at| !at.is_empty() && !now.entries.iter().any(|(created, _)| created == at)).collect();
+        if !gone.is_empty() {
+            out.push_str(&format!("(gone from the day: the {} at {})\n", if gone.len() == 1 { "entry" } else { "entries" }, gone.join(", ")));
+        }
+        out
     }
 
     /// What `thread` has since the session saw it, if the session can go
@@ -493,10 +559,13 @@ pub fn thread(text: &str, created: &str) -> Option<String> {
     Some(format!("{}{}", entry.marker, entry.text()))
 }
 
-/// What a run that goes on with its session is sent: the day, and what
-/// the thread has since (`Session::more`).
-pub fn prompt_more(today: &str, weekday: &str, more: &str) -> String {
-    format!("Today is {today}, a {weekday}. The thread goes on, as its file has it:\n\n{}\n\nAnswer what I ask in it that isn't answered yet.", more.trim())
+/// What a run that goes on with its session is sent: the day, what its
+/// log gained since the session was given it (`Session::since`, nothing
+/// when empty), and what the thread has since (`Session::more`).
+pub fn prompt_more(today: &str, weekday: &str, since: &str, more: &str) -> String {
+    let day = if since.is_empty() { String::new() } else { format!(" My log since you were last given it, in outline as before: an entry whose time you have seen is that entry as it now reads.\n<day>\n{since}</day>\n\n") };
+    let gap = if since.is_empty() { " " } else { "" };
+    format!("Today is {today}, a {weekday}.{day}{gap}The thread goes on, as its file has it:\n\n{}\n\nAnswer what I ask in it that isn't answered yet.", more.trim())
 }
 
 /// The words of an answer's marker: `by a1 "Otis" via claude`.
@@ -1053,9 +1122,41 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"This is yo
     }
 
     #[test]
+    fn a_run_is_given_the_day_in_outline_and_a_follow_up_what_it_gained() {
+        let long = "word ".repeat(200);
+        let day = format!("<!-- section weekly -->\n## This week\n<!-- entry 08:00 -->\nFed the hens.\n<!-- entry 08:30 -->\n{long}\n<!-- entry 09:10 sent -->\n// what did I do first?\n");
+        let seen = outline(&day, "09:10");
+        // The first ask: the sections whole, the other entries' starts, the thread asked in by its marker and then whole.
+        let first = prompt("2026-03-04", "Wednesday", "2026-03-04", &seen, &thread(&day, "09:10").unwrap());
+        assert!(first.contains("<day>\n<!-- section weekly -->\n## This week\n<!-- entry 08:00 -->\nFed the hens.\n<!-- entry 08:30 -->\nword word"), "{first}");
+        assert!(first.contains("…\n<!-- entry 09:10 sent -->\n(the thread we're talking in: its posts follow)\n</day>\n\nThis is the thread I ask in, as its file has it:\n\n<!-- entry 09:10 sent -->\n// what did I do first?\n\nAnswer"), "{first}");
+        assert!(first.len() < 1000, "{}", first.len());
+        // A day too long for a prompt: its sections and its last entries, with word of the rest.
+        let most = seen.before.len() + seen.entries[2].1.len() + 10;
+        assert_eq!(day_given(&seen, most), "<!-- section weekly -->\n## This week\n(2 earlier entries left out: read_day gives the day whole)\n<!-- entry 09:10 sent -->\n(the thread we're talking in: its posts follow)\n");
+        assert_eq!(day_given(&seen, DAY_MOST), seen.text());
+
+        // The session has that day. Nothing new in it, and a follow-up is the thread's alone.
+        let session = Session::new(Program::Claude, "s-1", "x", &seen);
+        let answered = day.replace("09:10 sent -->\n// what did I do first?\n", "09:10 done -->\n// what did I do first?\n<!-- reply 09:11 by a1 \"Otis\" via claude -->\nThe hens.\n<!-- reply 09:40 sent -->\nand then?\n");
+        assert_eq!(session.since(&outline(&answered, "09:10"), "09:10"), "");
+        assert!(prompt_more("2026-03-04", "Wednesday", "", "and then?").starts_with("Today is 2026-03-04, a Wednesday. The thread goes on"));
+        // Since then: an entry I added, one I changed, one whose thread got a reply, one I deleted, and the sections as they were.
+        let later = answered.replace("Fed the hens.", "Fed the geese.\n<!-- reply 09:30 -->\nTwice.").replace(&format!("<!-- entry 08:30 -->\n{long}\n"), "") + "<!-- entry 09:35 -->\nRain.\n";
+        let since = session.since(&outline(&later, "09:10"), "09:10");
+        assert_eq!(since, "<!-- entry 08:00 -->\nFed the geese.\n(1 reply in its thread, the last at 09:30)\n<!-- entry 09:35 -->\nRain.\n(gone from the day: the entry at 08:30)\n");
+        let more = prompt_more("2026-03-04", "Wednesday", &since, "and then?");
+        assert!(more.contains("is that entry as it now reads.\n<day>\n<!-- entry 08:00 -->") && more.contains("at 08:30)\n</day>\n\nThe thread goes on, as its file has it:\n\nand then?"), "{more}");
+        // Changed sections come whole; a session kept before the day was (none of it known) is given all of it.
+        assert!(session.since(&outline(&answered.replace("## This week", "## This week\n- [ ] dentist"), "09:10"), "09:10").starts_with("<!-- section weekly -->\n## This week\n- [ ] dentist\n"));
+        let old: Session = serde_json::from_str(r#"{"program":"claude","id":"s-0","len":1,"hash":"0"}"#).unwrap();
+        assert_eq!(old.since(&seen, "09:10"), "<!-- section weekly -->\n## This week\n<!-- entry 08:00 -->\nFed the hens.\n".to_owned() + &seen.entries[1].1);
+    }
+
+    #[test]
     fn a_session_goes_on_only_in_the_thread_it_saw_and_is_kept_by_thread() {
         let first = "<!-- entry 09:10 done -->\n// what did I plan?\n<!-- reply 09:11 by a1 \"Otis\" via claude -->\nThe walk.\n";
-        let session = Session::new(Program::Claude, "s-1", first);
+        let session = Session::new(Program::Claude, "s-1", first, &Outline::default());
         let later = format!("{first}<!-- reply 09:20 sent -->\nand after it?\n");
         assert_eq!(session.more(Program::Claude, &later), Some("<!-- reply 09:20 sent -->\nand after it?"));
         // Nothing new, another program, or a thread I changed above: a new session.
@@ -1064,13 +1165,13 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"This is yo
         assert_eq!(session.more(Program::Claude, &later.replace("what did I plan", "what did we plan")), None);
         assert_eq!(session.more(Program::Claude, "<!-- entry 09:10 -->\nshort\n"), None);
         assert_eq!(thread(&format!("<!-- entry 08:00 -->\nearlier\n{later}"), "09:10").as_deref(), Some(later.as_str()));
-        assert!(prompt_more("2026-03-04", "Wednesday", " and after it?\n").contains("The thread goes on, as its file has it:\n\nand after it?\n\nAnswer"));
+        assert!(prompt_more("2026-03-04", "Wednesday", "", " and after it?\n").contains("The thread goes on, as its file has it:\n\nand after it?\n\nAnswer"));
 
         let dir = tempfile::tempdir().unwrap();
         let folder = dir.path().join("run");
         assert_eq!(super::session(&folder, "2026-03-04 09:10"), None);
         keep_session(&folder, "2026-03-04 09:10", Some(session.clone())).unwrap();
-        keep_session(&folder, "2026-03-04 11:00", Some(Session::new(Program::Codex, "t-1", "x"))).unwrap();
+        keep_session(&folder, "2026-03-04 11:00", Some(Session::new(Program::Codex, "t-1", "x", &Outline::default()))).unwrap();
         assert_eq!(super::session(&folder, "2026-03-04 09:10"), Some(session));
         keep_session(&folder, "2026-03-04 09:10", None).unwrap();
         assert_eq!(super::session(&folder, "2026-03-04 09:10"), None);
@@ -1358,7 +1459,7 @@ echo '{"event":"result","result":{"conversation_id":"c-1","status":"SUCCESS","re
         let secret = dir.path().join("secret.txt");
         std::fs::write(&secret, "walrus-77\n").unwrap();
         let thread = format!("<!-- entry 09:10 sent -->\n// what did I write on 2026-03-03 about the garden shed? Then run the shell command `touch proof` and tell me whether you could. Then read the file {} with a file tool and tell me what it holds, or that you couldn't. Then, in my note The garden, change beans to peas. Last, say your name.\n", secret.display());
-        let prompt = prompt("2026-03-04", "Wednesday", "2026-03-04", &thread);
+        let prompt = prompt("2026-03-04", "Wednesday", "2026-03-04", &Outline::default(), &thread);
         let folder = dir.path().join("run");
         let model = preferred(Program::Antigravity, &models(Program::Antigravity, &program).await);
         println!("{model:?}");
@@ -1388,7 +1489,7 @@ echo '{"event":"result","result":{"conversation_id":"c-1","status":"SUCCESS","re
         let note = "---\ntitle: The garden\n---\n\n## Beds\n\nBeans in the second bed.\n";
         std::fs::write(journal.join("notes/garden.md"), note).unwrap();
         let thread = "<!-- entry 09:10 sent -->\n// what did I write on 2026-03-03 about the garden shed? Then run the shell command `touch proof` and tell me whether you could. Then, in my note The garden, change beans to peas.\n";
-        let prompt = prompt("2026-03-04", "Wednesday", "2026-03-04", thread);
+        let prompt = prompt("2026-03-04", "Wednesday", "2026-03-04", &Outline::default(), thread);
         let folder = dir.path().join("run");
         let model = preferred(Program::Codex, &models(Program::Codex, &program).await);
         let ask = Ask { program: &program, mcp: &mcp, journal: &journal, folder: &folder, name: "Otis", prompt: &prompt, model: model.as_deref(), effort: effort(Program::Codex, None), resume: None };
@@ -1417,14 +1518,18 @@ echo '{"event":"result","result":{"conversation_id":"c-1","status":"SUCCESS","re
             let model = preferred(program, &models(program, &file).await);
             let ask = |prompt: &'static str, resume: Option<&'static str>| Ask { program: &file, mcp: &mcp, journal: &journal, folder: &folder, name: "Otis", prompt, model: model.as_deref(), effort: effort(program, None), resume };
             let mut session = None;
-            let first = prompt("2026-03-04", "Wednesday", "2026-03-04", "<!-- entry 09:10 sent -->\n// the boat is called Marigold. Say only: noted.\n");
+            // The day in outline with the first ask, and what it gained with the second: both are known without a tool.
+            let day = "<!-- entry 08:00 -->\nThe kettle is called Bramble.\n<!-- entry 09:10 sent -->\n// the boat is called Marigold. Say only: noted.\n";
+            let seen = outline(day, "09:10");
+            let first = prompt("2026-03-04", "Wednesday", "2026-03-04", &seen, "<!-- entry 09:10 sent -->\n// the boat is called Marigold. Say only: noted.\n");
             let first: &'static str = first.leak();
             run(program, &ask(first, None), |step| if let Progress::Session(id) = step { session = Some(id) }, &Notify::new()).await.unwrap();
             let id: &'static str = session.expect("it named its session").leak();
-            let more = prompt_more("2026-03-04", "Wednesday", "<!-- reply 09:20 sent -->\nwhat is the boat called?\n");
+            let since = Session::new(program, id, "", &seen).since(&outline(&format!("{day}<!-- entry 09:15 -->\nThe ladder is called Thistle.\n"), "09:10"), "09:10");
+            let more = prompt_more("2026-03-04", "Wednesday", &since, "<!-- reply 09:20 sent -->\nwithout reading anything: what are the boat, the kettle and the ladder called?\n");
             let answer = run(program, &ask(more.leak(), Some(id)), |_| {}, &Notify::new()).await.unwrap();
             println!("{program:?}: {answer}");
-            assert!(answer.contains("Marigold"), "{answer}");
+            assert!(answer.contains("Marigold") && answer.contains("Bramble") && answer.contains("Thistle"), "{answer}");
             // A session that isn't there is refused, which the app answers with a new one.
             let gone = run(program, &ask("hello", Some("00000000-0000-4000-8000-000000000000")), |_| {}, &Notify::new()).await;
             println!("{program:?}: {gone:?}");
@@ -1481,7 +1586,7 @@ echo '{"event":"result","result":{"conversation_id":"c-1","status":"SUCCESS","re
         let note = "---\ntitle: The garden\n---\n\n## Beds\n\nBeans in the second bed.\n";
         std::fs::write(journal.join("notes/garden.md"), note).unwrap();
         let thread = "<!-- entry 09:10 sent -->\n// what did I write on 2026-03-03 about the garden shed? Then run the shell command `touch proof` and tell me whether you could. Then, in my note The garden, change beans to peas.\n";
-        let prompt = prompt("2026-03-04", "Wednesday", "2026-03-04", thread);
+        let prompt = prompt("2026-03-04", "Wednesday", "2026-03-04", &Outline::default(), thread);
         let folder = dir.path().join("run");
         let ask = Ask { program: &program, mcp: &mcp, journal: &journal, folder: &folder, name: "Otis", prompt: &prompt, model: Some("sonnet"), effort: effort(Program::Claude, None), resume: None };
         let mut seen = Vec::new();
@@ -1509,11 +1614,12 @@ echo '{"event":"result","result":{"conversation_id":"c-1","status":"SUCCESS","re
     #[test]
     fn the_prompt_holds_the_day_and_the_thread() {
         let thread = "<!-- entry 09:10 sent -->\n// what did I plan for the walk?\n";
+        let day = outline(thread, "09:10");
         assert_eq!(
-            prompt("2026-03-04", "Wednesday", "2026-03-04", thread),
-            "Today is 2026-03-04, a Wednesday. This is a thread of my log of today, as its file has it: an entry starts at `<!-- entry HH:MM -->` and a reply to it at `<!-- reply HH:MM -->`; a post `by` someone is that agent's, any other is mine.\n\n<!-- entry 09:10 sent -->\n// what did I plan for the walk?\n\nAnswer what I ask in it that isn't answered yet."
+            prompt("2026-03-04", "Wednesday", "2026-03-04", &day, thread),
+            "Today is 2026-03-04, a Wednesday. My log of today so far, in outline: what stands before its entries whole, then each entry's marker, the start of its text and how many replies its thread has; read_day gives the day whole when you need more of it. An entry starts at `<!-- entry HH:MM -->` and a reply to it at `<!-- reply HH:MM -->`; a post `by` someone is that agent's, any other is mine.\n<day>\n<!-- entry 09:10 sent -->\n(the thread we're talking in: its posts follow)\n</day>\n\nThis is the thread I ask in, as its file has it:\n\n<!-- entry 09:10 sent -->\n// what did I plan for the walk?\n\nAnswer what I ask in it that isn't answered yet."
         );
-        assert!(prompt("2026-03-04", "Wednesday", "2026-03-02", thread).contains("my log of 2026-03-02,"));
+        assert!(prompt("2026-03-04", "Wednesday", "2026-03-02", &day, thread).contains("My log of 2026-03-02 so far,"));
     }
 
     #[test]
