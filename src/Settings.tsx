@@ -419,11 +419,11 @@ export function Settings({
           )}
           {!isPhone && (
             <div data-pane="tools" className={paneClass("tools")}>
-              <LocalTools>
-                <MeaningSwitch />
-              </LocalTools>
-              {/* With no pod, the journal's connections (its calendar, the markets) are set here; with one, under the pod's Tools. */}
-              {device === null && <ToolsSettings key="tools here" own template={settings?.template ?? null} onInfo={heardAgent} />}
+              {/* The open journal's connections (its calendar, the markets) are set where it is: here for one that isn't on a pod, under the pod's Tools for one that is. */}
+              <LocalTools
+                switches={<MeaningSwitch />}
+                connections={!openOnPod && <ToolsSettings key="tools here" own template={settings?.template ?? null} onInfo={heardAgent} />}
+              />
             </div>
           )}
 
@@ -477,7 +477,7 @@ export function Settings({
             <AgentSettings key={`agent ${device?.address}`} onInfo={heardAgent} onOpenMemory={onOpenMemory} triggers={settings?.triggers} onTriggers={onTriggers} keepPrompts={settings?.keep_prompts} onKeepPrompts={onKeepPrompts} />
           </div>
           <div data-pane="pod-tools" className={paneClass("pod-tools")}>
-            {device != null && <ToolsSettings key={`tools ${device?.address}`} template={settings?.template ?? null} onInfo={heardAgent} />}
+            {device != null && <ToolsSettings key={`tools ${device?.address}`} connections={openOnPod} template={settings?.template ?? null} onInfo={heardAgent} />}
           </div>
 
           <div data-pane="appearance" className={paneClass("appearance")}>

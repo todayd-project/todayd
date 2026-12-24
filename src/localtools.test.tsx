@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
-// Settings' Tools for this computer (docs/epics/local-agent.md, LOCAL-4): what a local journal's agent can do, each
-// name opening its lines, and one line naming what needs a pod. The words are whatever Rust gives.
+// Settings' Tools for this computer (docs/epics/local-agent.md, LOCAL-4): laid out as the pod's Tools: Run Python's
+// switch, the Built in row in the pod's groups, and one line for what needs a pod.
 
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -37,28 +37,28 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-it("names what works, opens one's lines, and says in a line what needs a pod", async () => {
-  await act(async () => root.render(<LocalTools />));
-  const names = () => [...document.querySelectorAll("[data-local-tools] button")] as HTMLElement[];
-  expect(names().map((b) => b.textContent)).toEqual(["Know my notes", "Search the web", "Run Python"]);
-  expect(document.querySelector("[data-needs-pod]")?.textContent).toBe("Keep my reminders · Do jobs for me later");
-  expect(document.querySelector("[data-local-ability]")).toBeNull();
-  await act(async () => names()[0].click());
-  expect([...document.querySelectorAll("[data-local-ability] p")].map((p) => p.textContent)).toEqual(["Everything about my notes.", "A change waits on the note's page.", "Merging notes needs a pod."]);
-  // Another takes its place; the same name again shuts it.
-  await act(async () => names()[1].click());
-  expect(document.querySelectorAll("[data-local-ability] p").length).toBe(2);
-  await act(async () => names()[1].click());
-  expect(document.querySelector("[data-local-ability]")).toBeNull();
-  expect(document.querySelectorAll("[data-local-tools] input, [data-local-tools] select").length).toBe(0);
+it("shows the pod's groups as its own Built in row does, and says in a line what needs a pod", async () => {
+  await act(async () => root.render(<LocalTools switches={<p data-first>first</p>} connections={<p data-conn>connections</p>} />));
+  const names = () => [...document.querySelectorAll("[data-built-in] button")] as HTMLElement[];
+  expect(document.querySelector("[data-built-in]")?.previousElementSibling?.textContent).toBe("Built in");
+  expect(names().map((b) => b.textContent)).toEqual(["Journal", "Template", "Notes", "Articles", "Memory and skills"]);
+  expect(document.querySelector("[data-needs-pod]")?.textContent).toBe("Mail, reminders, jobs, files, workflows and research need a pod.");
+  // In the pod pane's order: the switches, the connections, Built in.
+  const order = [...document.querySelectorAll("[data-first], [data-python-switch], [data-conn], [data-built-in]")].map((e) => Object.keys((e as HTMLElement).dataset)[0]);
+  expect(order).toEqual(["first", "pythonSwitch", "conn", "builtIn"]);
+  expect(document.querySelector("[data-ability]")).toBeNull();
+  await act(async () => names()[3].click());
+  const open = document.querySelector("[data-ability=articles]")!.textContent!;
+  expect(open).toContain("Reads");
+  expect(open).toContain("Keeping a page as an article needs a pod.");
+  expect(open).not.toContain("Writes at once");
 });
 
-it("has one switch, Run Python's, off until turned on", async () => {
+it("has Run Python as a row with its switch, off until turned on", async () => {
   await act(async () => root.render(<LocalTools />));
-  const name = [...document.querySelectorAll("[data-local-tools] button")].find((b) => b.textContent === "Run Python") as HTMLElement;
-  await act(async () => name.click());
   const box = () => document.querySelector("[data-python-switch] input") as HTMLInputElement;
-  expect(document.querySelector("[data-python-switch]")?.textContent).toBe("Let the agent run Python on this computer");
+  expect(document.querySelector("[data-python-switch]")?.textContent).toBe("Run Python");
+  expect(document.querySelector("[data-python-line]")?.textContent).toBe("In a sandbox on this computer: no network, none of your files.");
   expect(box().checked).toBe(false);
   await act(async () => box().click());
   expect(localPythonSet).toHaveBeenCalledWith(true);
@@ -69,8 +69,6 @@ it("has one switch, Run Python's, off until turned on", async () => {
 it("says why Python can't run on this computer in the switch's place", async () => {
   python = { on: true, unavailable: "Running Python needs bubblewrap, which isn't installed on this computer." };
   await act(async () => root.render(<LocalTools />));
-  const name = [...document.querySelectorAll("[data-local-tools] button")].find((b) => b.textContent === "Run Python") as HTMLElement;
-  await act(async () => name.click());
-  expect(document.querySelector("[data-python-unavailable]")?.textContent).toBe("Running Python needs bubblewrap, which isn't installed on this computer.");
+  expect(document.querySelector("[data-python-line]")?.textContent).toBe("Running Python needs bubblewrap, which isn't installed on this computer.");
   expect(document.querySelector("[data-local-tools] input")).toBeNull();
 });
