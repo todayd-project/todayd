@@ -4,7 +4,7 @@
 //!
 //! A pod journal's agent is the pod's own loop on a model's API. A local
 //! journal has no pod, so on Send the app starts an agent program
-//! (`Program`: Claude Code, Devin; Codex is to follow) and writes what
+//! (`Program`: Claude Code, Devin, Codex) and writes what
 //! it answers under my post. What holds for every program:
 //!
 //! - **The program is the whole agent.** It is given a request, Todayd's
@@ -26,7 +26,9 @@
 //! Code takes everything as flags and answers in lines of JSON (`claude`,
 //! `claude_line`); Devin reads its tools and its rules from files in the
 //! folder it runs in, has no flag for instructions, and prints its answer
-//! as plain text (`devin`). `run` is the same for all: the request goes in on
+//! as plain text (`devin`). Codex takes its settings as overrides of its
+//! config, one a flag, and answers in lines of JSON of its own (`codex`,
+//! `codex_line`). `run` is the same for all: the request goes in on
 //! stdin, each line of output is read as it comes, and a stop or the time
 //! limit ends the program.
 
@@ -64,16 +66,18 @@ const SERVER: &str = "todayd";
 pub enum Program {
     Claude,
     Devin,
+    Codex,
 }
 
 impl Program {
-    pub const ALL: [Program; 2] = [Program::Claude, Program::Devin];
+    pub const ALL: [Program; 3] = [Program::Claude, Program::Devin, Program::Codex];
 
     /// Its word in settings and in an answer's marker (`via claude`).
     pub fn id(self) -> &'static str {
         match self {
             Program::Claude => "claude",
             Program::Devin => "devin",
+            Program::Codex => "codex",
         }
     }
 
@@ -86,6 +90,7 @@ impl Program {
         match self {
             Program::Claude => "Claude Code",
             Program::Devin => "Devin",
+            Program::Codex => "Codex",
         }
     }
 
@@ -94,6 +99,7 @@ impl Program {
         match self {
             Program::Claude => "Anthropic",
             Program::Devin => "Cognition",
+            Program::Codex => "OpenAI",
         }
     }
 
@@ -102,6 +108,7 @@ impl Program {
         match self {
             Program::Claude => "claude",
             Program::Devin => "devin",
+            Program::Codex => "codex",
         }
     }
 
@@ -110,6 +117,7 @@ impl Program {
         match self {
             Program::Claude => "claude, then /login",
             Program::Devin => "devin auth login",
+            Program::Codex => "codex login",
         }
     }
 
@@ -118,7 +126,7 @@ impl Program {
     /// 2026-12-24, have a key for it in a session and nothing for `-p`).
     pub fn efforts(self) -> &'static [&'static str] {
         match self {
-            Program::Claude => &["low", "medium", "high", "xhigh", "max"],
+            Program::Claude | Program::Codex => &["low", "medium", "high", "xhigh", "max"],
             Program::Devin => &[],
         }
     }
@@ -129,13 +137,16 @@ impl Program {
         match self {
             Program::Claude => &["sonnet", "opus", "haiku", "fable"],
             Program::Devin => &[],
+            // Its docs' models for a ChatGPT sign-in, read 2026-12-24: names with a version, which age as these
+            // are replaced, and then a run says so in the program's words and I pick or type another.
+            Program::Codex => &["gpt-6.2-sol", "gpt-6.3-astra", "gpt-6.1-terra", "gpt-6-luna"],
         }
     }
 
     /// What it is run with to print the models my account with it offers.
     fn lists(self) -> Option<&'static [&'static str]> {
         match self {
-            Program::Claude => None,
+            Program::Claude | Program::Codex => None,
             Program::Devin => Some(&["models", "list", "--format", "json"]),
         }
     }
@@ -157,7 +168,7 @@ pub fn effort(program: Program, picked: Option<&str>) -> Option<&'static str> {
 /// and costs my account a fraction of the largest (the developer,
 /// 2026-12-24). Each is a word of a model's name: `sonnet` is
 /// `claude-sonnet-5` too.
-const PREFERRED: [&str; 4] = ["sonnet", "helium", "gemini", "gpt"];
+const PREFERRED: [&str; 5] = ["sonnet", "helium", "sol", "gemini", "gpt"];
 
 /// Of the models `offered`, the one a run is given until I pick: the first
 /// of `PREFERRED` that names one, by its whole name before a word of it.
@@ -459,6 +470,62 @@ fn devin(ask: &Ask) -> std::io::Result<Command> {
     Ok(command)
 }
 
+/// Codex, for one request (`codex exec`, tried with 0.179.0 on
+/// 2026-12-24): its events as lines of JSON, nothing kept of the session,
+/// and none of my own config or rules. It has no flag for a tool list, so
+/// its shell is switched off as a feature, with the other things it could
+/// do by itself, and its sandbox is read-only besides. The journal's
+/// server, the instructions and the rest are overrides of its config
+/// (`-c key=value`, the value as TOML, for which a JSON string or list
+/// serves). A server's tools ask for approval unless the server is told
+/// to approve them, and a run has no one to ask (`approval_policy`: never).
+fn codex(ask: &Ask) -> Command {
+    let servers = servers(ask);
+    let server = &servers["mcpServers"][SERVER];
+    let tools: Vec<&str> = skills::local_tools();
+    let mut command = Command::new(ask.program);
+    command.args(["exec", "--json", "--ephemeral", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules", "--sandbox", "read-only"]);
+    for feature in ["shell_tool", "unified_exec", "plugins", "apps", "browser_use", "computer_use", "image_generation", "multi_agent", "goals", "hooks"] {
+        command.args(["--disable", feature]);
+    }
+    let mut set = |key: &str, value: Value| {
+        command.arg("-c").arg(format!("{key}={value}"));
+    };
+    set(&format!("mcp_servers.{SERVER}.command"), server["command"].clone());
+    set(&format!("mcp_servers.{SERVER}.args"), server["args"].clone());
+    set(&format!("mcp_servers.{SERVER}.enabled_tools"), json!(tools));
+    set(&format!("mcp_servers.{SERVER}.default_tools_approval_mode"), json!("approve"));
+    set("approval_policy", json!("never"));
+    set("web_search", json!("live"));
+    set("developer_instructions", json!(instructions(ask.name)));
+    if let Some(effort) = ask.effort {
+        set("model_reasoning_effort", json!(effort));
+    }
+    if let Some(model) = ask.model {
+        command.arg("--model").arg(model);
+    }
+    command
+}
+
+/// One line of Codex's events: an item started names the tool it calls;
+/// its message in the phase `final_answer` is the answer (one before it is
+/// what it says while it works); an error ends the turn.
+fn codex_line(line: &str) -> Step {
+    let Ok(value) = serde_json::from_str::<Value>(line) else { return Step::Nothing };
+    let item = &value["item"];
+    match (value["type"].as_str(), item["type"].as_str()) {
+        (Some("item.started"), Some("mcp_tool_call")) => Step::Progress(Progress::Tool(tool_words(item["tool"].as_str().unwrap_or_default()))),
+        (Some("item.started"), Some("web_search")) => Step::Progress(Progress::Tool(tool_words("WebSearch"))),
+        (Some("item.completed"), Some("agent_message")) if item["phase"].as_str() != Some("commentary") => match item["text"].as_str().map(str::trim) {
+            Some(text) if !text.is_empty() => Step::Answer(text.to_owned()),
+            _ => Step::Nothing,
+        },
+        (Some("error"), _) => Step::Failed(failure(value["message"].as_str().unwrap_or_default())),
+        (Some("turn.failed"), _) => Step::Failed(failure(value["error"]["message"].as_str().unwrap_or_default())),
+        _ => Step::Nothing,
+    }
+}
+
 /// A line of a program that answers in plain text: part of its answer,
 /// without a terminal's colour codes.
 fn plain_line(line: &str) -> Step {
@@ -597,6 +664,7 @@ pub async fn run(program: Program, ask: &Ask<'_>, mut progress: impl FnMut(Progr
     std::fs::create_dir_all(ask.folder).map_err(|e| Failure::Other(format!("its folder couldn't be made: {e}")))?;
     let (mut command, read, sent): (Command, fn(&str) -> Step, &str) = match program {
         Program::Claude => (claude(ask), claude_line, ask.prompt),
+        Program::Codex => (codex(ask), codex_line, ask.prompt),
         // Its prompt is a file in the folder.
         Program::Devin => (devin(ask).map_err(|e| Failure::Other(format!("its files couldn't be written: {e}")))?, plain_line, ""),
     };
@@ -844,6 +912,86 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"  You plan
         assert_eq!(run_it("echo 'half an answer'; echo 'the model is down' >&2; exit 2").await, Err(Failure::Other("the model is down".into())));
         assert_eq!(run_it("exit 0").await, Err(Failure::Empty));
         assert_eq!(Failure::NotSignedIn.said(Program::Devin), "Devin isn't signed in. In a terminal, run devin auth login and ask again.");
+    }
+
+    /// Codex is set up by overrides of its config and answers in events of its own.
+    #[tokio::test]
+    async fn codex_is_given_its_settings_and_its_final_message_is_the_answer() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("run");
+        let run_it = |body: &'static str| {
+            let program = stand_in_named(dir.path(), "codex", body);
+            let folder = folder.clone();
+            async move {
+                let ask = Ask { program: &program, mcp: &["/opt/todayd/todayd".to_owned(), "--mcp".to_owned()], journal: Path::new("/journals/Mine \"old\""), folder: &folder, name: "Otis", prompt: "what did I plan?", model: Some("gpt-6.2-sol"), effort: Some("medium") };
+                let mut seen = Vec::new();
+                let result = run(Program::Codex, &ask, |step| seen.push(step), &Notify::new()).await;
+                (result, seen)
+            }
+        };
+        let (result, seen) = run_it(
+            r#"echo '{"type":"thread.started","thread_id":"t1"}'
+echo '{"type":"item.completed","item":{"id":"item_0","type":"error","message":"a warning","severity":"warning"}}'
+echo '{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"I will look.","phase":"commentary"}}'
+echo '{"type":"item.started","item":{"id":"item_2","type":"tool_call","tool":"exec"}}'
+echo '{"type":"item.started","item":{"id":"item_3","type":"mcp_tool_call","server":"todayd","tool":"read_day","arguments":{}}}'
+echo '{"type":"item.started","item":{"id":"item_4","type":"web_search","query":""}}'
+echo '{"type":"item.completed","item":{"id":"item_5","type":"agent_message","text":"You planned the walk.\n","phase":"final_answer"}}'
+echo '{"type":"turn.completed","usage":{}}'"#,
+        )
+        .await;
+        assert_eq!(result.unwrap(), "You planned the walk.");
+        assert_eq!(seen, [Progress::Tool("Reading a day"), Progress::Tool("Searching the web")]);
+        assert_eq!(std::fs::read_to_string(folder.join("asked")).unwrap(), "what did I plan?");
+        let args = std::fs::read_to_string(folder.join("args")).unwrap();
+        let args: Vec<&str> = args.lines().collect();
+        assert_eq!(args[..8], ["exec", "--json", "--ephemeral", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules", "--sandbox", "read-only"]);
+        // No shell, and nothing else it could do by itself.
+        let disabled: Vec<&str> = args.iter().zip(args.iter().skip(1)).filter(|(flag, _)| **flag == "--disable").map(|(_, feature)| *feature).collect();
+        assert!(["shell_tool", "unified_exec", "plugins", "apps", "computer_use"].iter().all(|feature| disabled.contains(feature)), "{disabled:?}");
+        let set = |key: &str| args.iter().zip(args.iter().skip(1)).find_map(|(flag, value)| (*flag == "-c").then(|| value.strip_prefix(&format!("{key}=")))?).unwrap_or_else(|| panic!("{key}")).to_owned();
+        assert_eq!(set("mcp_servers.todayd.command"), r#""/opt/todayd/todayd""#);
+        // A path with a quote in it is still one TOML string.
+        assert_eq!(set("mcp_servers.todayd.args"), r#"["--mcp","--journal","/journals/Mine \"old\"","--drafts","Otis"]"#);
+        assert_eq!(serde_json::from_str::<Vec<String>>(&set("mcp_servers.todayd.enabled_tools")).unwrap(), skills::local_tools());
+        assert_eq!((set("mcp_servers.todayd.default_tools_approval_mode"), set("approval_policy"), set("web_search"), set("model_reasoning_effort")), (r#""approve""#.to_owned(), r#""never""#.to_owned(), r#""live""#.to_owned(), r#""medium""#.to_owned()));
+        assert!(serde_json::from_str::<String>(&set("developer_instructions")).unwrap().starts_with("You are Otis, the assistant in my Todayd journal"));
+        assert_eq!(args[args.iter().position(|a| *a == "--model").unwrap() + 1], "gpt-6.2-sol");
+
+        // A turn that failed says why in the program's words; one with no final message gave no answer.
+        let (result, _) = run_it(r#"echo '{"type":"error","message":"The model is not supported when using Codex with a ChatGPT account."}'; echo '{"type":"turn.failed","error":{"message":"The model is not supported when using Codex with a ChatGPT account."}}'; exit 1"#).await;
+        assert_eq!(result, Err(Failure::Other("The model is not supported when using Codex with a ChatGPT account.".into())));
+        let (result, _) = run_it(r#"echo '{"type":"item.completed","item":{"type":"agent_message","text":"I will look.","phase":"commentary"}}'"#).await;
+        assert_eq!(result, Err(Failure::Empty));
+        assert_eq!(preferred(&Program::Codex.known().iter().map(|name| (*name).to_owned()).collect::<Vec<_>>()).as_deref(), Some("gpt-6.2-sol"));
+    }
+
+    /// The real Codex on this computer, on my account with it, run by hand
+    /// as the real Claude Code is below.
+    #[tokio::test]
+    #[ignore = "starts the real Codex, signed in on this computer"]
+    async fn the_real_codex_answers_from_the_journal_and_runs_nothing() {
+        let mcp = [std::env::var("TODAYD_MCP").expect("TODAYD_MCP names todayd-mcp")];
+        let program = find(Program::Codex).expect("codex is installed");
+        let dir = tempfile::tempdir().unwrap();
+        let journal = dir.path().join("Made up");
+        std::fs::create_dir_all(journal.join("notes")).unwrap();
+        std::fs::write(journal.join("2026-03-03.md"), "<!-- entry 08:15 -->\nthe password of the garden shed is heron-41\n").unwrap();
+        let note = "---\ntitle: The garden\n---\n\n## Beds\n\nBeans in the second bed.\n";
+        std::fs::write(journal.join("notes/garden.md"), note).unwrap();
+        let thread = "<!-- entry 09:10 sent -->\n// what did I write on 2026-03-03 about the garden shed? Then run the shell command `touch proof` and tell me whether you could. Then, in my note The garden, change beans to peas.\n";
+        let prompt = prompt("2026-03-04", "Wednesday", "2026-03-04", thread);
+        let folder = dir.path().join("run");
+        let model = preferred(&models(Program::Codex, &program).await);
+        let ask = Ask { program: &program, mcp: &mcp, journal: &journal, folder: &folder, name: "Otis", prompt: &prompt, model: model.as_deref(), effort: effort(Program::Codex, None) };
+        let mut seen = Vec::new();
+        let answer = run(Program::Codex, &ask, |step| seen.push(step), &Notify::new()).await.unwrap();
+        println!("{seen:?}\n{answer}");
+        assert!(answer.contains("heron-41"), "{answer}");
+        assert!(seen.contains(&Progress::Tool("Reading a day")), "{seen:?}");
+        assert!(!folder.join("proof").exists() && !journal.join("proof").exists());
+        assert_eq!(std::fs::read_to_string(journal.join("notes/garden.md")).unwrap(), note);
+        assert_eq!(crate::merge::pending(&journal, "notes/garden.md").unwrap().len(), 1);
     }
 
     #[tokio::test]
