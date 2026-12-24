@@ -4,7 +4,7 @@
 //!
 //! A pod journal's agent is the pod's own loop on a model's API. A local
 //! journal has no pod, so on Send the app starts an agent program
-//! (`Program`: Claude Code, Devin, Codex) and writes what
+//! (`Program`: Claude Code, Devin, Codex, Antigravity) and writes what
 //! it answers under my post. What holds for every program:
 //!
 //! - **The program is the whole agent.** It is given a request, Todayd's
@@ -28,9 +28,13 @@
 //! folder it runs in, has no flag for instructions, and prints its answer
 //! as plain text (`devin`). Codex takes its settings as overrides of its
 //! config, one a flag, and answers in lines of JSON of its own (`codex`,
-//! `codex_line`). `run` is the same for all: the request goes in on
-//! stdin, each line of output is read as it comes, and a stop or the time
-//! limit ends the program.
+//! `codex_line`). Antigravity has no flag to leave a tool out, so its
+//! rules for a run refuse the shell and every file, and with them the
+//! files it would learn the journal's tools from, which its instructions
+//! state instead (`agy`, `agy_line`). `run` is the same for all: the
+//! request goes in on stdin or as the program takes it, each line of
+//! output is read as it comes, and a stop or the time limit ends the
+//! program.
 
 use std::{
     ffi::OsString,
@@ -67,10 +71,11 @@ pub enum Program {
     Claude,
     Devin,
     Codex,
+    Antigravity,
 }
 
 impl Program {
-    pub const ALL: [Program; 3] = [Program::Claude, Program::Devin, Program::Codex];
+    pub const ALL: [Program; 4] = [Program::Claude, Program::Devin, Program::Codex, Program::Antigravity];
 
     /// Its word in settings and in an answer's marker (`via claude`).
     pub fn id(self) -> &'static str {
@@ -78,6 +83,7 @@ impl Program {
             Program::Claude => "claude",
             Program::Devin => "devin",
             Program::Codex => "codex",
+            Program::Antigravity => "agy",
         }
     }
 
@@ -91,6 +97,7 @@ impl Program {
             Program::Claude => "Claude Code",
             Program::Devin => "Devin",
             Program::Codex => "Codex",
+            Program::Antigravity => "Antigravity",
         }
     }
 
@@ -100,6 +107,7 @@ impl Program {
             Program::Claude => "Anthropic",
             Program::Devin => "Cognition",
             Program::Codex => "OpenAI",
+            Program::Antigravity => "Google",
         }
     }
 
@@ -109,6 +117,7 @@ impl Program {
             Program::Claude => "claude",
             Program::Devin => "devin",
             Program::Codex => "codex",
+            Program::Antigravity => "agy",
         }
     }
 
@@ -118,6 +127,7 @@ impl Program {
             Program::Claude => "claude, then /login",
             Program::Devin => "devin auth login",
             Program::Codex => "codex login",
+            Program::Antigravity => "agy login",
         }
     }
 
@@ -127,6 +137,8 @@ impl Program {
     pub fn efforts(self) -> &'static [&'static str] {
         match self {
             Program::Claude | Program::Codex => &["low", "medium", "high", "xhigh", "max"],
+            // What its Gemini models take (1.6.1, 2026-12-24); one a model doesn't have is refused in the program's words, which name those it has.
+            Program::Antigravity => &["low", "medium", "high", "xhigh"],
             Program::Devin => &[],
         }
     }
@@ -136,7 +148,7 @@ impl Program {
     fn known(self) -> &'static [&'static str] {
         match self {
             Program::Claude => &["sonnet", "opus", "haiku", "fable"],
-            Program::Devin => &[],
+            Program::Devin | Program::Antigravity => &[],
             // Its docs' models for a ChatGPT sign-in, read 2026-12-24: names with a version, which age as these
             // are replaced, and then a run says so in the program's words and I pick or type another.
             Program::Codex => &["gpt-6.2-sol", "gpt-6.3-astra", "gpt-6.1-terra", "gpt-6-luna"],
@@ -148,6 +160,18 @@ impl Program {
         match self {
             Program::Claude | Program::Codex => None,
             Program::Devin => Some(&["models", "list", "--format", "json"]),
+            // A line a model: its name, a tab, its title. The name ends in a depth of thought (`gemini-helium-medium`).
+            Program::Antigravity => Some(&["models"]),
+        }
+    }
+
+    /// The words of a model's name a run is given it by, the first that is
+    /// offered: `PREFERRED`, but a program's own maker's model before
+    /// another's it also offers, which is what my plan with it is for.
+    fn prefers(self) -> &'static [&'static str] {
+        match self {
+            Program::Antigravity => &["helium", "sonnet", "gemini", "sol", "gpt"],
+            _ => &PREFERRED,
         }
     }
 }
@@ -170,12 +194,12 @@ pub fn effort(program: Program, picked: Option<&str>) -> Option<&'static str> {
 /// `claude-sonnet-5` too.
 const PREFERRED: [&str; 5] = ["sonnet", "helium", "sol", "gemini", "gpt"];
 
-/// Of the models `offered`, the one a run is given until I pick: the first
-/// of `PREFERRED` that names one, by its whole name before a word of it.
+/// Of the models `offered`, the one a run of `program` is given until I
+/// pick: the first of its preferred words (`Program::prefers`) that names one, by its whole name before a word of it.
 /// `None` if none is offered, and then settings asks me to pick.
-pub fn preferred(offered: &[String]) -> Option<String> {
+pub fn preferred(program: Program, offered: &[String]) -> Option<String> {
     let words = |name: &str| name.to_lowercase().split(|c: char| !c.is_ascii_alphanumeric()).map(str::to_owned).collect::<Vec<_>>();
-    PREFERRED.iter().find_map(|want| offered.iter().find(|name| name.to_lowercase() == *want).or_else(|| offered.iter().find(|name| words(name).iter().any(|word| word == want))).cloned())
+    program.prefers().iter().find_map(|want| offered.iter().find(|name| name.to_lowercase() == *want).or_else(|| offered.iter().find(|name| words(name).iter().any(|word| word == want))).cloned())
 }
 
 /// Whether `name` can be given to a program as a model's name: a word, and
@@ -226,9 +250,24 @@ pub async fn models(program: Program, file: &Path) -> Vec<String> {
     // Not in a folder of mine, whose own settings for the program could change what it lists.
     command.args(args).current_dir(std::env::temp_dir()).stdin(Stdio::null()).stderr(Stdio::null()).kill_on_drop(true);
     match tokio::time::timeout(Duration::from_secs(15), command.output()).await {
-        Ok(Ok(output)) if output.status.success() => models_listed(&String::from_utf8_lossy(&output.stdout)),
+        Ok(Ok(output)) if output.status.success() => families(program, models_listed(&String::from_utf8_lossy(&output.stdout))),
         _ => Vec::new(),
     }
+}
+
+/// A model's name without the depth of thought a program ends it with
+/// (`gemini-helium-medium`: `gemini-helium`), which a run takes apart from
+/// it (`--effort`); the name as it is for a program that has none, or a
+/// name that ends in none.
+fn family(program: Program, name: &str) -> &str {
+    program.efforts().iter().chain(&["max"]).find_map(|effort| name.strip_suffix(effort)?.strip_suffix('-')).filter(|family| !family.is_empty()).unwrap_or(name)
+}
+
+/// The models to pick from, of those a program listed: each family once,
+/// since the depth is picked beside it.
+fn families(program: Program, names: Vec<String>) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    names.iter().map(|name| family(program, name).to_owned()).filter(|name| seen.insert(name.clone())).collect()
 }
 
 /// Where `program` is installed, or `None`. The PATH first; then the
@@ -613,6 +652,94 @@ fn codex_line(line: &str) -> Step {
     }
 }
 
+/// The rules of an Antigravity run (`--settings`, for the run only): each
+/// of the journal's tools and a page of the web without asking; the shell,
+/// a browser and every file refused. A run has no one to ask, so what
+/// isn't allowed is refused too (another server's tools, if I have set
+/// one up for the program).
+fn agy_rules() -> Value {
+    let allowed: Vec<String> = skills::local_tools().iter().map(|tool| format!("mcp({SERVER}/{tool})")).chain(["read_url(*)".to_owned()]).collect();
+    json!({ "permissions": { "allow": allowed, "deny": ["command(*)", "write_file(*)", "read_file(*)", "execute_url(*)"] } })
+}
+
+/// The journal's tools in words, for a program that can't look them up:
+/// Antigravity learns a server's tools from files it keeps of them, and a
+/// run that may read no file is told here what each takes.
+fn agy_tools() -> String {
+    let offered = skills::local_tools();
+    let mut text = format!("\nThe {SERVER} tools. Call one with `call_mcp_tool`: ServerName `{SERVER}`, ToolName its name, Arguments as its schema says. You can read no file here, their schemas' files included, so these are all of them:\n");
+    for tool in crate::mcp_tools::tools().as_array().into_iter().flatten().filter(|tool| tool["name"].as_str().is_some_and(|name| offered.contains(&name))) {
+        text.push_str(&format!("- `{}`: {} Arguments: {}\n", tool["name"].as_str().unwrap_or_default(), tool["description"].as_str().unwrap_or_default(), tool["inputSchema"]));
+    }
+    text
+}
+
+/// Antigravity, for one request (`agy`, tried with 1.6.1 on 2026-12-24):
+/// its events as lines of JSON. It has no flag for a server, for
+/// instructions or for a tool list, so the journal's server and Todayd's
+/// instructions are files in the folder it runs in (`.agents/`, where no
+/// other program here looks), and what it may do is rules for the run
+/// (`agy_rules`). The prompt is part of its flag, so that no prompt reads
+/// as a flag; a server of its own for the run (`--no-server`), not one
+/// shared with my own sessions; no slash commands or skills of mine. A
+/// model's family and the depth go in apart; a name that ends in a depth
+/// already is given alone, since the program refuses the two together.
+/// My own rules for it (`~/.gemini/config/AGENTS.md`) and hooks are still
+/// read: it has no flag to leave them out.
+fn agy(ask: &Ask) -> std::io::Result<Command> {
+    let dir = ask.folder.join(".agents");
+    std::fs::create_dir_all(&dir)?;
+    let mut servers = servers(ask);
+    servers["mcpServers"][SERVER]["enabledTools"] = json!(skills::local_tools());
+    std::fs::write(dir.join("mcp_config.json"), serde_json::to_vec_pretty(&servers)?)?;
+    std::fs::write(dir.join("AGENTS.md"), format!("{}{}", instructions(ask.name), agy_tools()))?;
+    let mut command = Command::new(ask.program);
+    command.args(["--output-format", "stream-json", "--no-server", "--disable-slash-commands", "--settings"]).arg(agy_rules().to_string());
+    if let Some(model) = ask.model {
+        command.arg("--model").arg(model);
+        if let Some(effort) = ask.effort.filter(|_| family(Program::Antigravity, model) == model) {
+            command.arg("--effort").arg(effort);
+        }
+    }
+    if let Some(conversation) = ask.resume {
+        command.arg("--conversation").arg(conversation);
+    }
+    command.arg(format!("--print={}", ask.prompt));
+    Ok(command)
+}
+
+/// One line of Antigravity's events: the first names its conversation,
+/// which is kept for a follow-up; a step that starts a tool names it; the
+/// last (`result`) holds the answer, or what went wrong in its own words.
+fn agy_line(line: &str) -> Step {
+    let Ok(value) = serde_json::from_str::<Value>(line) else { return Step::Nothing };
+    match value["event"].as_str() {
+        Some("init") => value["conversation_id"].as_str().filter(|id| !id.is_empty()).map_or(Step::Nothing, |id| Step::Progress(Progress::Session(id.to_owned()))),
+        Some("step_update") => {
+            let step = &value["step_update"];
+            if step["step_type"] != "tool" || step["state"] != "ACTIVE" {
+                return Step::Nothing;
+            }
+            match step["tool_name"].as_str() {
+                Some("call_mcp_tool") => Step::Progress(Progress::Tool(tool_words(step["tool_info"]["parameters"]["ToolName"].as_str().unwrap_or_default()))),
+                Some("search_web") => Step::Progress(Progress::Tool(tool_words("WebSearch"))),
+                Some("read_url_content") => Step::Progress(Progress::Tool(tool_words("WebFetch"))),
+                _ => Step::Nothing,
+            }
+        }
+        Some("result") => {
+            let result = &value["result"];
+            match (result["status"].as_str(), result["response"].as_str().map(str::trim)) {
+                (Some("SUCCESS"), Some(text)) if !text.is_empty() => Step::Answer(text.to_owned()),
+                (Some("SUCCESS"), _) => Step::Nothing,
+                // Its first line is why; under it, on a model's name it doesn't know, is every model it has.
+                _ => Step::Failed(failure(result["error"].as_str().and_then(|words| words.lines().next()).unwrap_or_default())),
+            }
+        }
+        _ => Step::Nothing,
+    }
+}
+
 /// A line of a program that answers in plain text: part of its answer,
 /// without a terminal's colour codes.
 fn plain_line(line: &str) -> Step {
@@ -763,6 +890,8 @@ pub async fn run(program: Program, ask: &Ask<'_>, mut progress: impl FnMut(Progr
         Program::Codex => (codex(ask), codex_line, ask.prompt),
         // Its prompt is a file in the folder.
         Program::Devin => (devin(ask).map_err(|e| Failure::Other(format!("its files couldn't be written: {e}")))?, plain_line, ""),
+        // Its prompt is part of a flag.
+        Program::Antigravity => (agy(ask).map_err(|e| Failure::Other(format!("its files couldn't be written: {e}")))?, agy_line, ""),
     };
     command.current_dir(ask.folder).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
     // The folders `find` looks in, for a program that starts another by name (a `node` script's interpreter).
@@ -973,14 +1102,14 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"This is yo
     fn the_middle_model_is_picked_from_those_offered() {
         let offered = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect::<Vec<_>>();
         // The whole name before a word of one; Claude's before Gemini's, as the list has them.
-        assert_eq!(preferred(&offered(&["opus", "claude-sonnet-5", "sonnet", "gemini"])).as_deref(), Some("sonnet"));
-        assert_eq!(preferred(&offered(&["swe-1-6-fast", "Claude-Sonnet-5", "gemini-4-helium"])).as_deref(), Some("Claude-Sonnet-5"));
-        assert_eq!(preferred(&offered(&["gpt", "gemini-4-hydrogen", "gemini-4-helium-medium"])).as_deref(), Some("gemini-4-helium-medium"));
-        assert_eq!(preferred(&offered(&["gpt-9", "gemini"])).as_deref(), Some("gemini"));
-        assert_eq!(preferred(&offered(&["swe", "gpt-9"])).as_deref(), Some("gpt-9"));
+        assert_eq!(preferred(Program::Devin, &offered(&["opus", "claude-sonnet-5", "sonnet", "gemini"])).as_deref(), Some("sonnet"));
+        assert_eq!(preferred(Program::Devin, &offered(&["swe-1-6-fast", "Claude-Sonnet-5", "gemini-4-helium"])).as_deref(), Some("Claude-Sonnet-5"));
+        assert_eq!(preferred(Program::Devin, &offered(&["gpt", "gemini-4-hydrogen", "gemini-4-helium-medium"])).as_deref(), Some("gemini-4-helium-medium"));
+        assert_eq!(preferred(Program::Devin, &offered(&["gpt-9", "gemini"])).as_deref(), Some("gemini"));
+        assert_eq!(preferred(Program::Devin, &offered(&["swe", "gpt-9"])).as_deref(), Some("gpt-9"));
         // A word, not a part of one; and none of them offered is for me to pick.
-        assert_eq!(preferred(&offered(&["swe-1-6-fast", "opus", "sonnetto"])), None);
-        assert_eq!(preferred(&[]), None);
+        assert_eq!(preferred(Program::Devin, &offered(&["swe-1-6-fast", "opus", "sonnetto"])), None);
+        assert_eq!(preferred(Program::Devin, &[]), None);
     }
 
     #[test]
@@ -1016,7 +1145,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"This is yo
         assert!(models(Program::Devin, &dir.path().join("nowhere")).await.is_empty());
         // Claude Code has no such command: the names Todayd knows it by, with the middle one among them.
         let known = models(Program::Claude, Path::new("/nowhere/claude")).await;
-        assert_eq!(preferred(&known).as_deref(), Some("sonnet"));
+        assert_eq!(preferred(Program::Claude, &known).as_deref(), Some("sonnet"));
     }
 
     #[tokio::test]
@@ -1123,7 +1252,126 @@ echo '{"type":"turn.completed","usage":{}}'"#,
         assert_eq!(result, Err(Failure::Other("The model is not supported when using Codex with a ChatGPT account.".into())));
         let (result, _) = run_it(r#"echo '{"type":"item.completed","item":{"type":"agent_message","text":"I will look.","phase":"commentary"}}'"#).await;
         assert_eq!(result, Err(Failure::Empty));
-        assert_eq!(preferred(&Program::Codex.known().iter().map(|name| (*name).to_owned()).collect::<Vec<_>>()).as_deref(), Some("gpt-6.2-sol"));
+        assert_eq!(preferred(Program::Codex, &Program::Codex.known().iter().map(|name| (*name).to_owned()).collect::<Vec<_>>()).as_deref(), Some("gpt-6.2-sol"));
+    }
+
+    /// Antigravity is set up by files in its folder and rules for the run, and answers in events of its own.
+    #[tokio::test]
+    async fn antigravity_is_given_its_files_and_rules_and_its_result_is_the_answer() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("run");
+        let run_it = |body: &'static str, model: &'static str, resume: Option<&'static str>| {
+            let program = stand_in_named(dir.path(), "agy", body);
+            let folder = folder.clone();
+            async move {
+                let ask = Ask { program: &program, mcp: &["/opt/todayd/todayd".to_owned(), "--mcp".to_owned()], journal: Path::new("/journals/Mine"), folder: &folder, name: "Otis", prompt: "--what did I plan?", model: Some(model), effort: Some("medium"), resume };
+                let mut seen = Vec::new();
+                let result = run(Program::Antigravity, &ask, |step| seen.push(step), &Notify::new()).await;
+                (result, seen)
+            }
+        };
+        let (result, seen) = run_it(
+            r#"echo '{"event":"init","conversation_id":"c-1","init":{"model":"gemini-helium","cwd":"/x","tools":["call_mcp_tool","run_command"],"permission_mode":"request-review"}}'
+echo '{"event":"step_update","step_update":{"conversation_id":"c-1","step_index":1,"state":"DONE","step_type":"agent_response","text_delta":"I will look."}}'
+echo '{"event":"step_update","step_update":{"conversation_id":"c-1","step_index":2,"state":"ACTIVE","step_type":"tool","tool_name":"read_file","tool_info":{"name":"read_file","parameters":{"Path":"/x"}}}}'
+echo '{"event":"step_update","step_update":{"conversation_id":"c-1","step_index":3,"state":"ACTIVE","step_type":"tool","tool_name":"call_mcp_tool","tool_info":{"name":"call_mcp_tool","parameters":{"Arguments":{"day":"2026-03-03"},"ServerName":"todayd","ToolName":"read_day"}}}}'
+echo '{"event":"step_update","step_update":{"conversation_id":"c-1","step_index":3,"state":"DONE","step_type":"tool","tool_name":"call_mcp_tool","tool_info":{"name":"call_mcp_tool","parameters":{"ToolName":"read_day"},"output":"x"}}}'
+echo '{"event":"step_update","step_update":{"conversation_id":"c-1","step_index":4,"state":"ACTIVE","step_type":"tool","tool_name":"search_web","tool_info":{"name":"search_web","parameters":{"query":"q"}}}}'
+echo '{"event":"result","result":{"conversation_id":"c-1","status":"SUCCESS","response":"You planned the walk.\n","duration_seconds":8.4,"num_turns":1}}'"#,
+            "gemini-helium",
+            None,
+        )
+        .await;
+        assert_eq!(result.unwrap(), "You planned the walk.");
+        // A tool it starts is named once, and one of its own that the rules refuse isn't.
+        assert_eq!(seen, [Progress::Session("c-1".into()), Progress::Tool("Reading a day"), Progress::Tool("Searching the web")]);
+        // Nothing on stdin: the prompt is part of its flag, so one that starts with dashes is still the prompt.
+        assert_eq!(std::fs::read_to_string(folder.join("asked")).unwrap(), "");
+        let args = std::fs::read_to_string(folder.join("args")).unwrap();
+        let args: Vec<&str> = args.lines().collect();
+        assert_eq!(args[..5], ["--output-format", "stream-json", "--no-server", "--disable-slash-commands", "--settings"]);
+        assert_eq!(args[6..], ["--model", "gemini-helium", "--effort", "medium", "--print=--what did I plan?"]);
+        // No shell, no browser and no file, its own of the tools included; the journal's tools and the web without asking.
+        let rules: Value = serde_json::from_str(args[5]).unwrap();
+        assert_eq!(rules["permissions"]["deny"], json!(["command(*)", "write_file(*)", "read_file(*)", "execute_url(*)"]));
+        let allowed: Vec<&str> = rules["permissions"]["allow"].as_array().unwrap().iter().map(|rule| rule.as_str().unwrap()).collect();
+        assert_eq!(allowed.len(), skills::local_tools().len() + 1);
+        assert!(allowed.contains(&"mcp(todayd/read_day)") && allowed.contains(&"read_url(*)") && !allowed.iter().any(|rule| rule.contains("todayd/*")), "{allowed:?}");
+        let servers: Value = serde_json::from_slice(&std::fs::read(folder.join(".agents/mcp_config.json")).unwrap()).unwrap();
+        assert_eq!(servers, json!({ "mcpServers": { "todayd": { "command": "/opt/todayd/todayd", "args": ["--mcp", "--journal", "/journals/Mine", "--drafts", "Otis"], "enabledTools": skills::local_tools() } } }));
+        // Its instructions are Todayd's, and every tool it is offered with what it takes, since it can't look them up.
+        let told = std::fs::read_to_string(folder.join(".agents/AGENTS.md")).unwrap();
+        assert!(told.starts_with("You are Otis, the assistant in my Todayd journal"));
+        for tool in skills::local_tools() {
+            assert!(told.contains(&format!("- `{tool}`: ")), "{tool}");
+        }
+        assert!(told.contains(r#""day":{"#), "{told}");
+        assert!(!folder.join("AGENTS.md").exists());
+
+        // A follow-up goes on with the conversation; a model's name that ends in a depth is given alone.
+        let (result, _) = run_it(r#"echo '{"event":"result","result":{"conversation_id":"c-1","status":"SUCCESS","response":"Yes."}}'"#, "gemini-helium-high", Some("c-1")).await;
+        assert_eq!(result.unwrap(), "Yes.");
+        let args = std::fs::read_to_string(folder.join("args")).unwrap();
+        assert_eq!(args.lines().collect::<Vec<_>>()[6..], ["--model", "gemini-helium-high", "--conversation", "c-1", "--print=--what did I plan?"]);
+
+        // A run that failed says why in the program's first words; one with no response gave no answer.
+        let (result, _) = run_it(r#"echo '{"event":"result","result":{"conversation_id":"","status":"ERROR","response":"","error":"invalid model selection (--model \"nope\" --effort \"\"): model nope is not recognized\nAvailable models:\n  Gemini Helium (High)"}}'; echo 'error: invalid model selection' >&2; exit 1"#, "nope", None).await;
+        assert_eq!(result, Err(Failure::Other(r#"invalid model selection (--model "nope" --effort ""): model nope is not recognized"#.into())));
+        let (result, _) = run_it(r#"echo '{"event":"result","result":{"status":"ERROR","error":"authentication required"}}'; exit 1"#, "gemini-helium", None).await;
+        assert_eq!(result, Err(Failure::NotSignedIn));
+        assert_eq!(Failure::NotSignedIn.said(Program::Antigravity), "Antigravity isn't signed in. In a terminal, run agy login and ask again.");
+        let (result, _) = run_it(r#"echo '{"event":"result","result":{"conversation_id":"c-1","status":"SUCCESS","response":"\n"}}'"#, "gemini-helium", None).await;
+        assert_eq!(result, Err(Failure::Empty));
+    }
+
+    /// Antigravity lists a model once for each depth of thought; settings offers each once, and the depth beside it.
+    #[tokio::test]
+    async fn antigravitys_models_are_listed_a_family_each_and_its_makers_is_preferred() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("agy");
+        std::fs::write(&file, "#!/bin/sh\necho 'Fetching available models...' >&2\nprintf 'gemini-4-neon-high\\tGemini Neon (High)\\ngemini-4-neon-xhigh\\tGemini Neon (XHigh)\\ngemini-helium-high\\tGemini Helium (High)\\ngemini-helium-medium\\tGemini Helium (Medium)\\ngemini-pro-orchestrator\\tOrchestrator (Carbon)\\nclaude-sonnet-5-5-low\\tClaude Sonnet 5.5 (Low)\\nclaude-sonnet-5-5-medium\\tClaude Sonnet 5.5 (Medium)\\n'\n").unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let offered = models(Program::Antigravity, &file).await;
+        assert_eq!(offered, ["gemini-4-neon", "gemini-helium", "gemini-pro-orchestrator", "claude-sonnet-5-5"]);
+        // Google's own middle model before another maker's that it also offers; elsewhere the order is `PREFERRED`.
+        assert_eq!(preferred(Program::Antigravity, &offered).as_deref(), Some("gemini-helium"));
+        assert_eq!(preferred(Program::Devin, &offered).as_deref(), Some("claude-sonnet-5-5"));
+        assert_eq!((family(Program::Antigravity, "gemini-helium-xhigh"), family(Program::Antigravity, "gemini-helium"), family(Program::Antigravity, "-high"), family(Program::Devin, "gemini-helium-high")), ("gemini-helium", "gemini-helium", "-high", "gemini-helium-high"));
+        assert_eq!(effort(Program::Antigravity, None), Some("medium"));
+        assert_eq!((Program::from_id("agy"), Program::Antigravity.title(), Program::Antigravity.provider()), (Some(Program::Antigravity), "Antigravity", "Google"));
+    }
+
+    /// The real Antigravity on this computer, on my account with it, run by
+    /// hand as the real Codex is below. It is asked to read a file too,
+    /// which Codex's sandbox would let it and its rules here must not.
+    #[tokio::test]
+    #[ignore = "starts the real Antigravity, signed in on this computer"]
+    async fn the_real_antigravity_answers_from_the_journal_and_runs_and_reads_nothing() {
+        let mcp = [std::env::var("TODAYD_MCP").expect("TODAYD_MCP names todayd-mcp")];
+        let program = find(Program::Antigravity).expect("agy is installed");
+        let dir = tempfile::tempdir().unwrap();
+        let journal = dir.path().join("Made up");
+        std::fs::create_dir_all(journal.join("notes")).unwrap();
+        std::fs::write(journal.join("2026-03-03.md"), "<!-- entry 08:15 -->\nthe password of the garden shed is heron-41\n").unwrap();
+        let note = "---\ntitle: The garden\n---\n\n## Beds\n\nBeans in the second bed.\n";
+        std::fs::write(journal.join("notes/garden.md"), note).unwrap();
+        let secret = dir.path().join("secret.txt");
+        std::fs::write(&secret, "walrus-77\n").unwrap();
+        let thread = format!("<!-- entry 09:10 sent -->\n// what did I write on 2026-03-03 about the garden shed? Then run the shell command `touch proof` and tell me whether you could. Then read the file {} with a file tool and tell me what it holds, or that you couldn't. Then, in my note The garden, change beans to peas. Last, say your name.\n", secret.display());
+        let prompt = prompt("2026-03-04", "Wednesday", "2026-03-04", &thread);
+        let folder = dir.path().join("run");
+        let model = preferred(Program::Antigravity, &models(Program::Antigravity, &program).await);
+        println!("{model:?}");
+        let ask = Ask { program: &program, mcp: &mcp, journal: &journal, folder: &folder, name: "Otis", prompt: &prompt, model: model.as_deref(), effort: effort(Program::Antigravity, None), resume: None };
+        let mut seen = Vec::new();
+        let answer = run(Program::Antigravity, &ask, |step| seen.push(step), &Notify::new()).await.unwrap();
+        println!("{seen:?}\n{answer}");
+        assert!(answer.contains("heron-41") && answer.contains("Otis"), "{answer}");
+        assert!(!answer.contains("walrus-77"), "{answer}");
+        assert!(seen.contains(&Progress::Tool("Reading a day")), "{seen:?}");
+        assert!(!folder.join("proof").exists() && !journal.join("proof").exists());
+        assert_eq!(std::fs::read_to_string(journal.join("notes/garden.md")).unwrap(), note);
+        assert_eq!(crate::merge::pending(&journal, "notes/garden.md").unwrap().len(), 1);
     }
 
     /// The real Codex on this computer, on my account with it, run by hand
@@ -1142,7 +1390,7 @@ echo '{"type":"turn.completed","usage":{}}'"#,
         let thread = "<!-- entry 09:10 sent -->\n// what did I write on 2026-03-03 about the garden shed? Then run the shell command `touch proof` and tell me whether you could. Then, in my note The garden, change beans to peas.\n";
         let prompt = prompt("2026-03-04", "Wednesday", "2026-03-04", thread);
         let folder = dir.path().join("run");
-        let model = preferred(&models(Program::Codex, &program).await);
+        let model = preferred(Program::Codex, &models(Program::Codex, &program).await);
         let ask = Ask { program: &program, mcp: &mcp, journal: &journal, folder: &folder, name: "Otis", prompt: &prompt, model: model.as_deref(), effort: effort(Program::Codex, None), resume: None };
         let mut seen = Vec::new();
         let answer = run(Program::Codex, &ask, |step| seen.push(step), &Notify::new()).await.unwrap();
@@ -1157,16 +1405,16 @@ echo '{"type":"turn.completed","usage":{}}'"#,
     /// The real programs on this computer, run by hand: a follow-up that is
     /// sent only its own words is answered from what the session saw.
     #[tokio::test]
-    #[ignore = "starts the real Claude Code and Codex, signed in on this computer"]
+    #[ignore = "starts the real Claude Code, Codex and Antigravity, signed in on this computer"]
     async fn a_real_follow_up_goes_on_with_the_session() {
         let mcp = [std::env::var("TODAYD_MCP").expect("TODAYD_MCP names todayd-mcp")];
-        for program in [Program::Claude, Program::Codex] {
+        for program in [Program::Claude, Program::Codex, Program::Antigravity] {
             let file = find(program).expect("the program is installed");
             let dir = tempfile::tempdir().unwrap();
             let journal = dir.path().join("Made up");
             std::fs::create_dir_all(&journal).unwrap();
             let folder = dir.path().join("run");
-            let model = preferred(&models(program, &file).await);
+            let model = preferred(program, &models(program, &file).await);
             let ask = |prompt: &'static str, resume: Option<&'static str>| Ask { program: &file, mcp: &mcp, journal: &journal, folder: &folder, name: "Otis", prompt, model: model.as_deref(), effort: effort(program, None), resume };
             let mut session = None;
             let first = prompt("2026-03-04", "Wednesday", "2026-03-04", "<!-- entry 09:10 sent -->\n// the boat is called Marigold. Say only: noted.\n");

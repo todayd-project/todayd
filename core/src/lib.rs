@@ -13,6 +13,7 @@ pub mod edits;
 pub mod journal;
 pub mod links;
 pub mod local;
+pub mod mcp_tools;
 pub mod memory;
 pub mod merge;
 pub mod tools;

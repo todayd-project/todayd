@@ -87,7 +87,7 @@ fn keep(dir: &Path, key: &str, program: Program, value: &str) -> Result<()> {
 async fn model(dir: &Path, program: Program, file: &Path) -> Option<String> {
     match kept(dir, MODELS, program) {
         Some(name) => Some(name).filter(|name| local::model_name(name)),
-        None => local::preferred(&local::models(program, file).await),
+        None => local::preferred(program, &local::models(program, file).await),
     }
 }
 
@@ -360,7 +360,7 @@ pub async fn local_agent_settings(app: AppHandle) -> Result<LocalAgentSettings> 
         if let Some(file) = local::find(program) {
             models = local::models(program, &file).await;
         }
-        model = kept(&dir, MODELS, program).or_else(|| local::preferred(&models)).unwrap_or_default();
+        model = kept(&dir, MODELS, program).or_else(|| local::preferred(program, &models)).unwrap_or_default();
     }
     let effort = picked.and_then(|program| local::effort(program, kept(&dir, EFFORTS, program).as_deref()));
     Ok(LocalAgentSettings { programs, picked: picked.map(Program::id), name: name(&dir), model, models, effort, efforts: picked.map_or(&[], Program::efforts) })
