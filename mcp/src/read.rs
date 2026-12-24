@@ -308,7 +308,7 @@ mod tests {
         // After what the days have.
         fs::write(journal.root().join("2026-11-17.md"), "<!-- entry 10:00 -->\nReset the router.\n").unwrap();
         let found = search(&journal, &cache, None, "router", 10).unwrap();
-        assert!(found.starts_with("In the days") && found.ends_with("\n\nIn the facts I had memorized ([Facts](memory/Facts.md); each line as `remember` takes it to change or forget it):\n- The router's page is at 192.0.2.1\n"), "{found}");
+        assert!(found.starts_with("In the days") && found.ends_with("\n\nIn the facts I had memorized ([Facts](memory/Facts.md); each line as `remember` takes it to change or forget it):\n- The router's page is at 192.0.2.1\n(By words only.)\n"), "{found}");
     }
 
     #[test]
