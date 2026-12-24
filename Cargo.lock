@@ -6395,6 +6395,7 @@ dependencies = [
  "tempfile",
  "time",
  "todayd-core",
+ "todayd-mcp",
  "tokio",
  "webkit2gtk",
 ]

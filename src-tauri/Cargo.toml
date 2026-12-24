@@ -19,6 +19,8 @@ tempfile.workspace = true
 
 [dependencies]
 todayd-core.workspace = true
+# The journal's server for a local journal's agent, which this program is when started with `--mcp` (main.rs).
+todayd-mcp.workspace = true
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"

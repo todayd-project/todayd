@@ -182,7 +182,7 @@ async fn answer(app: &AppHandle, journal: &Journal, date: &str, program: Program
     tell(writing(Vec::new()));
     let result = match (local::find(program), mcp(), folder(app, journal.root()), config_dir(app)) {
         (None, ..) => Err(Failure::NotFound),
-        (_, None, ..) => Err(Failure::Other("todayd-mcp, which gives it the journal, wasn't found beside the app".to_owned())),
+        (_, None, ..) => Err(Failure::Other("the app couldn't find its own program, which gives it the journal".to_owned())),
         (_, _, Err(e), _) | (_, _, _, Err(e)) => Err(Failure::Other(e.message)),
         (Some(file), Some(mcp), Ok(folder), Ok(dir)) => {
             let model = model(&dir, program, &file).await;
@@ -249,13 +249,11 @@ fn change(journal: &Journal, date: &str, next: impl Fn(&str) -> Option<String>) 
     Err(Error::new("conflict", format!("{date} kept changing on disk")))
 }
 
-/// `todayd-mcp`: beside the app's own program, where a build and a bundle
-/// put it; else where it is installed by hand.
-fn mcp() -> Option<PathBuf> {
-    let name = if cfg!(windows) { "todayd-mcp.exe" } else { "todayd-mcp" };
-    let beside = std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.join(name)));
-    let home = std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/bin").join(name));
-    beside.into_iter().chain(home).find(|file| file.is_file())
+/// What starts the journal's server for a run: this program itself, which
+/// is `todayd-mcp` when started with `--mcp` (main.rs), so the app needs
+/// no second program beside it or installed by hand (LOCAL-6).
+fn mcp() -> Option<Vec<String>> {
+    Some(vec![std::env::current_exe().ok()?.to_str()?.to_owned(), "--mcp".to_owned()])
 }
 
 /// The folder a journal's runs happen in: this computer's, under the app's

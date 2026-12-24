@@ -13,6 +13,7 @@ license = "MIT"
 # Dependencies both crates use, so their versions stay in step.
 [workspace.dependencies]
 todayd-core = { path = "core" }
+todayd-mcp = { path = "mcp" }
 serde = { version = "1", features = ["derive"] }
 # `preserve_order` keeps the key order of a hand-edited `.todayd.json`.
 serde_json = { version = "1", features = ["preserve_order"] }

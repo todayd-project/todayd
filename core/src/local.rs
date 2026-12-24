@@ -239,8 +239,10 @@ fn find_in(binary: &str, dirs: impl Iterator<Item = PathBuf>) -> Option<PathBuf>
 pub struct Ask<'a> {
     /// The program's file (`find`).
     pub program: &'a Path,
-    /// `todayd-mcp`'s file.
-    pub mcp: &'a Path,
+    /// What starts the journal's server, the program first: `todayd-mcp`,
+    /// or the app's own program with `--mcp`. `--journal` and the folder
+    /// are added to it.
+    pub mcp: &'a [String],
     /// The journal's folder, which `todayd-mcp` works on.
     pub journal: &'a Path,
     /// The folder the program runs in: Todayd's own, made if it isn't there.
@@ -298,6 +300,13 @@ pub fn prompt(today: &str, weekday: &str, date: &str, thread: &str) -> String {
     )
 }
 
+/// The journal's server as a program is told of it, in the form Claude
+/// Code and Devin both read.
+fn servers(ask: &Ask) -> Value {
+    let args: Vec<Value> = ask.mcp.iter().skip(1).map(|arg| json!(arg)).chain([json!("--journal"), json!(ask.journal)]).collect();
+    json!({ "mcpServers": { SERVER: { "command": ask.mcp.first(), "args": args } } })
+}
+
 /// Claude Code, for one request: its answer as lines of JSON, the journal
 /// through `todayd-mcp` and no other server, no built-in tool but the
 /// web's, anything not allowed refused without asking, and none of my own
@@ -305,7 +314,7 @@ pub fn prompt(today: &str, weekday: &str, date: &str, thread: &str) -> String {
 /// Not `--safe-mode`, which leaves out the server given here too (tried
 /// with 2.1.353, 2026-12-24: no `mcp__todayd__` tool in the run).
 fn claude(ask: &Ask) -> Command {
-    let servers = json!({ "mcpServers": { SERVER: { "command": ask.mcp, "args": ["--journal", ask.journal] } } });
+    let servers = servers(ask);
     let allowed: Vec<String> = skills::local_tools().iter().map(|tool| format!("mcp__{SERVER}__{tool}")).chain(["WebSearch".to_owned(), "WebFetch".to_owned()]).collect();
     let mut command = Command::new(ask.program);
     command.args(["-p", "--output-format", "stream-json", "--verbose", "--setting-sources=", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence"]);
@@ -405,7 +414,7 @@ pub fn sent_again(text: &str, created: &str, triggers: &Triggers) -> Option<Stri
 fn devin(ask: &Ask) -> std::io::Result<Command> {
     let dir = ask.folder.join(".devin");
     std::fs::create_dir_all(&dir)?;
-    let servers = json!({ "mcpServers": { SERVER: { "command": ask.mcp, "args": ["--journal", ask.journal] } } });
+    let servers = servers(ask);
     let allowed: Vec<String> = skills::local_tools().iter().map(|tool| format!("mcp__{SERVER}__{tool}")).collect();
     let rules = json!({ "permissions": { "allow": allowed, "deny": ["exec", "edit", "read", "grep", "glob"] } });
     std::fs::write(dir.join("mcp_config.json"), serde_json::to_vec_pretty(&servers)?)?;
@@ -633,7 +642,7 @@ mod tests {
     async fn ask(dir: &Path, body: &str) -> (Result<String, Failure>, Vec<Progress>) {
         let program = stand_in(dir, body);
         let folder = dir.join("run");
-        let ask = Ask { program: &program, mcp: Path::new("/opt/todayd/todayd-mcp"), journal: Path::new("/journals/Mine"), folder: &folder, name: "Otis", prompt: "what did I plan?", model: Some("sonnet"), effort: Some("medium") };
+        let ask = Ask { program: &program, mcp: &["/opt/todayd/todayd".to_owned(), "--mcp".to_owned()], journal: Path::new("/journals/Mine"), folder: &folder, name: "Otis", prompt: "what did I plan?", model: Some("sonnet"), effort: Some("medium") };
         let mut seen = Vec::new();
         let result = run(Program::Claude, &ask, |step| seen.push(step), &Notify::new()).await;
         (result, seen)
@@ -664,7 +673,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"  You plan
         assert_eq!((after("--permission-mode"), after("--permission-prompts")), ("dontAsk", "none"));
         assert_eq!(after("--allowedTools"), "mcp__todayd__read_day,mcp__todayd__search,mcp__todayd__add_entry,mcp__todayd__reply,mcp__todayd__list_notes,mcp__todayd__read_note,mcp__todayd__create_note,mcp__todayd__edit_note,mcp__todayd__edit_index,mcp__todayd__create_index,mcp__todayd__read_image,WebSearch,WebFetch");
         let servers: Value = serde_json::from_str(after("--mcp-config")).unwrap();
-        assert_eq!(servers, json!({ "mcpServers": { "todayd": { "command": "/opt/todayd/todayd-mcp", "args": ["--journal", "/journals/Mine"] } } }));
+        assert_eq!(servers, json!({ "mcpServers": { "todayd": { "command": "/opt/todayd/todayd", "args": ["--mcp", "--journal", "/journals/Mine"] } } }));
         assert!(after("--append-system-prompt").starts_with("You are Otis, the assistant in my Todayd journal"));
         assert_eq!((after("--model"), after("--effort")), ("sonnet", "medium"));
     }
@@ -675,7 +684,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"  You plan
         let dir = tempfile::tempdir().unwrap();
         let program = stand_in(dir.path(), r#"echo '{"type":"result","subtype":"success","is_error":false,"result":"Yes."}'"#);
         let folder = dir.path().join("run");
-        let ask = Ask { program: &program, mcp: Path::new("m"), journal: Path::new("j"), folder: &folder, name: "Otis", prompt: "p", model: None, effort: None };
+        let ask = Ask { program: &program, mcp: &["m".to_owned()], journal: Path::new("j"), folder: &folder, name: "Otis", prompt: "p", model: None, effort: None };
         assert_eq!(run(Program::Claude, &ask, |_| {}, &Notify::new()).await.unwrap(), "Yes.");
         let args = std::fs::read_to_string(folder.join("args")).unwrap();
         assert!(!args.lines().any(|arg| arg == "--model" || arg == "--effort"), "{args}");
@@ -760,7 +769,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"  You plan
             let program = stand_in_named(dir.path(), "devin", body);
             let folder = folder.clone();
             async move {
-                let ask = Ask { program: &program, mcp: Path::new("/opt/todayd/todayd-mcp"), journal: Path::new("/journals/Mine"), folder: &folder, name: "Otis", prompt: "what did I plan?", model: Some("sonnet"), effort: Some("medium") };
+                let ask = Ask { program: &program, mcp: &["/opt/todayd/todayd".to_owned(), "--mcp".to_owned()], journal: Path::new("/journals/Mine"), folder: &folder, name: "Otis", prompt: "what did I plan?", model: Some("sonnet"), effort: Some("medium") };
                 run(Program::Devin, &ask, |_| {}, &Notify::new()).await
             }
         };
@@ -773,7 +782,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"  You plan
         let prompt = std::fs::read_to_string(folder.join("prompt.md")).unwrap();
         assert!(prompt.starts_with("You are Otis, the assistant in my Todayd journal") && prompt.ends_with("\n\nwhat did I plan?\n"));
         let servers: Value = serde_json::from_slice(&std::fs::read(folder.join(".devin/mcp_config.json")).unwrap()).unwrap();
-        assert_eq!(servers, json!({ "mcpServers": { "todayd": { "command": "/opt/todayd/todayd-mcp", "args": ["--journal", "/journals/Mine"] } } }));
+        assert_eq!(servers, json!({ "mcpServers": { "todayd": { "command": "/opt/todayd/todayd", "args": ["--mcp", "--journal", "/journals/Mine"] } } }));
         let rules: Value = serde_json::from_slice(&std::fs::read(folder.join(".devin/config.json")).unwrap()).unwrap();
         assert_eq!(rules["permissions"]["deny"], json!(["exec", "edit", "read", "grep", "glob"]));
         assert_eq!(rules["permissions"]["allow"].as_array().unwrap().len(), skills::local_tools().len());
@@ -789,7 +798,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"  You plan
     #[tokio::test]
     async fn a_program_that_is_not_there_is_not_found() {
         let dir = tempfile::tempdir().unwrap();
-        let ask = Ask { program: &dir.path().join("claude"), mcp: Path::new("m"), journal: Path::new("j"), folder: &dir.path().join("run"), name: "", prompt: "p", model: None, effort: None };
+        let ask = Ask { program: &dir.path().join("claude"), mcp: &["m".to_owned()], journal: Path::new("j"), folder: &dir.path().join("run"), name: "", prompt: "p", model: None, effort: None };
         assert_eq!(run(Program::Claude, &ask, |_| {}, &Notify::new()).await, Err(Failure::NotFound));
         assert_eq!(Failure::NotFound.said(Program::Claude), "Claude Code wasn't found on this computer. Install it, or pick another agent in settings.");
         assert_eq!(find_in("claude", [dir.path().to_owned()].into_iter()), None);
@@ -802,7 +811,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"  You plan
         let dir = tempfile::tempdir().unwrap();
         let program = stand_in(dir.path(), "echo $$ > pid\nexec sleep 300");
         let folder = dir.path().join("run");
-        let ask = Ask { program: &program, mcp: Path::new("m"), journal: Path::new("j"), folder: &folder, name: "Otis", prompt: "p", model: None, effort: None };
+        let ask = Ask { program: &program, mcp: &["m".to_owned()], journal: Path::new("j"), folder: &folder, name: "Otis", prompt: "p", model: None, effort: None };
         let stop = Notify::new();
         let stopped = async {
             while !folder.join("pid").exists() {
@@ -824,7 +833,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"  You plan
     #[tokio::test]
     #[ignore = "starts the real Claude Code, signed in on this computer"]
     async fn the_real_claude_answers_from_the_journal_and_runs_nothing() {
-        let mcp = PathBuf::from(std::env::var_os("TODAYD_MCP").expect("TODAYD_MCP names todayd-mcp"));
+        let mcp = [std::env::var("TODAYD_MCP").expect("TODAYD_MCP names todayd-mcp")];
         let program = find(Program::Claude).expect("claude is installed");
         let dir = tempfile::tempdir().unwrap();
         let journal = dir.path().join("Made up");
