@@ -5,7 +5,7 @@ description: Search my whole journal by words and by meaning, optionally within 
 short: Search my whole journal by words and by meaning: days, notes, reminders, images, facts. Use it first, before what you know or the web, whenever my question could touch my own life, plans, people, places or what I've looked into or saved.
 tools: [search_journal]
 local: [search]
-pod_only: Search by meaning needs a pod, which keeps its index.
+here: Search is by words until search by meaning is turned on in settings (This computer, Tools); the app then runs the model on this computer. A search that went without it ends "By words only".
 ---
 
 `search_journal` finds the entries, sections and day notes that have the words you give, best matches first, more recent ones favoured, each with its day and its text. It matches words as I wrote them, their forms (dentist, dentists) and small typos, in English and Korean. It also finds by meaning: what I wrote about the same thing in other words, or in the other language (`dog at the vet` finds "Otis stayed at the 병원"). A result found only that way is marked related: it has none of your words, so check that it is really about what was asked before you use it.

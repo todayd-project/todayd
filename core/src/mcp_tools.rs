@@ -68,7 +68,7 @@ pub fn tools() -> Value {
         },
         {
             "name": "search",
-            "description": "Search the user's Todayd journal by words: the entries and sections of every day, and the sections of the notes. A result has every word, in any form of it (a note's section may take a word from its note's title or from the index the note is filed under); each is one line with where it is and the words around the match. Read the whole of one with `read_day` or `read_note`. Then the facts the user had memorized (`remember`) that have any of the words, each its whole line.",
+            "description": "Search the user's Todayd journal by words: the entries and sections of every day, and the sections of the notes. A result has every word, in any form of it (a note's section may take a word from its note's title or from the index the note is filed under); each is one line with where it is and the words around the match. Where search by meaning is on, it also finds what was written about the same thing in other words or another language, marked related: such a result has none of the words, so check it is about what was asked. An answer that ends \"By words only\" searched without it. Read the whole of one with `read_day` or `read_note`. Then the facts the user had memorized (`remember`) that have any of the words, each its whole line.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

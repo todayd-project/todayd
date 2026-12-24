@@ -40,7 +40,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("journal");
         fs::create_dir_all(root.join("articles")).unwrap();
-        let server = Server { journal: Journal::open(&root).unwrap(), cache: dir.path().join("cache"), drafts: None, secrets: None, thread: None, outside: Default::default() };
+        let server = Server { journal: Journal::open(&root).unwrap(), cache: dir.path().join("cache"), drafts: None, secrets: None, thread: None, outside: Default::default(), meaning: None };
         (dir, server)
     }
 

@@ -10,7 +10,8 @@ todayd-core.workspace = true
 serde_json.workspace = true
 chrono.workspace = true
 # The calendar, the markets and an image from the web are waited for on a
-# runtime made for the call (src/outside.rs); the core's code for them is async.
+# runtime made for the call (src/outside.rs), and so is the app's embedding
+# model for a search by meaning (src/read.rs); the core's code for them is async.
 tokio = { workspace = true, features = ["net"] }
 base64 = "0.22"
 # Large photos are scaled down before they are sent (src/image.rs).
@@ -18,3 +19,5 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 
 [dev-dependencies]
 tempfile.workspace = true
+# The tests' fake model is an `Embedder`.
+async-trait = "0.1"

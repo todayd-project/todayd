@@ -12,6 +12,7 @@ import { StartingPreview } from "./Starting";
 import { AgentSettings } from "./Agent";
 import { LocalAgentSettings } from "./LocalAgent";
 import { LocalTools } from "./LocalTools";
+import { MeaningSwitch } from "./MeaningSwitch";
 import { Fold, ToolsSettings } from "./Tools";
 import {
   api,
@@ -419,6 +420,7 @@ export function Settings({
           {!isPhone && (
             <div data-pane="tools" className={paneClass("tools")}>
               <LocalTools />
+              <MeaningSwitch />
               {/* With no pod, the journal's connections (its calendar, the markets) are set here; with one, under the pod's Tools. */}
               {device === null && <ToolsSettings key="tools here" own template={settings?.template ?? null} onInfo={heardAgent} />}
             </div>

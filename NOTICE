@@ -53,5 +53,20 @@ Not open source, and not in this repository
   host set-up downloads Firecracker (Apache-2.0); neither is in this
   repository.
 
+Downloaded by the app, at the user's request, and not in this repository
+or in an installer
+  Turning on search by meaning for a journal that isn't on a pod (settings,
+  This computer, Tools) has the app download two files to that computer
+  from where their makers publish them (src-tauri/src/runtime.rs names each
+  with its SHA-256):
+  llama.cpp, release b12063, from its GitHub releases: MIT License.
+  Copyright (c) 2023-2026 The ggml authors. Its LICENSE file comes with it.
+  The embedding model EmbeddingGemma (google/embeddinggemma-300m, as the
+  8-bit GGUF file ggml-org publishes on Hugging Face). Gemma is provided
+  under and subject to the Gemma Terms of Use found at
+  gemma.ai/resources/terms, not an open-source licence: whoever turns the
+  switch on uses the model under those terms, the use restrictions of
+  their section 3.2 included.
+
 The Rust and npm packages this project depends on are under their own
 licences, named in each package.
