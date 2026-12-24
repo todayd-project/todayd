@@ -17,6 +17,9 @@ pub struct Server {
     /// This computer's folder for what can be made again: the search's
     /// index (`read::search`). Outside the journal.
     pub cache: PathBuf,
+    /// The agent's name, when a note's change is to wait as its suggestions
+    /// and not be written (`note::edit`); `None` writes it.
+    pub drafts: Option<String>,
 }
 
 /// The most results a search gives of each kind, and how many when the
@@ -68,7 +71,7 @@ fn answer(server: &Server, message: &Value) -> Option<Value> {
                 Some("search") => search(server, args),
                 Some("list_notes") => note::list(journal),
                 Some("read_note") => title(args).and_then(|title| note::read(journal, title)),
-                Some("edit_note") => edit_note(journal, args),
+                Some("edit_note") => edit_note(server, args),
                 Some("create_note") => title(args).and_then(|title| note::create(journal, title, text(args, "content"), text(args, "within"))),
                 Some("edit_index") => edit_index(journal, args),
                 Some("create_index") => title(args).and_then(|title| note::create_index(journal, title, text(args, "within"))),
@@ -251,9 +254,9 @@ fn search(server: &Server, args: &Value) -> Result<String, String> {
     read::search(&server.journal, &server.cache, query, limit as usize)
 }
 
-fn edit_note(journal: &Journal, args: &Value) -> Result<String, String> {
+fn edit_note(server: &Server, args: &Value) -> Result<String, String> {
     let title = title(args)?;
-    change(args).and_then(|change| note::edit(journal, title, &change))
+    change(args).and_then(|change| note::edit(&server.journal, title, &change, server.drafts.as_deref()))
 }
 
 fn edit_index(journal: &Journal, args: &Value) -> Result<String, String> {
@@ -307,7 +310,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("journal");
         fs::create_dir(&root).unwrap();
-        let server = Server { journal: Journal::open(&root).unwrap(), cache: dir.path().join("cache") };
+        let server = Server { journal: Journal::open(&root).unwrap(), cache: dir.path().join("cache"), drafts: None };
         (dir, server)
     }
 

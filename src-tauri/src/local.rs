@@ -178,6 +178,7 @@ async fn answer(app: &AppHandle, journal: &Journal, date: &str, program: Program
             let _ = app.emit("agent-answers", json!({ "answers": [answer], "all": false }));
         }
     };
+    let started = std::time::SystemTime::now();
     let writing = |tools: Vec<String>| AnswerState::Writing { replies: Vec::new(), post: asked.post, tools, thinking: None, stop: true };
     tell(writing(Vec::new()));
     let result = match (local::find(program), mcp(), folder(app, journal.root()), config_dir(app)) {
@@ -222,6 +223,12 @@ async fn answer(app: &AppHandle, journal: &Journal, date: &str, program: Program
             }
         }
     };
+    // And what the program wrote through the journal's server, another process: a note, a change drafted to one.
+    let mut paths = local::written_since(journal.root(), started);
+    paths.retain(|path| *path != format!("{date}.md"));
+    if !paths.is_empty() && pod::is_open(app, journal.root()) {
+        let _ = app.emit("written-here", paths);
+    }
     written(app, journal.root(), date);
     tell(outcome);
 }

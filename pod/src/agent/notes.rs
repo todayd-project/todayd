@@ -2805,11 +2805,11 @@ pub fn settle_moves(journal: &PodJournal, skip: &[String]) -> io::Result<Vec<Own
 /// How many suggestions taking `doc` to `new_doc` would make: Cancel's
 /// preview (WF-8) counts what an undo would offer back.
 pub fn changes_between(doc: &str, new_doc: &str) -> usize {
-    hunks(doc, new_doc).len()
+    todayd_core::merge::hunks(doc, new_doc).len()
 }
 
 fn store_suggestions(journal: &PodJournal, name: &str, id: &str, agent_name: &str, doc: &str, new_doc: &str) -> Result<usize, String> {
-    let hunks = hunks(doc, new_doc);
+    let hunks = todayd_core::merge::hunks(doc, new_doc);
     if hunks.is_empty() {
         return Ok(0);
     }
@@ -2881,67 +2881,6 @@ fn store_removals(journal: &PodJournal, name: &str, id: &str, agent_name: &str, 
         }
     }
     Err("no free name for the suggestions' file".into())
-}
-
-/// The changes from `old` to `new`, paragraph by paragraph (blocks between
-/// blank lines): each a run of changed paragraphs as (the old text, its new
-/// text). One that only adds is anchored to the paragraph before it (or
-/// after, at the start), as a suggestion is found by its old text. The old
-/// text is `old`'s own, from the run's first paragraph to its last, with
-/// the blank lines between them as they are: joined again with one blank
-/// line each, it wasn't in a note with two between its paragraphs, and the
-/// suggestion could only be dismissed (the developer's pasted list of
-/// restaurants, 2026-12-19).
-fn hunks(old: &str, new: &str) -> Vec<(String, String)> {
-    // Each paragraph and where it starts in its text.
-    let split = |t: &str| -> Vec<(usize, String)> {
-        t.split("\n\n").map(|p| p.trim_matches('\n')).filter(|p| !p.trim().is_empty()).map(|p| (p.as_ptr() as usize - t.as_ptr() as usize, p.to_owned())).collect()
-    };
-    let (starts, a): (Vec<usize>, Vec<String>) = split(old).into_iter().unzip();
-    let b: Vec<String> = split(new).into_iter().map(|(_, p)| p).collect();
-    // The longest common run of paragraphs, by dynamic programming.
-    let mut lcs = vec![vec![0usize; b.len() + 1]; a.len() + 1];
-    for i in (0..a.len()).rev() {
-        for j in (0..b.len()).rev() {
-            lcs[i][j] = if a[i] == b[j] { lcs[i + 1][j + 1] + 1 } else { lcs[i + 1][j].max(lcs[i][j + 1]) };
-        }
-    }
-    let (mut i, mut j) = (0, 0);
-    let mut out = Vec::new();
-    // The old paragraphs gone (by their place in `a`, one run), the new ones come, and the paragraph before them.
-    let mut pending: (Vec<usize>, Vec<String>, Option<String>) = (Vec::new(), Vec::new(), None);
-    let flush = |pending: &mut (Vec<usize>, Vec<String>, Option<String>), next: Option<&String>, out: &mut Vec<(String, String)>| {
-        let (gone, came, before) = std::mem::take(pending);
-        if gone.is_empty() && came.is_empty() {
-            return;
-        }
-        if let (Some(&first), Some(&last)) = (gone.first(), gone.last()) {
-            out.push((old[starts[first]..starts[last] + a[last].len()].to_owned(), came.join("\n\n")));
-        } else if let Some(before) = before {
-            out.push((before.clone(), format!("{before}\n\n{}", came.join("\n\n"))));
-        } else if let Some(next) = next {
-            out.push((next.clone(), format!("{}\n\n{next}", came.join("\n\n"))));
-        }
-    };
-    let mut last_same: Option<String> = None;
-    while i < a.len() || j < b.len() {
-        if i < a.len() && j < b.len() && a[i] == b[j] {
-            pending.2 = last_same.clone();
-            flush(&mut pending, Some(&a[i]), &mut out);
-            last_same = Some(a[i].clone());
-            i += 1;
-            j += 1;
-        } else if j < b.len() && (i == a.len() || lcs[i][j + 1] >= lcs[i + 1][j]) {
-            pending.1.push(b[j].clone());
-            j += 1;
-        } else {
-            pending.0.push(i);
-            i += 1;
-        }
-    }
-    pending.2 = last_same;
-    flush(&mut pending, None, &mut out);
-    out
 }
 
 #[cfg(test)]
@@ -3032,22 +2971,6 @@ mod merge_tests {
         assert_eq!(clean_document("## A\n\nB.\n\n## Merged (unverified)\n").unwrap(), "## A\n\nB.");
         let kept = "## A\n\nB.\n\n## Merged (unverified)\n\n- Lunch ([lunch](../2026-11-07.md#12:00)).";
         assert_eq!(clean_document(kept).unwrap(), kept);
-    }
-
-    #[test]
-    fn changes_paragraph_by_paragraph_anchored_where_they_only_add() {
-        let old = "## Stay\n\nA resort.\n\n## Plan\n\nFlights first.\n";
-        assert!(hunks(old, old).is_empty());
-        assert_eq!(hunks(old, "## Stay\n\nA resort near Perast.\n\n## Plan\n\nFlights first.\n"), [("A resort.".to_owned(), "A resort near Perast.".to_owned())]);
-        assert_eq!(hunks(old, "## Stay\n\nA resort.\n\n## Trains\n\nBus pass.\n\n## Plan\n\nFlights first.\n"), [("A resort.".to_owned(), "A resort.\n\n## Trains\n\nBus pass.".to_owned())]);
-        assert_eq!(hunks(old, "Intro.\n\n## Stay\n\nA resort.\n\n## Plan\n\nFlights first.\n"), [("## Stay".to_owned(), "Intro.\n\n## Stay".to_owned())]);
-        assert_eq!(hunks(old, "## Stay\n\nA resort.\n\n## Plan\n"), [("Flights first.".to_owned(), String::new())]);
-        // Pasted text, two or three blank lines between its paragraphs: the old text is the note's own, so it is found there.
-        let pasted = "One\nmemo\n\n\n\nTwo\n\n\nThree\n\n\n\nFour\n";
-        assert_eq!(hunks(pasted, "One\nmemo\n\n- Two\n- Three\n\nFour\n"), [("Two\n\n\nThree".to_owned(), "- Two\n- Three".to_owned())]);
-        let all = hunks(pasted, "## List\n\n- One\n- Two\n- Three\n- Four\n");
-        assert_eq!(all, [("One\nmemo\n\n\n\nTwo\n\n\nThree\n\n\n\nFour".to_owned(), "## List\n\n- One\n- Two\n- Three\n- Four".to_owned())]);
-        assert!(pasted.contains(&all[0].0));
     }
 }
 

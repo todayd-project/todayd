@@ -5,8 +5,14 @@
 //! added; a note's document is changed as asked.
 //!
 //! ```text
-//! todayd-mcp --journal <folder>
+//! todayd-mcp --journal <folder> [--drafts <the agent's name>]
 //! ```
+//!
+//! With `--drafts`, which the app gives for a local journal's agent
+//! (docs/epics/local-agent.md, LOCAL-5), a change to a note isn't written:
+//! it waits as that agent's suggestions, to approve or reject on the
+//! note's page, as a pod's agent's change does. Without it a change is
+//! written at once, as an agent in a project of mine is asked to.
 //!
 //! The server is this library (`serve`); `main.rs` is the program of that
 //! name.
@@ -33,12 +39,20 @@ use todayd_core::journal::Journal;
 pub fn serve(mut args: impl Iterator<Item = String>) -> ExitCode {
     // The journal is named, not taken from the app's last one: the app is
     // often open on a test journal while this should write to mine.
-    let folder = match (args.next().as_deref(), args.next(), args.next()) {
-        (Some("--journal"), Some(folder), None) => PathBuf::from(folder),
-        _ => {
-            eprintln!("Usage: todayd-mcp --journal <folder>");
-            return ExitCode::from(2);
+    let (mut folder, mut drafts) = (None, None);
+    while let Some(arg) = args.next() {
+        match (arg.as_str(), args.next()) {
+            ("--journal", Some(named)) if folder.is_none() => folder = Some(PathBuf::from(named)),
+            ("--drafts", Some(name)) if drafts.is_none() => drafts = Some(name),
+            _ => folder = None,
         }
+        if folder.is_none() {
+            break;
+        }
+    }
+    let Some(folder) = folder else {
+        eprintln!("Usage: todayd-mcp --journal <folder> [--drafts <the agent's name>]");
+        return ExitCode::from(2);
     };
     let journal = match Journal::open(&folder) {
         Ok(journal) => journal,
@@ -54,7 +68,7 @@ pub fn serve(mut args: impl Iterator<Item = String>) -> ExitCode {
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")))
         .unwrap_or_else(std::env::temp_dir)
         .join("todayd-mcp");
-    let server = rpc::Server { journal, cache };
+    let server = rpc::Server { journal, cache, drafts };
     // Stdout is the protocol's; anything for people goes to stderr.
     let mut out = io::stdout().lock();
     for line in io::stdin().lock().lines() {

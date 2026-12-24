@@ -66,15 +66,17 @@ pub fn read(journal: &Journal, title: &str) -> Result<String, String> {
 }
 
 /// Changes the document of the note titled `title`, and says so. Nothing
-/// is written when the text to replace isn't there exactly once.
-pub fn edit(journal: &Journal, title: &str, change: &Change) -> Result<String, String> {
+/// is written when the text to replace isn't there exactly once. With
+/// `drafts`, the agent's name, the note isn't written either: the change
+/// waits as that agent's suggestions (`merge::drafted`).
+pub fn edit(journal: &Journal, title: &str, change: &Change, drafts: Option<&str>) -> Result<String, String> {
     let note = named(journal, title)?;
     // A shared note's page follows its file: what goes on the web is the
     // user's own hand, not a tool's (docs/epics/share-note.md, SHARE-5).
     if todayd_core::share::is_shared(journal.root(), &note.name) {
         return Err(format!("{} is shared on the web by a link, so only the user changes it, in todayd: a change here would be published unread. Give the user the text to put in, or ask them to stop sharing the note first.", note.title));
     }
-    change_file(journal, &note.name, &note.title, change)
+    change_file(journal, &note.name, &note.title, change, drafts)
 }
 
 /// Changes the body of the index titled `title` (`top` for the top index):
@@ -82,12 +84,12 @@ pub fn edit(journal: &Journal, title: &str, change: &Change) -> Result<String, S
 /// matter stays as on disk, as a note's does.
 pub fn edit_index(journal: &Journal, title: &str, change: &Change) -> Result<String, String> {
     let (name, title) = index_named(journal, title)?;
-    change_file(journal, &name, &title, change)
+    change_file(journal, &name, &title, change, None)
 }
 
 /// Changes the document of file `name` of `notes/`, a note or an index,
 /// titled `title` in what is said.
-fn change_file(journal: &Journal, name: &str, title: &str, change: &Change) -> Result<String, String> {
+fn change_file(journal: &Journal, name: &str, title: &str, change: &Change, drafts: Option<&str>) -> Result<String, String> {
     for _ in 0..TRIES {
         let read = journal.read_note(name).map_err(|e| e.message)?;
         // The core puts a document back among its front matter and New
@@ -117,6 +119,14 @@ fn change_file(journal: &Journal, name: &str, title: &str, change: &Change) -> R
         };
         if next == doc {
             return Ok(format!("{} already reads so; nothing was changed.", title));
+        }
+        if let Some(agent) = drafts {
+            let at = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+            let (n, _) = todayd_core::merge::drafted(journal.root(), &notes::path(name), todayd_core::local::AGENT, agent, &at, &doc, &next).map_err(|e| e.to_string())?;
+            return Ok(match n {
+                0 => format!("{} already reads so, but for blank lines; nothing was changed.", title),
+                n => format!("Drafted {n} change{} to {}: {} to approve or reject on the note's page in Todayd, and the note reads as before until then. Tell the user they wait there. A further change to this note is made against the note as it reads now.{links}", if n == 1 { "" } else { "s" }, title, if n == 1 { "it waits for the user" } else { "they wait for the user" }),
+            });
         }
         match journal.write_note(name, &next, read.file.mtime, false) {
             Ok(_) => return Ok(format!("Changed {}.{links}", title)),
@@ -248,6 +258,33 @@ mod tests {
         fs::write(dir.path().join("notes/Recipes.md"), "---\nkind: note\nstatus: archived\n---\nSoup.\n").unwrap();
         let journal = Journal::open(dir.path()).unwrap();
         (dir, journal)
+    }
+
+    /// A change written at once, as outside the app.
+    fn edit(journal: &Journal, title: &str, change: &Change) -> Result<String, String> {
+        super::edit(journal, title, change, None)
+    }
+
+    /// For a local journal's agent a change waits as its suggestions: the
+    /// note is as it was, and each change is there to approve or reject.
+    #[test]
+    fn a_change_for_the_apps_agent_is_drafted_and_the_note_left_as_it_was() {
+        let (dir, journal) = journal();
+        let said = super::edit(&journal, "The garden", &Change::Replace { old: "Tomatoes in the first.", new: "Tomatoes and basil in the first." }, Some("Otis")).unwrap();
+        assert!(said.starts_with("Drafted 1 change to The garden: it waits for the user to approve or reject on the note's page in Todayd, and the note reads as before until then."), "{said}");
+        assert_eq!(garden(&dir), GARDEN);
+        let waiting = todayd_core::merge::pending(dir.path(), "notes/garden.md").unwrap();
+        assert_eq!(waiting.len(), 1);
+        let file = &waiting[0].1;
+        assert_eq!((file.by.as_deref(), file.device.as_str(), file.conflicts.len()), (Some("a1"), "Otis", 1));
+        assert!(file.conflicts[0].kept.contains("Tomatoes in the first.") && file.conflicts[0].other.contains("Tomatoes and basil in the first."));
+        // What it is found by is in the document as the page has it.
+        assert!(journal.read_note("garden").unwrap().file.content.contains(&file.conflicts[0].kept));
+        // Nothing to change drafts nothing; and what is refused when written is refused here.
+        assert!(super::edit(&journal, "The garden", &Change::Replace { old: "Potatoes", new: "x" }, Some("Otis")).unwrap_err().contains("doesn't have that text"));
+        assert_eq!(todayd_core::merge::pending(dir.path(), "notes/garden.md").unwrap().len(), 1);
+        // An index's rows are written, as a new note is: nothing of mine is changed by them.
+        assert_eq!(garden(&dir), GARDEN);
     }
 
     fn garden(dir: &tempfile::TempDir) -> String {
