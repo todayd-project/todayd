@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { LOCAL_AGENT_CHANGED } from "./LocalAgent";
 import { Starting } from "./Starting";
 import { createPortal } from "react-dom";
 import { Text, Transaction } from "@codemirror/state";
@@ -197,14 +198,38 @@ export default function App() {
    * Kept when the pod goes offline.
    */
   const [authors, setAuthors] = useState<Record<string, string>>({});
+  /** The open journal is a local one with an agent program picked: Send asks it, so no way to a pod is offered. */
+  const localAgent = useRef(false);
   const tookAgent = useCallback(
-    (info: AgentInfo) => setAuthors((was) => (was[info.id] === info.name ? was : { ...was, [info.id]: info.name })),
+    // Not in a local journal with an agent of its own: the pod's agent, which settings' Agent pane tells of, isn't
+    // who answers there (found 2026-12-24: after settings was opened, Ask and "writing…" named the pod's agent).
+    (info: AgentInfo) => localAgent.current || setAuthors((was) => (was[info.id] === info.name ? was : { ...was, [info.id]: info.name })),
     [],
   );
   useEffect(() => {
     if (!podLink.connected) {
-      setAuthors({});
-      return;
+      // A local journal's agent is a program on this computer, if one is picked (docs/epics/local-agent.md).
+      let current = true;
+      const ask = () =>
+        api.localAgent().then(
+          (agent) => {
+            if (!current) return;
+            localAgent.current = agent !== null;
+            setAuthors(agent ? { [agent.id]: agent.name } : {});
+            // With none picked, a `//` post is shown the way to a pod again.
+            podWay(false);
+          },
+          () => {},
+        );
+      void ask();
+      window.addEventListener("focus", ask);
+      window.addEventListener(LOCAL_AGENT_CHANGED, ask);
+      return () => {
+        current = false;
+        localAgent.current = false;
+        window.removeEventListener("focus", ask);
+        window.removeEventListener(LOCAL_AGENT_CHANGED, ask);
+      };
     }
     if (!podLink.online) return;
     let current = true;
@@ -828,7 +853,11 @@ export default function App() {
     // folder were about 1.3 s before the pod saw any request (2026-12-19). With no pod the sync says so, unheard.
     if (sent) {
       void flush()
-        .then(() => api.podSync())
+        .then(() => {
+          // A local journal's request starts its program here (docs/epics/local-agent.md), under a note by its threads' key; a pod's journal does nothing of it.
+          void api.localAsk(s.chat ? threadsKey(s.chat) : s.date).catch(() => {});
+          return api.podSync();
+        })
         .catch(() => {});
       return;
     }
@@ -1696,7 +1725,7 @@ export default function App() {
 
   /** With no pod, a `//` post is shown the way to one (send.ts): settings' Pod, the join's form on a device with none. */
   function podWay(connected: boolean) {
-    setWayToPod(connected ? null : () => openSettingsRef.current("join"));
+    setWayToPod(connected || localAgent.current ? null : () => openSettingsRef.current("join"));
   }
 
   /**
@@ -3887,7 +3916,7 @@ export default function App() {
         {/* Search lies over the page, in its column (ASK-1). It stays mounted, hidden, behind a result gone into: back from it the results are as I left them. */}
         {searching && (
           <div className={resultsHidden ? "hidden" : "contents"}>
-            <Search key={`${journal.root} ${searchRun}`} focus={searchFocus} onShow={(result, query, go) => void showResult(result, query, go)} onShowNote={(found, words, go) => void showNoteResult(found, words, go)} onShowReminder={(found, go) => void showReminderResult(found, go)} onShowFact={(found, go) => void showFactResult(found, go)} onShowArticle={(found, go) => showArticleResult(found.article, go)} onArticles={() => showArticleResult(null, true)} onShowMemory={(file, go) => void showMemoryResult(file, go)} agent={authors.a1} onOpenLink={openAnswerLink} onAskToday={(question, answer) => void askOnToday(question, answer)} onClose={() => void closeSearch()} onError={setError} />
+            <Search key={`${journal.root} ${searchRun}`} focus={searchFocus} onShow={(result, query, go) => void showResult(result, query, go)} onShowNote={(found, words, go) => void showNoteResult(found, words, go)} onShowReminder={(found, go) => void showReminderResult(found, go)} onShowFact={(found, go) => void showFactResult(found, go)} onShowArticle={(found, go) => showArticleResult(found.article, go)} onArticles={() => showArticleResult(null, true)} onShowMemory={(file, go) => void showMemoryResult(file, go)} agent={authors.a1} onOpenLink={openAnswerLink} onAskToday={(question, answer) => void askOnToday(question, answer)} onMeaningSettings={() => openSettings("tools")} onClose={() => void closeSearch()} onError={setError} />
           </div>
         )}
         {/* The way back from a result to the results, where a page's own way back is: over its title. A phone has it in its corner. */}

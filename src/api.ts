@@ -130,6 +130,21 @@ export type SectionView = {
   except: string[];
 };
 
+/** A local journal's agent: a program on this computer (`program`, its id; `title`, its name). */
+export type LocalAgent = { id: string; name: string; program: string; title: string };
+
+/** Settings' agent of this computer: each program Todayd can start and whether it is installed here. */
+export type LocalAgentSettings = {
+  programs: { id: string; title: string; provider: string; found: boolean; sign_in: string }[];
+  picked: string | null;
+  name: string;
+  /** Of the picked program: the model a run is given ("" for the program's own choice), those it offers, and the depth of thought with those it takes (none for a program without the setting). */
+  model: string;
+  models: string[];
+  effort: string | null;
+  efforts: string[];
+};
+
 export type Prefs = {
   /** The note's text size in CSS pixels (12 to 28). */
   text_size: number;
@@ -516,7 +531,9 @@ export type ApiError = {
     | "private_pod"
     | "private_pod_setup"
     | "private_pod_password"
-    | "private_pod_unanswered";
+    | "private_pod_unanswered"
+    // The journal has no pod, so what only a pod does isn't tried (the search's answer).
+    | "no_pod";
   message: string;
 };
 
@@ -1420,6 +1437,27 @@ export const api = {
   storageDisconnect: () => invoke<StorageInfo>("storage_disconnect"),
   /** The open journal's pod's agent. Rejects with `not_connected` for a journal with no pod. */
   agentStatus: () => invoke<AgentInfo>("agent_status"),
+  /**
+   * The agent of the open journal when it is a local one with a program picked on this computer
+   * (docs/epics/local-agent.md): its id and name, as a pod's agent's; `null` for a pod's journal, or with none picked.
+   */
+  localAgent: () => invoke<LocalAgent | null>("local_agent"),
+  /** This computer's local agent as settings shows it: the programs Todayd knows, the one picked, the name. */
+  localAgentSettings: () => invoke<LocalAgentSettings>("local_agent_settings"),
+  /** What that agent can do in a local journal, and the titles of what needs a pod (the words are Rust's). */
+  localAgentAbilities: () => invoke<LocalAbilities>("local_agent_abilities"),
+  /** Search by meaning in a local journal, on this computer: the switch and how far its download is (meaning.rs). */
+  meaningSettings: () => invoke<MeaningSettings>("meaning_settings"),
+  /** Turns it on or off. On, the model is downloaded and run only while a local journal is open. */
+  meaningSet: (on: boolean) => invoke<MeaningSettings>("meaning_set", { on }),
+  /** The line under a search's results while search by meaning isn't helping it in a local journal; `null` when there is nothing to say. */
+  meaningNudge: () => invoke<MeaningNudge | null>("meaning_nudge"),
+  /** Turns Python on or off for this computer's agent: it takes with the next thing asked. */
+  localPythonSet: (on: boolean) => invoke<LocalAbilities>("local_python_set", { on }),
+  /** Picks the program (`null`: none) and names the agent. */
+  localAgentSet: (program: string | null, name: string, more?: { model?: string; effort?: string }) => invoke<LocalAgentSettings>("local_agent_set", { program, name, ...more }),
+  /** Starts the picked program on each request of the day `date` that was sent. Nothing for a pod's journal. */
+  localAsk: (date: string) => invoke<void>("local_ask", { date }),
   /** Names the agent, picks its model or sends its key to the pod; rejects with `agent` and why. */
   agentChange: (change: AgentChange) => invoke<AgentInfo>("agent_change", { change }),
   /** Has the pod call the agent's model once; how it went is in `check`. */
@@ -1471,6 +1509,11 @@ export const api = {
   forgetJournal: (path: string) => invoke<boolean>("forget_journal", { path }),
   setSetting: <K extends "day_start" | "template" | "week_start" | "name" | "triggers" | "keep_prompts">(key: K, value: Settings[K]) =>
     invoke<Settings>("set_setting", { key, value }),
+  /** The settings of a journal this device knows, by its folder: settings' Day shows one that isn't the open journal. */
+  settingsAt: (path: string) => invoke<Settings>("settings_at", { path }),
+  /** Changes one of them, at once. */
+  setSettingAt: <K extends "day_start" | "template" | "week_start">(path: string, key: K, value: Settings[K]) =>
+    invoke<Settings>("set_setting_at", { path, key, value }),
 };
 
 // Tool output (runner.rs) is listened to from app start, and the latest
@@ -1547,6 +1590,15 @@ export type Joined = { pod: string; address: string; opened: boolean; why: strin
  * (another pod can take its place only with none).
  */
 /** `hosted`: at the hosted service, made by an invitation; settings shows nothing that only a pod I run myself needs. */
+/** One thing a local journal's agent can do: what it is for, how it is done there, and the part that needs a pod. */
+export type LocalAbility = { name: string; title: string; short: string; here: string; pod_only: string };
+/** `python`: the one with a switch (`name` "python"); `unavailable` says why it can't run on this computer, when it can't. */
+export type LocalAbilities = { works: LocalAbility[]; pod: string[]; python: { on: boolean; unavailable: string | null } };
+/** Search by meaning on this computer: whether it can run here, the switch, and a line on how far it is (`failed`: on what went wrong). */
+/** `action`: the words of the link to the switch in settings; empty where there is only to wait. */
+export type MeaningNudge = { text: string; action: string };
+export type MeaningSettings = { offered: boolean; on: boolean; line: string; failed: boolean };
+
 export type DevicePod = { address: string; name: string; device: string; private: boolean; hosted?: boolean; insecure: boolean; journals: number };
 
 /**
@@ -1622,6 +1674,11 @@ export type UpdateStatus = {
   /** The newer version found. */
   version: string | null;
 };
+
+/** Calls `onStatus` each time search by meaning on this computer moves on (a download's progress, ready, failed), until the returned promise's function is called. */
+export function onMeaningStatus(onStatus: (status: MeaningSettings) => void): Promise<() => void> {
+  return listen<MeaningSettings>("meaning-status", ({ payload }) => onStatus(payload));
+}
 
 /** Calls `onStatus` each time the app's update moves on (`update`), until the returned promise's function is called. */
 export function onUpdate(onStatus: (status: UpdateStatus) => void): Promise<() => void> {

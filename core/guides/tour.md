@@ -4,6 +4,7 @@ title: Show me around
 description: Show me around Todayd one step at a time, when I ask what the app is or what it can do for me ("what can this app do for me?", "show me around"), or follow one of its steps ("yes", "next", "who can see my journal?"); and teach a Todayd lesson when a job asks for one ("Todayd lesson 2 of 6").
 short: Show me around Todayd, or teach a Todayd lesson a job asks for.
 tools: []
+pod_only: The tour is the pod's agent's.
 ---
 
 I'm new to Todayd and want to know what it is for. Show me around in four short steps, one step per answer, never the whole tour at once. Each answer is a few plain sentences: no headings, no greeting, nothing technical I didn't ask for. It ends with the next step as a question I can ask back, in quotes, or I can just say yes. If I ask about a step out of order, give that one; if I stop or ask something else, the tour is over. This guide is all you need for it: call no tool.

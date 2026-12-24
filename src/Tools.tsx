@@ -30,7 +30,8 @@ import { errorText } from "./Pairing";
  * `fills` is a section of the day a template's tool writes.
  * Change a line together with the tool it speaks of.
  */
-export const BUILT_IN: { name: string; title: string; fills?: string; reads?: string; writes?: string; asks?: string; note?: string }[] = [
+export type Ability = { name: string; title: string; fills?: string; reads?: string; writes?: string; asks?: string; note?: string };
+export const BUILT_IN: Ability[] = [
   {
     name: "journal",
     title: "Journal",
@@ -107,7 +108,7 @@ const SHORT: Record<string, string> = { python: "Python", workflows: "Workflows"
  * the app what a change here answered. The tools' settings reload when the
  * template changes (they say which sections use each).
  */
-export function ToolsSettings({ template, onInfo }: { template: string | null; onInfo?: (info: AgentInfo) => void }) {
+export function ToolsSettings({ template, onInfo, own, connections: withConnections = true }: { template: string | null; onInfo?: (info: AgentInfo) => void; /** Under this computer's Tools, among its rows: the journal's connections alone, with no heading and no line about a pod. */ own?: boolean; /** `false` where the open journal's connections are shown by the other group's Tools. */ connections?: boolean }) {
   const [groups, setGroups] = useState<ToolGroup[]>([]);
   /** Why a value was refused, by `tool.key`. */
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -121,11 +122,6 @@ export function ToolsSettings({ template, onInfo }: { template: string | null; o
   // journal has no pod, so there is no Gmail box; "unreachable": it has
   // one that didn't answer.
   const [mail, setMail] = useState<MailInfo | "unreachable" | null | undefined>(undefined);
-  /** The built-in group open, by name. */
-  const [ability, setAbility] = useState<string | null>(null);
-  // The one last open, so its text is still there while it slides shut.
-  const last = useRef<string | null>(null);
-  if (ability) last.current = ability;
 
   useEffect(() => {
     api.toolSettings().then(setGroups, () => setGroups([]));
@@ -165,7 +161,8 @@ export function ToolsSettings({ template, onInfo }: { template: string | null; o
     }
   }
 
-  const switches = info?.skills.filter((s) => s.tool) ?? [];
+  // Under this computer's Tools the pod's agent has no part, even with a pod connected: the connections alone.
+  const switches = own ? [] : (info?.skills.filter((s) => s.tool) ?? []);
   const web = switches.find((s) => s.name === "web");
   const folded = switches.filter((s) => s.name !== "web");
   const on = folded.filter((s) => s.on).map((s) => SHORT[s.name] ?? s.title);
@@ -175,12 +172,11 @@ export function ToolsSettings({ template, onInfo }: { template: string | null; o
   // The calendar's addresses sync to a pod; with none they stay here.
   const pod = mail !== null && mail !== undefined;
   const named = [...groups.map((g) => g.title), ...(typeof mail === "object" && mail?.connected ? ["Gmail"] : [])];
-  const opened = BUILT_IN.find((g) => g.name === last.current);
 
   return (
-    <section className="pt-4" data-tools>
+    <section className={own ? undefined : "pt-4"} data-tools>
       {/* On a phone the tab above says it. */}
-      {!isPhone && <h3 className="pb-2 text-xs font-semibold tracking-wide text-muted uppercase">Tools</h3>}
+      {!isPhone && !own && <h3 className="pb-2 text-xs font-semibold tracking-wide text-muted uppercase">Tools</h3>}
 
       {web && (
         <div data-tool="web">
@@ -207,7 +203,7 @@ export function ToolsSettings({ template, onInfo }: { template: string | null; o
         </Fold>
       )}
 
-      {groups.length > 0 && (
+      {withConnections && groups.length > 0 && (
         <Fold
           id="connections"
           title="Connections"
@@ -245,52 +241,11 @@ export function ToolsSettings({ template, onInfo }: { template: string | null; o
         </Fold>
       )}
 
-      {info ? (
-        <>
-          {/* A row like the folds above: its title in their type, the groups' names where a fold's summary is. */}
-          <div className="mt-2 flex items-baseline gap-3 py-0.5">
-            <span className="shrink-0">Built in</span>
-            <span className="min-w-0 flex-1 text-xs text-muted" data-built-in>
-              {BUILT_IN.map((group, i) => (
-                <span key={group.name}>
-                  {i > 0 && " · "}
-                  <button
-                    className={`underline-offset-2 hover:text-fg hover:underline ${ability === group.name ? "text-fg underline" : ""}`}
-                    aria-expanded={ability === group.name}
-                    onClick={() => setAbility(ability === group.name ? null : group.name)}
-                  >
-                    {group.title}
-                  </button>
-                </span>
-              ))}
-            </span>
-          </div>
-          <Slide open={ability !== null}>
-            {opened && (
-              <dl className="mt-2 rounded border border-line p-3 text-xs" data-ability={opened.name}>
-                {(
-                  [
-                    ["Fills", opened.fills],
-                    ["Reads", opened.reads],
-                    ["Writes at once", opened.writes],
-                    ["Asks you first", opened.asks],
-                  ] as const
-                ).map(
-                  ([how, what]) =>
-                    what && (
-                      <div key={how} className="mb-1.5 flex gap-3 last:mb-0">
-                        <dt className="w-24 shrink-0 text-muted">{how}</dt>
-                        <dd className="min-w-0 flex-1">{what[0].toUpperCase() + what.slice(1)}</dd>
-                      </div>
-                    ),
-                )}
-                {opened.note && <p className="mt-2 text-muted">{opened.note}</p>}
-              </dl>
-            )}
-          </Slide>
-        </>
+      {own ? null : info ? (
+        <BuiltIn groups={BUILT_IN} />
       ) : (
-        info === null && (
+        info === null &&
+        !own && (
           <p className="mt-3 text-xs text-muted" data-no-pod>
             The agent's other tools come with a pod.
           </p>
@@ -318,6 +273,64 @@ export function Fold(props: { id: string; title: string; summary: string; open: 
         <div className="pt-1 pb-2 pl-4">{props.children}</div>
       </Slide>
     </div>
+  );
+}
+
+/**
+ * The Built in row, a row like the folds: its title in their type, the groups' names where a fold's summary is; a name
+ * opens what the agent reads, writes at once and asks me about first. The pod's Tools and this computer's
+ * (LocalTools.tsx) both show it, each with its own groups.
+ */
+export function BuiltIn({ groups }: { groups: Ability[] }) {
+  /** The group open, by name. */
+  const [ability, setAbility] = useState<string | null>(null);
+  // The one last open, so its text is still there while it slides shut.
+  const last = useRef<string | null>(null);
+  if (ability) last.current = ability;
+  const opened = groups.find((g) => g.name === last.current);
+  return (
+    <>
+      <div className="mt-2 flex items-baseline gap-3 py-0.5">
+        <span className="shrink-0">Built in</span>
+        <span className="min-w-0 flex-1 text-xs text-muted" data-built-in>
+          {groups.map((group, i) => (
+            <span key={group.name}>
+              {i > 0 && " · "}
+              <button
+                className={`underline-offset-2 hover:text-fg hover:underline ${ability === group.name ? "text-fg underline" : ""}`}
+                aria-expanded={ability === group.name}
+                onClick={() => setAbility(ability === group.name ? null : group.name)}
+              >
+                {group.title}
+              </button>
+            </span>
+          ))}
+        </span>
+      </div>
+      <Slide open={ability !== null}>
+        {opened && (
+          <dl className="mt-2 rounded border border-line p-3 text-xs" data-ability={opened.name}>
+            {(
+              [
+                ["Fills", opened.fills],
+                ["Reads", opened.reads],
+                ["Writes at once", opened.writes],
+                ["Asks you first", opened.asks],
+              ] as const
+            ).map(
+              ([how, what]) =>
+                what && (
+                  <div key={how} className="mb-1.5 flex gap-3 last:mb-0">
+                    <dt className="w-24 shrink-0 text-muted">{how}</dt>
+                    <dd className="min-w-0 flex-1">{what[0].toUpperCase() + what.slice(1)}</dd>
+                  </div>
+                ),
+            )}
+            {opened.note && <p className="mt-2 text-muted">{opened.note}</p>}
+          </dl>
+        )}
+      </Slide>
+    </>
   );
 }
 

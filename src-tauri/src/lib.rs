@@ -1,4 +1,6 @@
 mod links;
+mod local;
+mod meaning;
 #[cfg(desktop)]
 mod menu;
 mod notifications;
@@ -7,6 +9,7 @@ mod pod;
 mod posts;
 mod prefs;
 mod private;
+mod runtime;
 mod search;
 #[cfg(desktop)]
 mod spelling;
@@ -132,6 +135,8 @@ pub(crate) fn open_journal(app: &AppHandle, state: &AppState, path: &Path) -> Re
     runner.set_open_day(None);
     search::open(app, journal.root());
     *state.journal.lock().unwrap() = Some(journal);
+    // Search by meaning on this computer is for a local journal only: started for one, stopped for a pod's.
+    meaning::look(app);
     Ok(info)
 }
 
@@ -143,6 +148,7 @@ pub(crate) fn close_journal(app: &AppHandle, state: &AppState) {
     runner.set_open_day(None);
     search::close(app);
     *state.journal.lock().unwrap() = None;
+    meaning::look(app);
     if let Ok(dir) = app.path().app_config_dir() {
         let _ = prefs::set_value(&dir, "last_journal", serde_json::Value::Null);
     }
@@ -1612,6 +1618,7 @@ pub fn run() {
         .manage(pod::RunIds::default())
         .manage(pod::Work::default())
         .manage(search::Search::default())
+        .manage(meaning::Meaning::default())
         .manage(update::Updates::default())
         // The handler reads from disk, so it runs on its own thread rather
         // than blocking the webview's.
@@ -1862,6 +1869,8 @@ pub fn run() {
             pod::pod_open_journal,
             pod::pod_pairing_code,
             pod::known_journals,
+            pod::settings_at,
+            pod::set_setting_at,
             pod::open_known_journal,
             pod::forget_journal,
             pod::storage_status,
@@ -1879,14 +1888,29 @@ pub fn run() {
             pod::agent_again,
             pod::agent_stop,
             pod::agent_requests,
+            local::local_agent,
+            local::local_ask,
+            local::local_agent_settings,
+            local::local_agent_abilities,
+            local::local_python_set,
+            local::local_agent_set,
+            meaning::meaning_settings,
+            meaning::meaning_set,
+            meaning::meaning_nudge,
             update::update_status,
             update::update_check,
             update::update_install,
             update::update_restart,
             update::update_notes,
         ])
-        .run(context())
-        .expect("error while running tauri application");
+        .build(context())
+        .expect("error while running tauri application")
+        // The embedding model, if it runs, ends with the app (meaning.rs).
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                meaning::shutdown(app);
+            }
+        });
 }
 
 #[cfg(test)]

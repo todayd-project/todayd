@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { ArrowLeft, BellDot, BookOpen, Bookmark, Brain, Calendar, History, LoaderCircle, Search as SearchIcon, X } from "lucide-react";
-import { api, isApiError, onSearchReady, type ArticleFound, type FactFound, type ReminderFound, type SearchOnly, type SearchPiece, type SearchResult, type SearchResults, type SearchShown, type NoteFound } from "./api";
+import { api, isApiError, onMeaningStatus, onSearchReady, type ArticleFound, type FactFound, type MeaningNudge, type ReminderFound, type SearchOnly, type SearchPiece, type SearchResult, type SearchResults, type SearchShown, type NoteFound } from "./api";
 import { asksForArticles } from "./articles";
 import { isPhone } from "./device";
 import { MEMORY_HOLDS, memoryAsked, type MemoryFile } from "./memory";
@@ -36,7 +36,7 @@ export const MEANING_SIGN_MS = 1000;
 const ANSWER_FROM = { notes: 6, days: 16 } as const;
 
 /** A search's answer (ASK-4): being read, said, or none to say. */
-type Answer = { state: "asking" } | { state: "answered"; text: string } | { state: "none" } | { state: "failed"; why: string } | { state: "skipped" };
+type Answer = { state: "asking" } | { state: "answered"; text: string } | { state: "none" } | { state: "failed"; why: string } | { state: "skipped" } | { state: "today" };
 
 /**
  * Whether a search asks for its answer: not at all; if its words read as a
@@ -192,6 +192,8 @@ type Props = {
    * send to the agent with its tools.
    */
   onAskToday: (question: string, answer: string | null) => void;
+  /** Opens settings where search by meaning is switched on (This computer's Tools). */
+  onMeaningSettings?: () => void;
   onClose: () => void;
   onError: (message: string) => void;
 };
@@ -209,7 +211,7 @@ type Props = {
  * is empty, and those that start as typed are suggested over the results
  * (Tab takes the first); a search is remembered when a result is opened.
  */
-export function Search({ focus, onShow, onShowNote, onShowReminder, onShowFact, onShowArticle, onArticles, onShowMemory, agent = "the agent", onOpenLink, onAskToday, onClose, onError }: Props) {
+export function Search({ focus, onShow, onShowNote, onShowReminder, onShowFact, onShowArticle, onArticles, onShowMemory, agent = "the agent", onOpenLink, onAskToday, onMeaningSettings, onClose, onError }: Props) {
   const [query, setQuery] = useState("");
   /** The type picked, or all; a ref too, for the `search-ready` listener. */
   const [only, setOnly] = useState<SearchOnly | null>(null);
@@ -225,6 +227,15 @@ export function Search({ focus, onShow, onShowNote, onShowReminder, onShowFact, 
   const [unfolded, setUnfolded] = useState<Set<Group>>(new Set());
   /** The query the results are for. */
   const [searched, setSearched] = useState("");
+  // In a local journal with search by meaning off or not ready yet: the line under the results that says so. Rust
+  // decides (meaning.rs); asked again as the switch or the download moves on.
+  const [nudge, setNudge] = useState<MeaningNudge | null>(null);
+  useEffect(() => {
+    const ask = () => void api.meaningNudge().then(setNudge, () => setNudge(null));
+    ask();
+    const stop = onMeaningStatus(ask);
+    return () => void stop.then((unlisten) => unlisten());
+  }, []);
   /** The time said in it, and its words without the time. */
   const [when, setWhen] = useState<SearchResults["when"]>(null);
   const [words, setWords] = useState("");
@@ -326,7 +337,8 @@ export function Search({ focus, onShow, onShowNote, onShowReminder, onShowFact, 
     api.searchAnswer(text.trim(), shown).then(
       (said) => n === asking.current && setAnswer(said ? { state: "answered", text: said } : { state: "none" }),
       // Why it couldn't be asked, in the answer's place (the developer, 2026-12-12: credits run out looked like no answer).
-      (e) => n === asking.current && setAnswer({ state: "failed", why: isApiError(e) ? e.message : String(e) }),
+      // A journal with no pod has nothing to read the results with: only the ask on today is offered, which this computer's agent answers.
+      (e) => n === asking.current && setAnswer(isApiError(e) && e.kind === "no_pod" ? { state: "today" } : { state: "failed", why: isApiError(e) ? e.message : String(e) }),
     );
   }
 
@@ -910,6 +922,17 @@ export function Search({ focus, onShow, onShowNote, onShowReminder, onShowFact, 
         )}
         {/* Under an answer, the results it was read from get their title (the developer, 2026-12-12). */}
         {answer && answer.state !== "skipped" && typing && fresh && list.length > 0 && <p data-results-title className="mx-2 border-t border-line pt-3 text-sm font-semibold text-fg">Search results</p>}
+        {/* With results or with none (the developer, 2026-12-24): what was searched went by words only, and where to change that. Over the results, so a long list doesn't push it out of sight. */}
+        {nudge && fresh && !loading && searched && (
+          <p data-meaning-nudge className="px-2 pt-1 pb-2 text-xs text-muted">
+            {nudge.text}
+            {nudge.action && (
+              <button className="ml-2 text-link hover:underline" onClick={onMeaningSettings}>
+                {nudge.action}
+              </button>
+            )}
+          </p>
+        )}
         {fresh && !loading && (searched || (browsable(only) && !query.trim())) && list.length === 0 && <p className="px-2 pt-2 text-muted">Nothing found.</p>}
         {/* The pages asked for by name: the list of articles, the agent's memory files. */}
         {pages.map((page, k) => (

@@ -129,6 +129,107 @@ pub fn save(root: &std::path::Path, conflicts: &Conflicts) -> std::io::Result<St
     Ok(path)
 }
 
+/// The changes from `old` to `new`, paragraph by paragraph (blocks between
+/// blank lines): each a run of changed paragraphs as (the old text, its new
+/// text). One that only adds is anchored to the paragraph before it (or
+/// after, at the start), as a suggestion is found by its old text. The old
+/// text is `old`'s own, from the run's first paragraph to its last, with
+/// the blank lines between them as they are: joined again with one blank
+/// line each, it wasn't in a note with two between its paragraphs, and the
+/// suggestion could only be dismissed (the developer's pasted list of
+/// restaurants, 2026-12-19). The pod's agent drafts a note's change so
+/// (`store_suggestions` in the pod's `agent/notes.rs`), and a local
+/// journal's does (`drafted`).
+pub fn hunks(old: &str, new: &str) -> Vec<(String, String)> {
+    // Each paragraph and where it starts in its text.
+    let split = |t: &str| -> Vec<(usize, String)> {
+        t.split("\n\n").map(|p| p.trim_matches('\n')).filter(|p| !p.trim().is_empty()).map(|p| (p.as_ptr() as usize - t.as_ptr() as usize, p.to_owned())).collect()
+    };
+    let (starts, a): (Vec<usize>, Vec<String>) = split(old).into_iter().unzip();
+    let b: Vec<String> = split(new).into_iter().map(|(_, p)| p).collect();
+    // The longest common run of paragraphs, by dynamic programming.
+    let mut lcs = vec![vec![0usize; b.len() + 1]; a.len() + 1];
+    for i in (0..a.len()).rev() {
+        for j in (0..b.len()).rev() {
+            lcs[i][j] = if a[i] == b[j] { lcs[i + 1][j + 1] + 1 } else { lcs[i + 1][j].max(lcs[i][j + 1]) };
+        }
+    }
+    let (mut i, mut j) = (0, 0);
+    let mut out = Vec::new();
+    // The old paragraphs gone (by their place in `a`, one run), the new ones come, and the paragraph before them.
+    let mut pending: (Vec<usize>, Vec<String>, Option<String>) = (Vec::new(), Vec::new(), None);
+    let flush = |pending: &mut (Vec<usize>, Vec<String>, Option<String>), next: Option<&String>, out: &mut Vec<(String, String)>| {
+        let (gone, came, before) = std::mem::take(pending);
+        if gone.is_empty() && came.is_empty() {
+            return;
+        }
+        if let (Some(&first), Some(&last)) = (gone.first(), gone.last()) {
+            out.push((old[starts[first]..starts[last] + a[last].len()].to_owned(), came.join("\n\n")));
+        } else if let Some(before) = before {
+            out.push((before.clone(), format!("{before}\n\n{}", came.join("\n\n"))));
+        } else if let Some(next) = next {
+            out.push((next.clone(), format!("{}\n\n{next}", came.join("\n\n"))));
+        }
+    };
+    let mut last_same: Option<String> = None;
+    while i < a.len() || j < b.len() {
+        if i < a.len() && j < b.len() && a[i] == b[j] {
+            pending.2 = last_same.clone();
+            flush(&mut pending, Some(&a[i]), &mut out);
+            last_same = Some(a[i].clone());
+            i += 1;
+            j += 1;
+        } else if j < b.len() && (i == a.len() || lcs[i][j + 1] >= lcs[i + 1][j]) {
+            pending.1.push(b[j].clone());
+            j += 1;
+        } else {
+            pending.0.push(i);
+            i += 1;
+        }
+    }
+    pending.2 = last_same;
+    flush(&mut pending, None, &mut out);
+    out
+}
+
+/// The change from `doc` to `new_doc`, a note's or an index's document in
+/// the journal file `file`, kept as the suggestions of the agent `id`
+/// named `name`, to approve or reject one by one where the file is open;
+/// the file itself is left as it is. How many, and the path they are kept
+/// at: none, and no file, when nothing changes.
+pub fn drafted(root: &std::path::Path, file: &str, id: &str, name: &str, at: &str, doc: &str, new_doc: &str) -> std::io::Result<(usize, Option<String>)> {
+    let conflicts: Vec<Conflict> = hunks(doc, new_doc).into_iter().map(|(kept, other)| Conflict { block: String::new(), base: kept.clone(), kept, other }).collect();
+    if conflicts.is_empty() {
+        return Ok((0, None));
+    }
+    let n = conflicts.len();
+    let path = save(root, &Conflicts { file: file.to_owned(), device: name.to_owned(), at: at.to_owned(), by: Some(id.to_owned()), asked_in: None, conflicts })?;
+    Ok((n, Some(path)))
+}
+
+/// The removal of each of `items` from a note's document `doc`, as a
+/// suggestion of its own (a move's removal, `move_content` on the pod and
+/// through `todayd-mcp`; the developer's split, 2026-11-09: a checklist's
+/// removals came as one suggestion, the list being one paragraph, so one
+/// item couldn't be kept): each takes the item and the line break before it
+/// (after it, for the document's first line). One not found in `doc` is
+/// left out.
+pub fn removals(doc: &str, items: &[crate::notes::Piece]) -> Vec<Conflict> {
+    let mut conflicts = Vec::new();
+    for item in items {
+        // Found from the heading it is under (`locate`, as the editor
+        // places it): of two copies, its own section's.
+        let block = item.heading().to_owned();
+        let Some(at) = locate(doc, &block, &item.text) else { continue };
+        let kept = if at == 0 { format!("{}\n", item.text) } else { format!("\n{}", item.text) };
+        if locate(doc, &block, &kept).is_none() {
+            continue;
+        }
+        conflicts.push(Conflict { block, base: kept.clone(), kept, other: String::new() });
+    }
+    conflicts
+}
+
 /// The conflicts waiting for the journal file `file`: each with the path
 /// of the conflicts file it is in, oldest first. Files that can't be read
 /// or parsed are left out.
@@ -957,5 +1058,56 @@ mine, longer
         assert_eq!(locate(note, "## Diego", "\n**Things to do next week**"), Some(diego));
         assert_eq!(locate(note, "## Priya", "\n**Things to do next week**"), note.find("\n**Things to do"));
         assert_eq!(locate(note, "## Robin", "\n**Things to do next week**"), note.find("\n**Things to do"));
+    }
+
+    #[test]
+    fn changes_paragraph_by_paragraph_anchored_where_they_only_add() {
+        let old = "## Stay\n\nA resort.\n\n## Plan\n\nFlights first.\n";
+        assert!(hunks(old, old).is_empty());
+        assert_eq!(hunks(old, "## Stay\n\nA resort near Perast.\n\n## Plan\n\nFlights first.\n"), [("A resort.".to_owned(), "A resort near Perast.".to_owned())]);
+        assert_eq!(hunks(old, "## Stay\n\nA resort.\n\n## Trains\n\nBus pass.\n\n## Plan\n\nFlights first.\n"), [("A resort.".to_owned(), "A resort.\n\n## Trains\n\nBus pass.".to_owned())]);
+        assert_eq!(hunks(old, "Intro.\n\n## Stay\n\nA resort.\n\n## Plan\n\nFlights first.\n"), [("## Stay".to_owned(), "Intro.\n\n## Stay".to_owned())]);
+        assert_eq!(hunks(old, "## Stay\n\nA resort.\n\n## Plan\n"), [("Flights first.".to_owned(), String::new())]);
+        // Pasted text, two or three blank lines between its paragraphs: the old text is the note's own, so it is found there.
+        let pasted = "One\nmemo\n\n\n\nTwo\n\n\nThree\n\n\n\nFour\n";
+        assert_eq!(hunks(pasted, "One\nmemo\n\n- Two\n- Three\n\nFour\n"), [("Two\n\n\nThree".to_owned(), "- Two\n- Three".to_owned())]);
+        let all = hunks(pasted, "## List\n\n- One\n- Two\n- Three\n- Four\n");
+        assert_eq!(all, [("One\nmemo\n\n\n\nTwo\n\n\nThree\n\n\n\nFour".to_owned(), "## List\n\n- One\n- Two\n- Three\n- Four".to_owned())]);
+        assert!(pasted.contains(&all[0].0));
+    }
+
+    #[test]
+    fn a_moves_removals_are_one_an_item_each_found_under_its_heading() {
+        let doc = "- First of all\n\n## Hall\n\n- Paint it\n- A lamp\n\n## Stairs\n\n- Paint it\n";
+        let all = crate::notes::pieces(doc);
+        let made = removals(doc, &[all[0].clone(), all[3].clone()]);
+        // The document's first line with the break after it, any other with the one before.
+        assert_eq!(made.iter().map(|c| (c.block.as_str(), c.kept.as_str(), c.other.as_str())).collect::<Vec<_>>(), [("", "- First of all\n", ""), ("## Stairs", "\n- Paint it", "")]);
+        assert!(made.iter().all(|c| c.base == c.kept));
+        // Of two copies, its own section's.
+        assert_eq!(locate(doc, &made[1].block, &made[1].kept), doc.rfind("\n- Paint it"));
+        // One that isn't in the document is left out.
+        let other = crate::notes::pieces("- Not here\n");
+        assert!(removals(doc, &other).is_empty());
+    }
+
+    #[test]
+    fn a_drafted_change_waits_beside_the_file_and_is_resolved_one_by_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = "## Stay\n\nA resort.\n\n## Plan\n\nFlights first.\n";
+        assert_eq!(drafted(dir.path(), "notes/trip.md", "a1", "Otis", "2026-03-04T09:10:00Z", old, old).unwrap(), (0, None));
+        assert!(!dir.path().join(CONFLICTS).exists());
+        let (n, path) = drafted(dir.path(), "notes/trip.md", "a1", "Otis", "2026-03-04T09:10:00Z", old, "## Stay\n\nA resort near the bay.\n\n## Plan\n\nTrains first.\n").unwrap();
+        assert_eq!((n, path.as_deref()), (2, Some(".todayd/conflicts/20260304T091000-otis.json")));
+        let waiting = pending(dir.path(), "notes/trip.md").unwrap();
+        assert_eq!(waiting.len(), 1);
+        let (path, file) = &waiting[0];
+        assert_eq!((file.by.as_deref(), file.device.as_str()), (Some("a1"), "Otis"));
+        assert_eq!(file.conflicts, [Conflict { block: String::new(), base: "A resort.".into(), kept: "A resort.".into(), other: "A resort near the bay.".into() }, Conflict { block: String::new(), base: "Flights first.".into(), kept: "Flights first.".into(), other: "Trains first.".into() }]);
+        // Approved or rejected, each leaves the file; the last takes the file with it.
+        resolve(dir.path(), path, &file.conflicts[0]).unwrap();
+        assert_eq!(pending(dir.path(), "notes/trip.md").unwrap()[0].1.conflicts.len(), 1);
+        resolve(dir.path(), path, &file.conflicts[1]).unwrap();
+        assert!(pending(dir.path(), "notes/trip.md").unwrap().is_empty());
     }
 }

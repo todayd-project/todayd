@@ -39,9 +39,12 @@
 //! program with no file of mine, read-only, and it runs as long as one on a
 //! file. So a table goes from the web to the program whole, not through
 //! the model, which would retype it into the code.
+//!
+//! The limits, the result's wording and the charts' checks are shared with
+//! a local journal's `run_python` (`todayd_core::python`).
 
 use std::{
-    io::{self, Read},
+    io,
     path::{Path, PathBuf},
     process::{Command, Stdio},
     time::{Duration, Instant},
@@ -49,24 +52,15 @@ use std::{
 
 use serde_json::{Value, json};
 
+use todayd_core::python::{Chart, PLAIN_WRITTEN, Ran, TIME_LIMIT, check_code, keep_charts, reader, take_charts};
+
 use super::{Lands, Bounds, Checked, Tool, fields, object, text};
 use crate::server::PodJournal;
 
-/// The most code a call may carry.
-const MAX_CODE: usize = 20_000;
-/// How long a program may run before it is killed.
-const TIME_LIMIT: Duration = Duration::from_secs(30);
-/// The most of its output and of its errors given to the model, each.
-const MAX_OUTPUT: usize = 16_000;
 /// How long a program working on a file may run.
 const FILE_TIME_LIMIT: Duration = Duration::from_secs(120);
 /// The largest file such a program may write, in bytes.
 const MAX_WRITTEN: u64 = 64 << 20;
-/// The largest file a program with no file I added may write, in bytes.
-const PLAIN_WRITTEN: u64 = 8 << 20;
-/// The most charts kept from one run, and the largest, in bytes.
-const MAX_CHARTS: usize = 4;
-const MAX_CHART: u64 = 2 << 20;
 /// The calls a program leaves for a workflow, in its `output/`, and where
 /// they are kept beside the upload.
 pub const CALLS: &str = "calls.jsonl";
@@ -125,12 +119,7 @@ impl Tool for RunPython {
     fn check(&self, input: &Value, bounds: &Bounds) -> Result<Box<dyn Checked>, String> {
         let fields = fields(input, &["code", "file"], self.name())?;
         let code = text(fields, "code").ok_or("run_python takes code")?;
-        if code.trim().is_empty() {
-            return Err("Give the program to run".into());
-        }
-        if code.len() > MAX_CODE {
-            return Err(format!("A program of at most {MAX_CODE} bytes, please: put only the data you need in it"));
-        }
+        check_code(code)?;
         let keep = (!bounds.reads_only && !bounds.suggests_only).then(|| bounds.today.format("%Y-%m-%d").to_string());
         Ok(Box::new(PythonCall { code: code.to_owned(), file: text(fields, "file").map(str::trim).filter(|f| !f.is_empty()).map(str::to_owned), fetched: bounds.fetched.dir(), keep }))
     }
@@ -209,93 +198,10 @@ impl PythonCall {
     /// Keeps each chart taken from `output/` in the day's attachments: a
     /// line for the model on each, the one to show it when it was kept.
     fn keep_charts(&self, journal: &PodJournal, charts: Vec<Chart>) -> String {
-        let mut said = String::new();
-        for chart in charts {
-            let name = &chart.name;
-            let line = match (chart.image, &self.keep) {
-                (Err(why), _) => format!("output/{name} isn't kept: {why}."),
-                (Ok(_), None) => format!("output/{name} isn't kept: a chart can't be added from here."),
-                (Ok((stem, ext, bytes)), Some(day)) => match super::web::save(journal, day, &stem, ext, &bytes) {
-                    // `<!-- shown -->` draws the picture itself, not only its name (src/images.ts).
-                    Ok(path) => format!("output/{name} is kept: put this line in your answer where the chart goes, as it is: ![{stem}]({path}) <!-- shown -->"),
-                    Err(e) => format!("output/{name} couldn't be kept: {e}."),
-                },
-            };
-            said.push_str(&line);
-            said.push('\n');
+        match &self.keep {
+            Some(day) => keep_charts(charts, Some(&mut |stem: &str, ext: &str, bytes: &[u8]| super::web::save(journal, day, stem, ext, bytes).map_err(|e| e.to_string()))),
+            None => keep_charts(charts, None),
         }
-        said
-    }
-}
-
-/// A chart a program left in `output/`: its file's name, and the name to
-/// keep it under, its kind and its bytes, or why it isn't one.
-#[derive(Debug)]
-struct Chart {
-    name: String,
-    image: Result<(String, &'static str, Vec<u8>), String>,
-}
-
-/// The charts in `output/`, by name: the files named `.svg` or `.png`.
-fn take_charts(output: &Path) -> Vec<Chart> {
-    let mut names: Vec<String> = std::fs::read_dir(output)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|e| e.file_name().into_string().ok())
-        .filter(|n| n.rsplit_once('.').is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("svg") || ext.eq_ignore_ascii_case("png")))
-        .collect();
-    names.sort();
-    names
-        .into_iter()
-        .enumerate()
-        .map(|(i, name)| {
-            let image = if i >= MAX_CHARTS { Err(format!("only {MAX_CHARTS} charts are kept from a run")) } else { read_chart(&output.join(&name), &name) };
-            Chart { name, image }
-        })
-        .collect()
-}
-
-fn read_chart(path: &Path, name: &str) -> Result<(String, &'static str, Vec<u8>), String> {
-    // Its user's to write, the pod's to read: a link isn't followed.
-    let meta = std::fs::symlink_metadata(path).map_err(|e| e.to_string())?;
-    if !meta.is_file() {
-        return Err("it isn't a file".into());
-    }
-    if meta.len() > MAX_CHART {
-        return Err(format!("a chart of at most {} MB, please", MAX_CHART >> 20));
-    }
-    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
-    let ext = todayd_core::attachments::image_extension(&bytes).filter(|ext| matches!(*ext, "svg" | "png")).ok_or("it isn't an SVG or a PNG by its content")?;
-    let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
-    let stem: String = stem.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '-' }).take(40).collect();
-    let stem = stem.trim_matches('-');
-    Ok((if stem.is_empty() { "chart".into() } else { stem.to_owned() }, ext, bytes))
-}
-
-/// How a program ran.
-#[derive(Debug)]
-struct Ran {
-    /// Its exit code; `None` if it was killed or ended by a signal.
-    code: Option<i32>,
-    timed_out: bool,
-    out: String,
-    err: String,
-}
-
-impl Ran {
-    fn for_model(&self, limit: Duration) -> String {
-        let ended = match (self.timed_out, self.code) {
-            (true, _) => format!("It was stopped after {} seconds, unfinished.", limit.as_secs()),
-            (false, Some(0)) => "It ran to the end.".into(),
-            (false, Some(code)) => format!("It failed, with exit code {code}."),
-            (false, None) => "It was ended by a signal.".into(),
-        };
-        let mut text = format!("{ended}\n<output>\n{}</output>\n", self.out);
-        if !self.err.is_empty() {
-            text.push_str(&format!("<errors>\n{}</errors>\n", self.err));
-        }
-        text
     }
 }
 
@@ -377,30 +283,6 @@ fn run_through(runner: Option<&Path>, code: &str, limit: Duration, input: Option
     let code = status.and_then(|s| s.code());
     done(&output);
     Ok(Ran { code, timed_out, out: out.join().unwrap_or_default(), err: err.join().unwrap_or_default() })
-}
-
-/// Reads a pipe to its end on a thread of its own, keeping at most
-/// `MAX_OUTPUT` bytes and saying when it cut the rest.
-fn reader(pipe: Option<impl Read + Send + 'static>) -> std::thread::JoinHandle<String> {
-    std::thread::spawn(move || {
-        let Some(mut pipe) = pipe else { return String::new() };
-        let mut kept = Vec::new();
-        let mut buf = [0u8; 8192];
-        let mut cut = false;
-        while let Ok(n) = pipe.read(&mut buf) {
-            if n == 0 {
-                break;
-            }
-            let room = MAX_OUTPUT.saturating_sub(kept.len());
-            kept.extend_from_slice(&buf[..n.min(room)]);
-            cut |= n > room;
-        }
-        let mut text = String::from_utf8_lossy(&kept).into_owned();
-        if cut {
-            text.push_str("\n(the rest is left out)\n");
-        }
-        text
-    })
 }
 
 /// A fresh empty folder in the system's temporary folder, removed when
@@ -541,6 +423,7 @@ pub fn check_reach(journals: &Path, data: &Path) -> io::Result<()> {
 mod tests {
     use super::super::{check, tests::bounds};
     use super::*;
+    use todayd_core::python::{MAX_CODE, MAX_OUTPUT};
 
     #[test]
     fn code_is_checked_and_labelled() {

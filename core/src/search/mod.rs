@@ -19,6 +19,7 @@
 //! by `open`; `catch_up` then builds it from the day files.
 
 mod beyond;
+pub mod embed;
 mod found;
 mod hints;
 pub mod links;

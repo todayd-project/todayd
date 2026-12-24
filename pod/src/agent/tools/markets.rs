@@ -14,9 +14,6 @@ use todayd_core::{
 use super::{Bounds, Checked, Lands, Tool, fields, object};
 use crate::server::PodJournal;
 
-/// The most symbols one call reads.
-const MAX_SYMBOLS: usize = 12;
-
 pub struct ReadMarkets;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -51,18 +48,10 @@ impl Tool for ReadMarkets {
     }
 }
 
-/// `ReadMarkets`'s check, as its typed call.
+/// `ReadMarkets`'s check, as its typed call: what a call may ask is the
+/// core's (`stocks::asked`), as a local journal's agent is held to.
 fn checked(input: &Value) -> Result<MarketsCall, String> {
-    let fields = fields(input, &["symbols"], "read_markets")?;
-    let symbols = match fields.get("symbols") {
-        None | Some(Value::Null) => Vec::new(),
-        Some(Value::Array(list)) => list.iter().map(|s| stocks::symbol(s.as_str().unwrap_or_default())).collect::<Result<_, _>>()?,
-        Some(_) => return Err("symbols is a list of symbols, as [\"^GSPC\", \"^IXIC\"]".into()),
-    };
-    if symbols.len() > MAX_SYMBOLS {
-        return Err(format!("At most {MAX_SYMBOLS} symbols at a time"));
-    }
-    Ok(MarketsCall { symbols })
+    Ok(MarketsCall { symbols: stocks::asked(fields(input, &["symbols"], "read_markets")?)? })
 }
 
 impl Checked for MarketsCall {

@@ -462,6 +462,12 @@ pub(crate) async fn wake_device_pod(dir: &Path, wait: std::time::Duration) -> Re
     Client::new(&pod.address, &token)?.wake(wait).await
 }
 
+/// Whether the journal at `root` is a pod's: one with none is answered on
+/// this computer (local.rs).
+pub(crate) fn has_pod(dir: &Path, root: &Path) -> bool {
+    link(dir, root).is_some()
+}
+
 fn link(dir: &Path, root: &Path) -> Option<Link> {
     let (key, sync_state) = {
         let _moving = MOVING.lock().unwrap();
@@ -1324,6 +1330,9 @@ pub async fn note_undo(app: AppHandle, state: State<'_, AppState>, name: String)
 /// at `created`, after its answer failed (AGT-3).
 #[tauri::command]
 pub async fn agent_again(app: AppHandle, state: State<'_, AppState>, date: String, entry: usize, created: String) -> Result<()> {
+    if crate::local::is_local(&app, state.journal()?.root()) {
+        return crate::local::again(&app, state, &date, &created).await;
+    }
     open_client(&app, &state).await?.ask_again(&date, entry, &created).await
 }
 
@@ -1331,6 +1340,11 @@ pub async fn agent_again(app: AppHandle, state: State<'_, AppState>, date: Strin
 /// `entry`, created at `created`.
 #[tauri::command]
 pub async fn agent_stop(app: AppHandle, state: State<'_, AppState>, date: String, entry: usize, created: String) -> Result<()> {
+    let root = state.journal()?.root().to_owned();
+    if crate::local::is_local(&app, &root) {
+        crate::local::stop(&root, &date, &created);
+        return Ok(());
+    }
     open_client(&app, &state).await?.stop_answer(&date, entry, &created).await
 }
 
@@ -2200,6 +2214,30 @@ pub struct KnownJournal {
     reached: Option<String>,
 }
 
+/// The folder of a journal this computer knows, as `known_journals` lists
+/// it: settings' Day shows the rules of a journal that isn't the open one
+/// (docs/epics/local-agent.md, LOCAL-3), and no other folder is read or
+/// written by a path the page names.
+fn known_root(dir: &Path, path: &str) -> Result<PathBuf> {
+    if !registry::list(dir).iter().any(|known| known.path == path) {
+        return Err(Error::new("invalid", "That folder isn't one of this device's journals."));
+    }
+    Ok(PathBuf::from(path))
+}
+
+/// The settings of the known journal at `path`, open or not.
+#[tauri::command(async)]
+pub fn settings_at(app: AppHandle, path: &str) -> Result<settings::Settings> {
+    Ok(settings::read(&known_root(&config_dir(&app)?, path)?))
+}
+
+/// Changes one setting of the known journal at `path` and returns all of
+/// them as they now are.
+#[tauri::command(async)]
+pub fn set_setting_at(app: AppHandle, path: &str, key: &str, value: serde_json::Value) -> Result<settings::Settings> {
+    settings::set(&known_root(&config_dir(&app)?, path)?, key, value)
+}
+
 /// The journals this computer has opened, in the order first opened.
 #[tauri::command(async)]
 pub fn known_journals(app: AppHandle, state: State<AppState>) -> Result<Vec<KnownJournal>> {
@@ -2381,6 +2419,23 @@ mod tests {
     use super::{OFFLINE_AFTER, Reach, SLEEP_LOOK, arrange_in, copy_name, host, leftovers_in, missing_before_copy, numbered, pod_folder_name};
     use todayd_core::sync::state::{Held, Summary};
     use todayd_core::sync::live::Link;
+
+    /// Settings' Day reads and sets the rules of a journal this device
+    /// knows by its folder, and of no other folder.
+    #[test]
+    fn a_journals_rules_are_reached_by_its_folder_only_if_it_is_known() {
+        let dir = tempfile::tempdir().unwrap();
+        let journal = dir.path().join("Garden log");
+        std::fs::create_dir_all(&journal).unwrap();
+        todayd_core::registry::opened(dir.path(), &journal).unwrap();
+        let path = journal.to_str().unwrap();
+        let root = super::known_root(dir.path(), path).unwrap();
+        todayd_core::settings::set(&root, "day_start", 4.into()).unwrap();
+        assert_eq!(todayd_core::settings::read(&root).day_start, 4);
+        let other = dir.path().join("Not a journal");
+        std::fs::create_dir_all(&other).unwrap();
+        assert!(super::known_root(dir.path(), other.to_str().unwrap()).is_err());
+    }
 
     /// A look at the clock that took far longer than its wait was a sleep;
     /// one held up a little by a busy computer wasn't.

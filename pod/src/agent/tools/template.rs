@@ -18,8 +18,7 @@ use std::io;
 use serde_json::{Value, json};
 use todayd_core::{
     merge::{self, Conflict, Conflicts},
-    requests, settings, skills, template,
-    tools::{self as core_tools, inputs},
+    requests, settings, template,
 };
 
 use super::{Bounds, Checked, Lands, Tool, fields, object, text};
@@ -30,9 +29,7 @@ use crate::{
 
 /// The link the agent gives to the template's editor (the app's
 /// `TEMPLATE_LINK`), as `workflows::MANAGE` is to the Workflows view.
-pub const LINK: &str = "[my template](todayd:template)";
-/// The most text a template drafted may be.
-const MAX_TEXT: usize = 16_000;
+pub const LINK: &str = template::LINK;
 const WRITER: &str = "agent";
 
 pub struct ReadTemplate;
@@ -95,17 +92,8 @@ impl Tool for ProposeTemplateChange {
 
     fn check(&self, input: &Value, bounds: &Bounds) -> Result<Box<dyn Checked>, String> {
         let wanted = text(fields(input, &["text"], self.name())?, "text").ok_or("propose_template_change takes text, the whole template")?;
-        if wanted.trim().is_empty() {
-            return Err("text is the whole template as it should be: it can't be empty".into());
-        }
-        if wanted.len() > MAX_TEXT {
-            return Err(format!("A template is short: at most {MAX_TEXT} characters"));
-        }
+        let text = template::draft_text(wanted)?;
         let (id, name) = drafter(bounds, self.name())?;
-        let mut text = wanted.replace("\r\n", "\n");
-        if !text.ends_with('\n') {
-            text.push('\n');
-        }
         Ok(Box::new(ProposeCall { text, id, name }))
     }
 }
@@ -117,24 +105,7 @@ fn active(journal: &PodJournal) -> Option<(String, String)> {
     Some((name, path))
 }
 
-const NONE_ACTIVE: &str = "No template is active in this journal: I pick one in settings, under Day, and then you can change it.";
-
-/// What a section can name, with its inputs, for the model.
-fn names() -> String {
-    let mut listed = String::new();
-    for (name, title, skill) in core_tools::names() {
-        let Some(tool) = core_tools::find(name) else { continue };
-        let takes: Vec<String> = inputs::of(&*tool).iter().map(|i| format!("{} ({})", i.key, i.help)).collect();
-        let what = if skill {
-            let when = skills::skill(name).map_or("", |s| s.description.as_str());
-            format!("skill, written by you each day: {when} The text under the section's heading is what it is asked")
-        } else {
-            "tool, no model".to_owned()
-        };
-        listed.push_str(&format!("- {name} (\"{title}\"; {what}). Inputs: {}\n", takes.join("; ")));
-    }
-    listed
-}
+const NONE_ACTIVE: &str = template::NONE_ACTIVE;
 
 impl Checked for ReadCall {
     fn label(&self) -> String {
@@ -145,14 +116,7 @@ impl Checked for ReadCall {
         let Some((name, path)) = active(journal) else { return Ok(NONE_ACTIVE.into()) };
         let Some((bytes, _)) = journal.store.read(&path)? else { return Ok(format!("The active template, {name}, has no file: I pick one again in settings.")) };
         let waiting = merge::pending(journal.journal.root(), &path)?.iter().filter(|(_, c)| c.by.is_some()).count();
-        let waiting = if waiting > 0 { "\nA change you drafted waits for my approval there: a new draft takes its place.\n" } else { "" };
-        Ok(format!(
-            "<template name=\"{name}\">\n{}</template>\n{waiting}\nWhat a section can name, as plugin=<name> on its marker, its inputs right after as key=value with no spaces:\n{}- nothing: a heading I write under, with the text below it as the day's starting text.\n\nAt most {} sections. Each id is its own, lowercase letters, digits and hyphens; keep a section's id when you rename or move it, as the id carries its content from day to day. Colours: {}.",
-            String::from_utf8_lossy(&bytes),
-            names(),
-            template::MAX_SECTIONS,
-            template::COLORS.join(", "),
-        ))
+        Ok(template::read_as(&name, &String::from_utf8_lossy(&bytes), waiting > 0, true))
     }
 }
 
@@ -172,14 +136,8 @@ impl Checked for ProposeCall {
     fn run_content(&self, journal: &PodJournal) -> io::Result<Result<Value, String>> {
         let Some((_, path)) = active(journal) else { return Ok(Err(NONE_ACTIVE.into())) };
         let Some((bytes, _)) = journal.store.read(&path)? else { return Ok(Err("The active template has no file: I pick one again in settings.".into())) };
-        let now = String::from_utf8_lossy(&bytes).replace("\r\n", "\n");
-        if now == self.text {
-            return Ok(Err("That is the template as it is: nothing to change.".into()));
-        }
-        let problems = template::check(&self.text);
-        if !problems.is_empty() {
-            let listed: String = problems.iter().map(|p| format!("- line {}: {}\n", p.line, p.message)).collect();
-            return Ok(Err(format!("The draft has problems, so it wasn't kept. Correct them and call propose_template_change again:\n{listed}")));
+        if let Some(why) = template::draft_refused(&String::from_utf8_lossy(&bytes), &self.text) {
+            return Ok(Err(why));
         }
         let kept = String::from_utf8_lossy(&bytes).into_owned();
         let other = if kept.contains("\r\n") { self.text.replace('\n', "\r\n") } else { self.text.clone() };
@@ -250,21 +208,12 @@ mod tests {
         assert!(format!("{call:?}").contains("text: \"<!-- section a -->\\n## A\\n\", id: \"a1\", name: \"Iris\""), "{call:?}");
         let refused = |input: Value, b: &Bounds| super::super::check("propose_template_change", &input, b).err().unwrap_or_default();
         assert!(refused(json!({ "text": "  " }), &iris).contains("can't be empty"));
-        assert!(refused(json!({ "text": "x".repeat(MAX_TEXT + 1) }), &iris).contains("at most"));
+        assert!(refused(json!({ "text": "x".repeat(template::MAX_DRAFT + 1) }), &iris).contains("at most"));
         assert!(refused(json!({ "text": "x", "name": "other" }), &iris).contains("takes only"));
         assert!(refused(json!({ "text": "x" }), &bounds(None)).contains("only in an answer"));
         // It waits for me, in its own place: never a workflow's step.
         assert_eq!(ProposeTemplateChange.lands(), Lands::WaitsForMe);
         assert!(!ProposeTemplateChange.undoable() && ProposeTemplateChange.needs_thread());
         assert!(super::super::check("read_template", &json!({}), &iris).is_ok());
-    }
-
-    #[test]
-    fn what_a_section_can_name_is_listed_with_its_inputs() {
-        let listed = names();
-        assert!(listed.contains("- calendar (\"Calendar\"; tool, no model). Inputs: days ("), "{listed}");
-        assert!(listed.contains("- stocks (\"Markets\"; tool, no model). Inputs: symbols ("), "{listed}");
-        assert!(listed.contains("- yesterday (\"Summary of yesterday\"; skill, written by you each day"), "{listed}");
-        assert!(listed.lines().all(|l| l.contains("lines (")), "{listed}");
     }
 }

@@ -816,6 +816,35 @@ pub fn with_post_body(text: &str, i: usize, post: usize, body: &str) -> Option<S
     Some(log.to_text())
 }
 
+/// `text` with its addendum's own text set to `body`, stamped `edited` at
+/// `now`, or a new addendum at its end by `by` created at `now`; `None` if
+/// it says so already. `by` is the words after `addendum` in a new one's
+/// marker (`by a1 "Iris"`); one that is there keeps its own.
+pub fn with_addendum(text: &str, body: &str, now: &str, by: Option<&str>) -> Option<String> {
+    let log = DayLog::parse(text);
+    let Some(i) = log.entries.iter().rposition(|e| e.is_addendum()) else {
+        let rest = match by {
+            Some(by) => format!("{ADDENDUM} {by}"),
+            None => ADDENDUM.to_owned(),
+        };
+        return append_entry_by(text, now, &rest, body).map(|added| format!("{text}{added}"));
+    };
+    let changed = with_post_body(text, i, 0, body)?;
+    let mut log = DayLog::parse(&changed);
+    let entry = &mut log.entries[i];
+    let eol = if entry.marker.ends_with("\r\n") { "\r\n" } else { "\n" };
+    entry.marker = format!("{}{eol}", marker_line(&entry.created, Some(now), &entry.rest));
+    Some(log.to_text())
+}
+
+/// `text` without its addendum's thread; `None` if it has none.
+pub fn without_addendum(text: &str) -> Option<String> {
+    let mut log = DayLog::parse(text);
+    let i = log.entries.iter().rposition(|e| e.is_addendum())?;
+    log.entries.remove(i);
+    Some(log.to_text())
+}
+
 /// Whether `line` is an entry marker line.
 pub fn is_marker(line: &str) -> bool {
     parse_marker(line).is_some()
@@ -941,6 +970,21 @@ mod subtitle_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_addendum_is_started_in_a_name_then_its_text_changed_keeping_the_replies() {
+        const DAY: &str = "<!-- entry 09:00 -->\nthat day\n";
+        let started = with_addendum(DAY, "Looking back", "2026-11-05 08:00", Some("by a1 \"Iris\"")).unwrap();
+        assert_eq!(started, "<!-- entry 09:00 -->\nthat day\n<!-- entry 2026-11-05 08:00 addendum by a1 \"Iris\" -->\nLooking back\n");
+        let replied = format!("{started}<!-- reply 2026-11-05 08:10 -->\nmine\n");
+        let changed = with_addendum(&replied, "Looking back, again", "2026-11-05 09:00", Some("by a1 \"Iris\"")).unwrap();
+        assert_eq!(changed, "<!-- entry 09:00 -->\nthat day\n<!-- entry 2026-11-05 08:00 edited 2026-11-05 09:00 addendum by a1 \"Iris\" -->\nLooking back, again\n<!-- reply 2026-11-05 08:10 -->\nmine\n");
+        assert!(with_addendum(&changed, "Looking back, again", "2026-11-05 10:00", None).is_none());
+        assert!(DayLog::parse(&changed).addendum().is_some());
+        // Deleting takes the whole thread.
+        assert_eq!(without_addendum(&changed).unwrap(), DAY);
+        assert!(without_addendum(DAY).is_none());
+    }
 
     const LOG: &str = "\
 <!-- entry 09:12 -->

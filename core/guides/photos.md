@@ -4,6 +4,7 @@ title: Look at my photos
 description: Look at a photo or image I added to my journal: when I ask about one, or one in the thread would help you answer.
 short: Look at a photo or image in my journal.
 tools: [view_image]
+local: [read_image]
 ---
 
 My photos are linked in the day's markdown as `![name](attachments/YYYY-MM-DD/name.jpg)`. `view_image` takes that path, as the link has it, and shows you the image itself.

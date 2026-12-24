@@ -1,6 +1,7 @@
 import { type EditorState, Facet, type Range, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemirror/view";
 import type { ThreadAnswer } from "./api";
+import { FOOT_COVERED } from "./device";
 import { agentName, answering, setAuthors, threadEnd } from "./entries";
 
 // The agent's answers as it writes them (AGT-3, docs/epics/done/agent.md), drawn
@@ -170,6 +171,22 @@ class AnswerWidget extends WidgetType {
         el.textContent = answer.thinking;
       }
     }
+    // Where I am looking, at the page's foot, it comes up clear of what floats there: "Stop", a failure and its
+    // "Ask again" were drawn under the desktop's bar, and no key scrolled them out (found 2026-12-24). Only when part
+    // of it shows already: an answer elsewhere on the day doesn't move the page.
+    view.requestMeasure({
+      read: () => {
+        if (!wrap.isConnected || typeof wrap.scrollIntoView !== "function") return false;
+        const at = wrap.getBoundingClientRect();
+        const page = view.scrollDOM.getBoundingClientRect();
+        return at.top < page.bottom && at.bottom > page.bottom - FOOT_COVERED;
+      },
+      write: (hidden) => {
+        if (!hidden) return;
+        wrap.style.scrollMarginBottom = `${FOOT_COVERED + 16}px`;
+        wrap.scrollIntoView({ block: "nearest" });
+      },
+    });
     return wrap;
   }
 

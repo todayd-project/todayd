@@ -6,7 +6,9 @@
 //! With a pod that has a model, also search by meaning
 //! (docs/epics/done/search-by-meaning.md): this computer's copy of the pod's
 //! vectors, beside the index, brought up to date in the background, and a
-//! query embedded by the pod. Without them, search is by words only.
+//! query embedded by the pod. In a local journal with search by meaning
+//! switched on, the vectors and the query's are this computer's own
+//! (meaning.rs). Without either, search is by words only.
 
 use std::{
     path::{Path, PathBuf},
@@ -251,8 +253,10 @@ pub(crate) fn search(app: AppHandle, state: State<AppState>, open: State<Search>
 /// `search`, mixed with search by meaning: the words (without a time
 /// said) embedded by the pod, compared with this computer's copy of the
 /// vectors, the two lists merged by rank; a result with none of the words
-/// is `related`. Words only, as `search`, when the journal has no pod, the
-/// pod no model, or the query can't be embedded in time (`meaning` false).
+/// is `related`. In a local journal the model is this computer's, if it is
+/// switched on (`meaning::query`). Words only, as `search`, when the journal
+/// has neither, the pod no model, or the query can't be embedded in time
+/// (`meaning` false).
 #[tauri::command]
 pub(crate) async fn search_meaning(app: AppHandle, state: State<'_, AppState>, open: State<'_, Search>, query: String, dates: bool, limit: usize, only: Option<Only>) -> Result<Meant> {
     let (journal, index) = open_index(&state, &open)?;
@@ -291,8 +295,12 @@ pub(crate) async fn search_meaning(app: AppHandle, state: State<'_, AppState>, o
     let client_took = began.elapsed() - words_took;
     // The pod's part of a search, if it was asked: how long its answer took.
     let mut pod_took = None;
-    let meant = match (vectors, client) {
-        (Some(vectors), Some(client)) if !words.trim().is_empty() => match timed(&mut pod_took, in_time(QUERY_WAIT, client.embed_query(words.trim(), QUERY_WAIT_CLIENT))).await {
+    // A local journal with search by meaning on: this computer's own model
+    // embeds the query, and the vectors are those it keeps (meaning.rs).
+    let here = if crate::local::is_local(&app, &root) && !words.trim().is_empty() { crate::meaning::query(&app, &root, words.trim(), MAX_MORE).await } else { None };
+    let meant = match (here, vectors, client) {
+        (Some((vectors, vector, notes)), ..) => Some((vectors.search(&vector, &today, parsed.when.as_ref(), limit)?, notes)),
+        (None, Some(vectors), Some(client)) if !words.trim().is_empty() => match timed(&mut pod_took, in_time(QUERY_WAIT, client.embed_query(words.trim(), QUERY_WAIT_CLIENT))).await {
             Asked::Got(q) if q.model == vectors.profile.id => Some((vectors.search(&q.vector, &today, parsed.when.as_ref(), limit)?, q.notes)),
             Asked::Got(_) => None,
             Asked::Slow => {
@@ -335,7 +343,8 @@ const ANSWER_WAIT: Duration = Duration::from_secs(12);
 /// results the search shows (`shown`, in their order, by where each is in
 /// the journal: no text is sent), with links to those it was read from
 /// (docs/epics/search-answers.md, ASK-4). `None` when they don't answer
-/// it. When it can't be asked (no pod, offline, no key or credits, a wait
+/// it. In a journal with no pod, the error `no_pod`, at which the page only
+/// offers the ask on today. When it can't be asked (offline, no key or credits, a wait
 /// past `ANSWER_WAIT`), the error, whose words the search page says in the
 /// answer's place; the results stand either way.
 #[tauri::command]
@@ -344,6 +353,10 @@ pub(crate) async fn search_answer(app: AppHandle, state: State<'_, AppState>, qu
         return Ok(None);
     }
     let root = state.journal()?.root().to_owned();
+    // A journal with no pod has no model of its own to read the results with: the page offers the ask on today, which the program picked for this computer answers, and says nothing of a pod.
+    if !crate::pod::has_pod(&crate::config_dir(&app)?, &root) {
+        return Err(journal::Error::new("no_pod", "This journal has no pod").into());
+    }
     // Why it couldn't be asked is said in the answer's place (the developer, 2026-12-12: credits run out looked like no answer).
     let Some(client) = crate::pod::client_of(&app, &root).await else { return Err(journal::Error::new("unreachable", "The pod can't be reached").into()) };
     // The device's clock: what "latest" and "next week" are counted from.

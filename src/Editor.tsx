@@ -35,7 +35,7 @@ import { uploads } from "./uploads";
 import { ask } from "./dialog";
 import { templateMarkers } from "./templates";
 import { conflicts, offScreenChanges, setConflicts } from "./conflicts";
-import { isPhone } from "./device";
+import { FOOT_COVERED, isPhone } from "./device";
 import { keysHere } from "./keys";
 import { searchMarks } from "./searchmarks";
 import { changeMarks } from "./changemarks";
@@ -1431,6 +1431,9 @@ export function Editor({
           indentWithTab,
         ]),
         theme,
+        // The cursor's line is kept clear of what floats over the page's foot (the desktop's bar), with room for the
+        // row drawn under it: "Ask Salai", an answer's first line and its "Stop".
+        FOOT_COVERED > 0 ? EditorView.scrollMargins.of(() => ({ bottom: FOOT_COVERED + 56 })) : [],
         // In flow the page scrolls: the editor is as tall as its text, and the page keeps the scrollbar's room.
         // The room under the last line is the page's too, not each editor's.
         // Ahead of the theme above in precedence: listed after it, its rules lost to the theme's, and each editor

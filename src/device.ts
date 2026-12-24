@@ -16,3 +16,10 @@ export function swipedLeft(from: Point, to: Point): boolean {
   const dx = from.clientX - to.clientX;
   return dx >= SWIPE_DISTANCE && dx > 2 * Math.abs(from.clientY - to.clientY);
 }
+
+/**
+ * The room at a page's foot that the desktop's floating bar (EditBar.tsx) and the corner's buttons stand over, in
+ * pixels: the cursor's line, and an answer under way or failed with its "Stop" or "Ask again", are kept above it.
+ * A phone's bar isn't over the text.
+ */
+export const FOOT_COVERED = isPhone ? 0 : 96;

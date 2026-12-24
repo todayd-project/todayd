@@ -28,6 +28,19 @@
 //! agent then writes the section (`pod/src/agent/sections.rs`). Everything
 //! is on until turned off.
 //!
+//! **The two modes** (docs/epics/local-agent.md): a pod journal's agent is
+//! the pod's, with every tool; a local journal's is a program on this
+//! computer, given the journal through `todayd-mcp`. Each built-in file
+//! says what it is in a local journal, in up to three lines: `local`, the
+//! `todayd-mcp` tools that do its work there (`[]` for work the program
+//! does by itself, as the web's search is); `here`, how that differs, in words
+//! (and `short_here`, its one line there, where the pod's names what only a pod does);
+//! `pod_only`, what needs a pod and why. One with no `local` is the pod's
+//! only. Settings, a local run's instructions and the tools it is offered
+//! (`local_tools`) all read these, so what the page says is what runs.
+//! One of them is off until turned on for the computer it runs on:
+//! Python (`mcp_tools::RUN_PYTHON`), which runs a program there.
+//!
 //! **Skills of mine** (`skills/<name>.md` in the journal, in the same
 //! format): a file there is a skill of that journal. One named as a
 //! built-in skill takes its place; any other name adds one. They sync with
@@ -115,9 +128,83 @@ pub struct Skill {
     /// description.
     pub short: String,
     pub tools: Vec<String>,
+    /// The `todayd-mcp` tools that do its work in a local journal; `None`
+    /// for one that needs a pod (`mode`).
+    pub local: Option<Vec<String>>,
+    /// `short` as a local journal has it, where the pod's names what only a
+    /// pod does (Python's data from the web); empty where they are the same.
+    pub short_here: String,
+    /// How it is done in a local journal, where that differs; often empty.
+    pub here: String,
+    /// What of it needs a pod, and why; empty if nothing does.
+    pub pod_only: String,
     pub kind: Kind,
     /// Its instructions, for `read_skill`.
     pub body: String,
+}
+
+/// Where a guide or skill works (docs/epics/local-agent.md, "What the
+/// agent can do, by mode").
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    /// In a pod journal and in a local one; `pod_only` may name a part
+    /// that still needs a pod.
+    Both,
+    /// In a pod journal only; `pod_only` says why.
+    Pod,
+}
+
+impl Skill {
+    pub fn mode(&self) -> Mode {
+        if self.local.is_some() { Mode::Both } else { Mode::Pod }
+    }
+}
+
+/// The `todayd-mcp` tools a local journal's agent is offered: those the
+/// built-in guides name for a local journal, each once, in the guides'
+/// order. `run_python` is among them only with `python`: it is off until
+/// I turn it on for this computer, and where it can't run it stays away
+/// (`mcp_tools::RUN_PYTHON`).
+pub fn local_tools(python: bool) -> Vec<&'static str> {
+    let mut tools: Vec<&'static str> = Vec::new();
+    for tool in all().iter().filter_map(|s| s.local.as_ref()).flatten().filter(|tool| python || *tool != crate::mcp_tools::RUN_PYTHON) {
+        if !tools.contains(&tool.as_str()) {
+            tools.push(tool);
+        }
+    }
+    tools
+}
+
+/// One thing a local journal's agent can do, in settings' words: its
+/// title, what it is for, how it is done there where that differs, and the
+/// part of it that still needs a pod.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct LocalAbility {
+    /// The guide's name, by which settings knows the one with a switch
+    /// (`python`).
+    pub name: String,
+    pub title: String,
+    pub short: String,
+    pub here: String,
+    pub pod_only: String,
+}
+
+/// What settings' Tools says of this computer's agent (docs/epics/local-agent.md,
+/// LOCAL-4): what works in a local journal, and the titles of what needs a
+/// pod, both in the guides' order and from their own lines.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct LocalAbilities {
+    pub works: Vec<LocalAbility>,
+    pub pod: Vec<String>,
+}
+
+pub fn local_abilities() -> LocalAbilities {
+    let (works, pod): (Vec<&Skill>, Vec<&Skill>) = all().iter().partition(|s| s.mode() == Mode::Both);
+    LocalAbilities {
+        works: works.into_iter().map(|s| LocalAbility { name: s.name.clone(), title: s.title.clone(), short: if s.short_here.is_empty() { s.short.clone() } else { s.short_here.clone() }, here: s.here.clone(), pod_only: s.pod_only.clone() }).collect(),
+        pod: pod.into_iter().map(|s| s.title.clone()).collect(),
+    }
 }
 
 static ALL: LazyLock<Vec<Skill>> = LazyLock::new(|| {
@@ -260,14 +347,18 @@ pub fn needs(skill: &Skill, off: &[String]) -> Option<&'static Skill> {
 }
 
 /// A guide or skill file: its frontmatter between `---` lines, of
-/// `key: value` lines, `tools` a list as `[a, b]`; and its body. `skill`
+/// `key: value` lines, `tools` and `local` lists as `[a, b]`; and its body. `skill`
 /// says which it is: only a guide may have a `switch`. `Err` names what
 /// is missing or wrong.
 pub fn parse(text: &str, skill: bool) -> std::result::Result<Skill, String> {
     let text = text.strip_prefix("---\n").ok_or("no frontmatter")?;
     let (front, body) = text.split_once("\n---\n").ok_or("the frontmatter isn't closed")?;
     let kind = if skill { Kind::Skill } else { Kind::Guide };
-    let mut skill = Skill { name: String::new(), title: String::new(), description: String::new(), short: String::new(), tools: Vec::new(), kind, body: body.trim().to_owned() };
+    let mut skill = Skill { name: String::new(), title: String::new(), description: String::new(), short: String::new(), tools: Vec::new(), local: None, short_here: String::new(), here: String::new(), pod_only: String::new(), kind, body: body.trim().to_owned() };
+    let list = |key: &str, value: &str| -> std::result::Result<Vec<String>, String> {
+        let list = value.strip_prefix('[').and_then(|v| v.strip_suffix(']')).ok_or_else(|| format!("{key} is a list, as [a, b]"))?;
+        Ok(list.split(',').map(str::trim).filter(|t| !t.is_empty()).map(str::to_owned).collect())
+    };
     for line in front.lines() {
         let (key, value) = line.split_once(':').ok_or_else(|| format!("not a `key: value` line: {line}"))?;
         let value = value.trim();
@@ -276,10 +367,11 @@ pub fn parse(text: &str, skill: bool) -> std::result::Result<Skill, String> {
             "title" => value.clone_into(&mut skill.title),
             "description" => value.clone_into(&mut skill.description),
             "short" => value.clone_into(&mut skill.short),
-            "tools" => {
-                let list = value.strip_prefix('[').and_then(|v| v.strip_suffix(']')).ok_or("tools is a list, as [a, b]")?;
-                skill.tools = list.split(',').map(str::trim).filter(|t| !t.is_empty()).map(str::to_owned).collect();
-            }
+            "tools" => skill.tools = list("tools", value)?,
+            "local" => skill.local = Some(list("local", value)?),
+            "short_here" => value.clone_into(&mut skill.short_here),
+            "here" => value.clone_into(&mut skill.here),
+            "pod_only" => value.clone_into(&mut skill.pod_only),
             "switch" if skill.kind == Kind::Guide && value == "yes" => skill.kind = Kind::Switch,
             "switch" => return Err("switch is yes, on a tool guide".into()),
             other => return Err(format!("unknown key {other}")),
@@ -364,6 +456,26 @@ mod tests {
         skills.iter().map(|s| find(&s.name).unwrap().name.as_str()).collect()
     }
 
+    /// Settings' Tools for this computer says what works in a local
+    /// journal and names what needs a pod, from the guides' own lines.
+    #[test]
+    fn settings_says_what_a_local_agent_can_do_and_what_needs_a_pod() {
+        let said = super::local_abilities();
+        let titles: Vec<&str> = said.works.iter().map(|a| a.title.as_str()).collect();
+        assert_eq!(titles, ["Earlier days", "Search my notes", "My calendar", "The markets", "Edit my text", "Post in my log", "Remember me", "Know my notes", "My daily template", "My skills", "Delete from my day", "Look at my photos", "Addenda on past days", "Search the web", "Run Python"]);
+        // The one with a switch is known by its guide's name; what of it still needs a pod is said.
+        let python = said.works.iter().find(|a| a.name == "python").unwrap();
+        assert!(python.title == "Run Python" && python.here.contains("no network") && python.short.ends_with("a chart.") && all().iter().any(|s| s.name == "python" && s.short.ends_with("data fetched from the web.")) && python.pod_only.contains("needs a pod"), "{python:?}");
+        let web = said.works.iter().find(|a| a.title == "Search the web").unwrap();
+        assert!(web.here.starts_with("The program searches the web by itself") && web.pod_only.contains("article"));
+        let notes = said.works.iter().find(|a| a.title == "Know my notes").unwrap();
+        assert!(notes.here.contains("waits on its page"));
+        let memory = said.works.iter().find(|a| a.title == "Remember me").unwrap();
+        assert!(memory.here.contains("given my memory") && memory.pod_only.contains("overnight"));
+        assert!(said.pod.iter().any(|t| t == "Keep my reminders") && said.pod.iter().any(|t| t == "Research a question") && said.pod.iter().any(|t| t == "Work on a file I add"));
+        assert!(!said.pod.iter().any(|t| titles.contains(&t.as_str())));
+    }
+
     #[test]
     fn the_list_leaves_out_the_examples() {
         assert_eq!(without_examples(r#"Remind me at a time ("remind me to call mom at 6"); and snooze one ("remind me again Monday", "I did it")."#), "Remind me at a time; and snooze one.");
@@ -398,6 +510,39 @@ mod tests {
         }
         assert_eq!(find("earlier-days").unwrap().tools, ["read_day", "list_days"]);
         assert!(skill("yesterday").is_some() && skill("web").is_none() && skill("nope").is_none());
+    }
+
+    /// docs/epics/local-agent.md, LOCAL-1: every built-in file says its
+    /// mode, and one that is the pod's only says why.
+    #[test]
+    fn every_guide_and_skill_says_where_it_works() {
+        let of = |mode| all().iter().filter(|s| s.mode() == mode).map(|s| s.name.as_str()).collect::<Vec<_>>();
+        assert_eq!(of(Mode::Both), ["earlier-days", "search-notes", "calendar", "markets", "edit-text", "post", "memory", "notes", "templates", "skills", "delete-posts", "photos", "addendum", "web", "python"]);
+        assert_eq!(of(Mode::Pod), ["mail", "reminders", "jobs", "files", "day-subtitle", "workflows", "tour", "research", "yesterday"]);
+        for skill in all() {
+            match skill.mode() {
+                // Work with no tool of ours is said in words: the web's, which the program does itself.
+                Mode::Both => assert!(!skill.local.as_ref().unwrap().is_empty() || !skill.here.is_empty(), "{} says how it works in a local journal", skill.name),
+                Mode::Pod => assert!(!skill.pod_only.is_empty() && skill.here.is_empty(), "{} says why it needs a pod", skill.name),
+            }
+        }
+        assert_eq!(local_tools(true).last(), Some(&"run_python"));
+        assert_eq!(local_tools(true)[..local_tools(true).len() - 1], local_tools(false));
+        assert_eq!(local_tools(false), ["read_day", "list_days", "search", "read_calendar", "read_markets", "propose_edit", "add_entry", "reply", "save_image", "remember", "list_notes", "read_note", "create_note", "set_note", "add_to_note", "remove_from_note", "merge_note", "edit_note", "move_content", "list_indexes", "file_in_index", "edit_index", "create_index", "read_template", "propose_template_change", "read_skill", "propose_delete", "read_image", "set_addendum", "delete_addendum", "list_articles", "read_article"]);
+        let web = find("web").unwrap();
+        // Its search is the program's own; the articles I kept are read with our tools.
+        assert_eq!((web.local.as_deref(), web.pod_only.as_str()), (Some(&["list_articles".to_owned(), "read_article".to_owned()][..]), "Keeping a page as an article needs a pod."));
+        assert!(web.here.starts_with("The program searches the web by itself"));
+    }
+
+    #[test]
+    fn a_file_says_its_mode_in_its_frontmatter() {
+        let read = |lines: &str| parse(&format!("---\nname: n\ndescription: d\ntools: [t]\n{lines}---\nbody\n"), false);
+        let both = read("local: [read_day, search]\npod_only: A part needs a pod.\n").unwrap();
+        assert_eq!((both.mode(), both.local.as_deref().unwrap(), both.pod_only.as_str()), (Mode::Both, &["read_day".to_owned(), "search".to_owned()][..], "A part needs a pod."));
+        // A file with no `local`, as a skill of mine is, is the pod's.
+        assert_eq!(read("").unwrap().mode(), Mode::Pod);
+        assert_eq!(read("local: read_day\n").unwrap_err(), "local is a list, as [a, b]");
     }
 
     #[test]

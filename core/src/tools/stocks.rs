@@ -92,6 +92,26 @@ pub fn symbol(text: &str) -> Result<String, String> {
     if fits { Ok(text.to_owned()) } else { Err(format!("{text:?} isn't a symbol, such as ^GSPC or AAPL")) }
 }
 
+/// The most symbols one call of the agent's markets tool reads.
+const ASKED_MOST: usize = 12;
+
+/// The symbols a `read_markets` call asks for, from its `fields`
+/// (`symbols`); empty for those of my markets section. Or why it is
+/// refused, in words for the model: each a symbol (`symbol`), never an
+/// address, and at most 12. The agent's tool on the pod and a local
+/// journal's take the same call.
+pub fn asked(fields: &serde_json::Map<String, Value>) -> Result<Vec<String>, String> {
+    let symbols: Vec<String> = match fields.get("symbols") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::Array(list)) => list.iter().map(|s| symbol(s.as_str().unwrap_or_default())).collect::<Result<_, _>>()?,
+        Some(_) => return Err("symbols is a list of symbols, as [\"^GSPC\", \"^IXIC\"]".into()),
+    };
+    if symbols.len() > ASKED_MOST {
+        return Err(format!("At most {ASKED_MOST} symbols at a time"));
+    }
+    Ok(symbols)
+}
+
 /// `plugins.stocks.symbols`, or the defaults when it isn't set.
 fn symbols(config: &Value) -> Result<Vec<String>, FillError> {
     let bad = || FillError::Config(r#"Set plugins.stocks.symbols in .todayd.json to a list like ["^GSPC", "^IXIC"]"#.to_owned());

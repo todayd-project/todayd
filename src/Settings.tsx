@@ -6,11 +6,13 @@ import { ask, Modal, useUnsaved } from "./dialog";
 import { isPhone } from "./device";
 import { StorageSettings } from "./Storage";
 import { DeviceCode, EnterForm, JoinedNote, JoinForm, PrivatePassword, ScanButton, type PutUp } from "./PrivatePassword";
-import { JournalMenu } from "./JournalMenu";
 import { actionLine, Row, rowAction } from "./SettingsRow";
 import { StorageRow, usePodRoom } from "./PodRoom";
 import { StartingPreview } from "./Starting";
 import { AgentSettings } from "./Agent";
+import { LocalAgentSettings } from "./LocalAgent";
+import { LocalTools } from "./LocalTools";
+import { MeaningSwitch } from "./MeaningSwitch";
 import { Fold, ToolsSettings } from "./Tools";
 import {
   api,
@@ -51,23 +53,30 @@ const PALETTES: [Prefs["palette"], string][] = [
 const hourText = (h: number) => `${String(h).padStart(2, "0")}:00${h === 0 ? " (midnight)" : ""}`;
 
 /** Where settings opens: `join` at Pod with Join with an invitation… open (a device with no pod). */
-export type SettingsSection = "general" | "join";
+export type SettingsSection = "general" | "join" | "tools";
 
 /**
- * A computer's settings show one section at a time, picked from a list at the panel's left, grouped by whose each
- * is: the open journal's, the pod's (shared by every journal on it), this computer's (2026-11-21, from the
- * developer's screenshot of the desktop: one narrow column, seven sections, some five screens of scrolling in a
- * wide window). A phone has the same sections as a row of tabs under the header
- * (2026-11-21, the developer liked the computer's way), a line between whose each is.
+ * Settings show one section at a time, picked from a list at the panel's left on a computer and from tabs on a
+ * phone, grouped by where the journals are (docs/epics/local-agent.md, LOCAL-3): this computer's own, and the
+ * pod's. A group shows only while it has a journal, so with one kind the list is flat, with no headings.
+ * Appearance, the device's, is last and outside the groups.
  */
-type Pane = "journal" | "day" | "pod" | "agent" | "tools" | "appearance";
-const PANES: [group: string, panes: [id: Pane, title: string][]][] = [
-  ["This journal", [["journal", "Journal"], ["day", "Day"]]],
-  ["The pod", [["pod", "Pod"], ["agent", "Agent"], ["tools", "Tools"]]],
-  ["This computer", [["appearance", "Appearance"]]],
-];
+type Pane = "journals" | "day" | "agent" | "tools" | "pod" | "pod-journals" | "pod-day" | "pod-agent" | "pod-tools" | "appearance";
+type Group = [title: string, panes: [id: Pane, title: string][]];
+/**
+ * The groups shown. `pod`: this device has one; `"joining"`: it has none and I asked to connect, so Pod alone
+ * shows, with its forms. A phone's own group has no Agent or Tools: no agent program runs there.
+ */
+export function paneGroups(local: boolean, pod: boolean | "joining", phone: boolean): Group[] {
+  const groups: Group[] = [];
+  if (local) groups.push([phone ? "This phone" : "This computer", [["journals", "Journals"], ["day", "Day"], ...(phone ? [] : ([["agent", "Agent"], ["tools", "Tools"]] as Group[1]))]]);
+  if (pod === "joining") groups.push(["The pod", [["pod", "Pod"]]]);
+  else if (pod) groups.push(["The pod", [["pod", "Pod"], ["pod-journals", "Journals"], ["pod-day", "Day"], ["pod-agent", "Agent"], ["pod-tools", "Tools"]]]);
+  groups.push(["", [["appearance", "Appearance"]]]);
+  return groups;
+}
 /** The section last shown, for the next time settings opens in this window. */
-let lastPane: Pane = "journal";
+let lastPane: Pane = "journals";
 
 const WEEKDAYS: JournalSettings["week_start"][] = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 const capitalized = (s: string) => s[0].toUpperCase() + s.slice(1);
@@ -148,10 +157,6 @@ export function Settings({
   updateActions,
   onClose,
 }: Props) {
-  const templates = settings?.templates ?? [];
-  // The starter is offered until it exists; a template named in the file but
-  // missing still shows, so the list matches the setting.
-  const templateChoices = [...new Set([...templates, STARTER, ...(settings?.template ? [settings.template] : [])])].sort();
   // The agent's name, heard from the Agent section's answer: the template's line says to ask it. `null` with no pod.
   const [agentName, setAgentName] = useState<string | null>(null);
   const heardAgent = (info: AgentInfo) => {
@@ -160,28 +165,29 @@ export function Settings({
   };
   const panel = useRef<HTMLDivElement>(null);
   // The section shown on a computer.
-  const [pane, setPane_] = useState<Pane>(section === "join" ? "pod" : lastPane);
+  const [pane, setPane_] = useState<Pane>(section === "join" ? "pod" : section === "tools" ? "tools" : lastPane);
   const setPane = (to: Pane) => {
     lastPane = to;
     setPane_(to);
   };
-  // A section stays in the page while another shows, hidden, so a half-typed field in it isn't lost and
-  // what it asked the pod isn't asked again.
-  const paneClass = (id: Pane) => (id === pane ? "empty:hidden" : "hidden");
-  // The heading menu's New journal, open under it.
+  // New journal, its form open under the journals.
   const [adding, setAdding] = useState(false);
-  // Rename…, at the heading's end: its field under it.
+  // Rename…, among the open journal's actions: its field over them.
   const [renaming, setRenaming] = useState(false);
   // This device's pod (PJ-8): `undefined` while asking, `null` before it has one.
   const [device, setDevice] = useState<DevicePod | null | undefined>(undefined);
   const loadDevice = () => void api.podDevice().then(setDevice, () => setDevice(null));
-  /** Counted up by the Journal menu's line for a device with no pod: Pod shows, its join form open. */
+  // The journals this device has, each on the pod or not: which groups show, and whose rules Day shows.
+  const [known, setKnown] = useState<KnownJournal[] | null>(null);
+  const loadKnown = () => void api.knownJournals().then(setKnown, () => setKnown([]));
+  /** Counted up by Connect to a pod…, on a device with none: Pod shows, its join form open. */
   const [inviteAsked, setInviteAsked] = useState(section === "join" ? 1 : 0);
   // The open journal's sync with it, for its row.
   const [pod, setPod] = useState<PodStatus | null>(null);
   const [podError, setPodError] = useState<string | null>(null);
   useEffect(() => {
     loadDevice();
+    loadKnown();
     api.podStatus().then(setPod, (e) => setPodError(errorText(e)));
     // Live syncs happen on their own; show each one's outcome.
     const stop = onPodSynced(setPod);
@@ -191,7 +197,28 @@ export function Settings({
   const tookPod = (status: PodStatus) => {
     setPod(status);
     loadDevice();
+    loadKnown();
   };
+
+  const locals = (known ?? []).filter((k) => k.pod === null);
+  const onPod = (known ?? []).filter((k) => k.pod !== null);
+  // Where the open journal is: its own sync says, and before that answers, the list.
+  const openOnPod = pod ? pod.connected : onPod.some((k) => k.open);
+  const hasPod = device != null ? true : inviteAsked > 0 ? "joining" : false;
+  // Nothing is listed before both are known, so no group shows and then goes.
+  const loaded = known !== null && device !== undefined;
+  const groups = loaded ? paneGroups(locals.length > 0 || !openOnPod || hasPod !== true, hasPod, isPhone) : [];
+  const both = groups.length === 3;
+  const shown: Pane | null = !loaded ? null : groups.some(([, panes]) => panes.some(([id]) => id === pane)) ? pane : groups[0][1][0][0];
+  // A section stays in the page while another shows, hidden, so a half-typed field in it isn't lost and
+  // what it asked the pod isn't asked again.
+  const paneClass = (id: Pane) => (id === shown ? "empty:hidden" : "hidden");
+  // A phone with both groups: the one whose tabs show, Appearance with either.
+  const [phoneGroup, setPhoneGroup] = useState(0);
+  const tabGroup = both ? (shown === "appearance" ? phoneGroup : groups.findIndex(([, panes]) => panes.some(([id]) => id === shown))) : 0;
+  const tabs = both ? [...groups[tabGroup][1], ...groups[2][1]] : groups.flatMap(([, panes]) => panes);
+  const openName = settings?.name ?? journal.name;
+  const openJournal = (path: string) => onSwitchJournal(() => api.openKnownJournal(path), true);
 
   // Take the focus, so the keyboard works in the panel and not in the note.
   useEffect(() => {
@@ -209,6 +236,55 @@ export function Settings({
     window.addEventListener("resize", follow);
     return () => window.removeEventListener("resize", follow);
   }, []);
+
+  // The open journal's own rows: its name, where it is kept, and its actions (Rename…, Put on the pod, Remove…),
+  // under the journals of the group it is in.
+  const opened = (
+    <div className="mt-6" data-open-journal>
+      <Section
+        title="Open"
+        heading={
+          <span className="flex min-w-0 flex-1 items-center gap-3">
+            {/* Its folder, for whoever wants to find it on disk; not a thing to manage here. */}
+            <span className="truncate text-sm font-semibold tracking-normal text-fg normal-case" title={journal.root}>
+              {openName}
+            </span>
+            {pod && (
+              <span className="ml-auto shrink-0 text-xs font-normal tracking-normal text-muted normal-case" data-journal-kind>
+                {pod.connected ? "on the pod" : `${isPhone ? "this phone" : "this computer"} only`}
+              </span>
+            )}
+          </span>
+        }
+      >
+        {renaming && <RenameField name={openName} onName={onName} onClose={() => setRenaming(false)} />}
+        {pod && device !== undefined && (
+          <JournalSync
+            status={pod}
+            device={device}
+            root={journal.root}
+            name={openName}
+            onStatus={tookPod}
+            onSync={onSync}
+            onOpen={openJournal}
+            onRename={renaming ? undefined : () => setRenaming(true)}
+            onRemove={() => void onRemoveJournal(journal.root)}
+          />
+        )}
+        {podError && <p className="mt-1.5 text-xs text-danger select-text">{podError}</p>}
+        {/* Its sync not known: the name can still be changed. */}
+        {!(pod && device !== undefined) && !renaming && (
+          <div className={actionLine}>
+            <button className={rowAction} onClick={() => setRenaming(true)}>
+              Rename…
+            </button>
+          </div>
+        )}
+      </Section>
+      {/* Everything this journal shares on the web, to look over and stop (NoteShare.tsx); nothing without a hosted pod. */}
+      <SharedNotes />
+    </div>
+  );
 
   return (
     // Clicking the dimmed area around the panel closes it, asking first
@@ -233,42 +309,58 @@ export function Settings({
           </button>
         </div>
 
-        {/* On a phone, the sections as tabs in two rows of three, in the computer's order (the developer,
-            2026-11-21: one row cut Appearance off, and there is room below); the one shown filled as in the
-            computer's list. `grid-cols-3` lays the six out three to a row, each as wide as the others. */}
-        {isPhone && (
-          <nav className="grid shrink-0 grid-cols-3 gap-1 border-b border-line bg-bg px-2 pb-2" aria-label="Sections">
-            {PANES.flatMap(([, panes]) => panes)
-              .map(([id, title]) => (
-                <button
-                  key={id}
-                  aria-current={pane === id}
-                  className={`rounded-md px-1 py-2 ${pane === id ? "bg-hover font-medium text-fg" : "text-muted"}`}
-                  onClick={() => setPane(id)}
-                >
-                  {title}
-                </button>
-              ))}
+        {/* On a phone with both groups, which one's sections the tabs under it are (LOCAL-3; not seen on a phone yet). */}
+        {isPhone && both && (
+          <nav className="grid shrink-0 grid-cols-2 gap-1 bg-bg px-2 pb-1" aria-label="Groups">
+            {groups.slice(0, 2).map(([title, panes], i) => (
+              <button
+                key={title}
+                aria-current={tabGroup === i}
+                className={`rounded-md px-1 py-1.5 text-xs font-semibold tracking-wide uppercase ${tabGroup === i ? "bg-hover text-fg" : "text-muted"}`}
+                onClick={() => {
+                  setPhoneGroup(i);
+                  setPane(panes[0][0]);
+                }}
+              >
+                {title}
+              </button>
+            ))}
           </nav>
         )}
-        {/* Whose the section shown is, as the computer's list groups them: a phone's tabs don't say (START-5). */}
+        {/* On a phone, the sections as tabs, three to a row (the developer, 2026-11-21: one row cut Appearance
+            off, and there is room below); the one shown filled as in the computer's list. */}
         {isPhone && (
-          <p className="shrink-0 px-4 pt-2 text-xs font-semibold tracking-wide text-muted uppercase" data-pane-group>
-            {PANES.find(([, panes]) => panes.some(([id]) => id === pane))?.[0].replace("This computer", "This phone")}
-          </p>
+          <nav className="grid shrink-0 grid-cols-3 gap-1 border-b border-line bg-bg px-2 pb-2" aria-label="Sections">
+            {tabs.map(([id, title]) => (
+              <button
+                key={id}
+                aria-current={shown === id}
+                className={`rounded-md px-1 py-2 ${shown === id ? "bg-hover font-medium text-fg" : "text-muted"}`}
+                onClick={() => setPane(id)}
+              >
+                {title}
+              </button>
+            ))}
+          </nav>
         )}
 
         <div className="flex min-h-0 flex-1">
         {!isPhone && (
           <nav className="w-44 shrink-0 overflow-y-auto border-r border-line p-2" aria-label="Sections">
-            {PANES.map(([group, panes]) => (
-              <div key={group} className="mb-3">
-                <p className="px-2 pb-1 text-xs font-semibold tracking-wide text-muted uppercase">{group}</p>
+            {groups.map(([group, panes], i) => (
+              // With both kinds of journal, a group is a level of its own (the developer, 2026-12-24: the two
+              // headings read as two more rows of the list; then, of a name in the text's colour and bold, that it
+              // stood out too much): its name small and muted as a section's title, its sections set in under it,
+              // a line between the groups and before Appearance, which stands at the names' level.
+              <div key={group} className={both ? `pb-2 ${i > 0 ? "mt-2 border-t border-line pt-3" : "pt-1"}` : "mb-3"} data-group={group}>
+                {both && group && <p className="px-2 pb-1 text-xs font-semibold tracking-wide text-muted uppercase" data-pane-group>{group}</p>}
                 {panes.map(([id, title]) => (
                   <button
                     key={id}
-                    aria-current={pane === id}
-                    className={`block w-full rounded px-2 py-1 text-left ${pane === id ? "bg-hover text-fg" : "text-muted hover:bg-hover hover:text-fg"}`}
+                    aria-current={shown === id}
+                    className={`block rounded py-1 pr-2 text-left ${both && group ? "ml-3 w-[calc(100%-0.75rem)] pl-3" : "w-full pl-2"} ${
+                      shown === id ? "bg-hover text-fg" : "text-muted hover:bg-hover hover:text-fg"
+                    }`}
                     onClick={() => setPane(id)}
                   >
                     {title}
@@ -280,182 +372,68 @@ export function Settings({
         )}
         {/* Each section in a box of its own (`data-pane`), one shown at a time. */}
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-5">
-          {/* By whose each is (2026-11-20, late): the open journal's (Journal, Day), then the pod's, shared by every
-              journal on it (Pod, Agent, Tools), then this device's (Appearance). */}
-          <div data-pane="journal" className={paneClass("journal")}>
-          <Section
-            title="Journal"
-            heading={
-              // Which journal everything under it is about, and the way to the others (PJ-3); its name is
-              // there only (the developer, 2026-11-20). Rename… is with the journal's other actions, under its rows.
-              // At the line's end, where it is kept, in the Journal menu's words: "on the pod" or "this phone
-              // only" (the developer, 2026-11-20, in place of a Sync row saying "on the pod · synced 22:01"; one
-              // word, "pod" or "local", was too little).
-              <span className="flex min-w-0 flex-1 items-center gap-3">
-              <JournalMenu
-                root={journal.root}
-                always
-                // On a phone the name starts the line: lined up with the buttons under it.
-                buttonClassName={isPhone ? "-ml-1" : ""}
-                label={
-                  // Its folder, for whoever wants to find it on disk; not a thing to manage here.
-                  <span className="truncate text-sm font-semibold tracking-normal text-fg normal-case" title={journal.root}>
-                    {settings?.name ?? journal.name}
-                  </span>
-                }
-                onSwitch={(path) => onSwitchJournal(() => api.openKnownJournal(path), true)}
-                onRemove={onRemoveJournal}
-                // The pod's journals are ticked under Pod (PJ-9): no "Get a journal from the pod…" here.
-                actions={[
-                  { label: "+ New journal", onClick: () => setAdding(true) },
-                  ...(isPhone ? [] : [{ label: "Import a folder…", onClick: onImportFolder }]),
-                  // The way from a journal started with no pod to one (beta-first-start.md, The plan): only while
-                  // this device has none.
-                  ...(device === null
-                    ? [
-                        {
-                          label: "Add sync and an AI assistant…",
-                          onClick: () => {
-                            setPane("pod");
-                            setInviteAsked((n) => n + 1);
-                          },
-                        },
-                      ]
-                    : []),
-                ]}
-              />
-              {pod && (
-                <span className="ml-auto shrink-0 text-xs font-normal tracking-normal text-muted normal-case" data-journal-kind>
-                  {pod.connected ? "on the pod" : `${isPhone ? "this phone" : "this computer"} only`}
-                </span>
-              )}
-              </span>
-            }
-          >
-            {adding && <NewJournal onSwitchJournal={onSwitchJournal} onCancel={() => setAdding(false)} />}
-            {renaming && <RenameField name={settings?.name ?? journal.name} onName={onName} onClose={() => setRenaming(false)} />}
-            {pod && device !== undefined && <JournalSync
-                status={pod}
-                device={device}
-                root={journal.root}
-                name={settings?.name ?? journal.name}
-                onStatus={tookPod}
-                onSync={onSync}
-                onOpen={(path) => onSwitchJournal(() => api.openKnownJournal(path), true)}
-                onRename={renaming ? undefined : () => setRenaming(true)}
-                onRemove={() => void onRemoveJournal(journal.root)}
-              />}
-            {podError && <p className="mt-1.5 text-xs text-danger select-text">{podError}</p>}
-            {/* Its sync not known: the name can still be changed. */}
-            {!(pod && device !== undefined) && !renaming && (
-              <div className={actionLine}>
-                <button className={rowAction} onClick={() => setRenaming(true)}>
-                  Rename…
+          {/* This computer's journals: each to open or remove, a new one, and the way to a pod. */}
+          <div data-pane="journals" className={paneClass("journals")}>
+          <Section title="Journals">
+            {/* The only one, open, is named under them with its actions: not twice. */}
+            {!(locals.length === 1 && locals[0].open) && <JournalRows journals={locals} onOpen={openJournal} onRemove={(path) => void onRemoveJournal(path).then(loadKnown)} />}
+            <div className={actionLine}>
+              {!adding && (
+                <button className={rowAction} onClick={() => setAdding(true)}>
+                  New journal…
                 </button>
-              </div>
-            )}
+              )}
+              {!isPhone && (
+                <button className={rowAction} onClick={onImportFolder}>
+                  Import a folder…
+                </button>
+              )}
+              {/* The way to the other kind, quiet, only while this device has no pod: the pod's group shows with it. */}
+              {device === null && (
+                <button
+                  className="text-xs text-muted hover:text-fg"
+                  onClick={() => {
+                    setInviteAsked((n) => n + 1);
+                    setPane("pod");
+                  }}
+                >
+                  Connect to a pod…
+                </button>
+              )}
+            </div>
+            {adding && shown === "journals" && <NewJournal onSwitchJournal={onSwitchJournal} onCancel={() => setAdding(false)} />}
             {isPhone && <LeftoverFolders />}
           </Section>
-          {/* Everything this journal shares on the web, to look over and stop (NoteShare.tsx); nothing without a hosted pod. */}
-          <SharedNotes />
+          {!openOnPod && opened}
           </div>
 
           <div data-pane="day" className={paneClass("day")}>
-          <Section title="Day">
-            <label className="flex items-center gap-3">
-              <span className="flex-1">A new day starts at</span>
-              <select
-                className="rounded border border-line bg-bg px-2 py-1 disabled:opacity-50"
-                value={dayStart}
-                disabled={!settings}
-                onChange={(e) => onDayStart(Number(e.target.value))}
-              >
-                {HOURS.map((h) => (
-                  <option key={h} value={h}>
-                    {hourText(h)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <p className="mt-1.5 text-xs text-muted">
-              Anything written before this hour goes into the previous day. Applied when you close settings;
-              existing days are not changed.
-            </p>
-            {settings?.warnings.map((w) => (
-              <p key={w} className="mt-1.5 text-xs text-danger">
-                {w}
-              </p>
-            ))}
-            <label className="mt-4 flex items-center gap-3">
-              <span className="flex-1">The week starts on</span>
-              <select
-                className="rounded border border-line bg-bg px-2 py-1 disabled:opacity-50"
-                value={settings?.week_start ?? "sunday"}
-                disabled={!settings}
-                onChange={(e) => onWeekStart(e.target.value as JournalSettings["week_start"])}
-              >
-                {WEEKDAYS.map((day) => (
-                  <option key={day} value={day}>
-                    {capitalized(day)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <p className="mt-1.5 text-xs text-muted">For the day list's weeks and This week's list.</p>
-            {/* The daily template, once a section of its own: with the day's start and the week's, it is how a day is set up (the developer, 2026-11-12). */}
-            <label className="mt-4 flex items-center gap-3">
-              <span className="flex-1">New days start with</span>
-              <select
-                className="rounded border border-line bg-bg px-2 py-1 disabled:opacity-50"
-                value={settings?.template ?? ""}
-                disabled={!settings}
-                onChange={(e) => onTemplate(e.target.value || null)}
-              >
-                <option value="">No template</option>
-                {templateChoices.map((name) => (
-                  <option key={name} value={name}>
-                    {name === STARTER && !templates.includes(STARTER) ? `${name} (a starter, created when picked)` : name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <p className="mt-1.5 text-xs text-muted">
-              The sections each new day opens with. A change applies from the next new day; earlier days keep theirs.
-              {isPhone
-                ? ` To edit a template, use the desktop app${agentName ? `, or ask ${agentName} to change it` : ""}.`
-                : agentName && ` Edit it here, or ask ${agentName} to change it.`}
-            </p>
-            {settings?.template_problem && (
-              <p className="mt-1.5 text-xs text-danger select-text">
-                New days get no sections. {settings.template_problem}
-              </p>
-            )}
-            {/* A phone reads the template picked above and doesn't edit it (the developer, 2026-12-09: view only
-                is fine, any of the templates by picking it, and say that editing is the desktop app's). */}
-            {isPhone && settings?.template && (
-              <div className="mt-3">
-                <button className={`${rowAction} text-xs`} onClick={() => settings.template && onEditTemplate(settings.template)}>
-                  View template
-                </button>
-              </div>
-            )}
-            {!isPhone && (
-              <TemplateFiles
-                active={settings?.template ?? null}
-                templates={templates}
-                disabled={!settings}
-                onEdit={onEditTemplate}
-              />
-            )}
-          </Section>
+            <DayRules journals={locals} open={journal.root} settings={settings} dayStart={dayStart} onDayStart={onDayStart} onWeekStart={onWeekStart} onTemplate={onTemplate} onEditTemplate={onEditTemplate} agentName={agentName} />
           </div>
 
+          {/* This computer's agent: a program on it answers in a journal that isn't on a pod (docs/epics/local-agent.md). */}
+          {!isPhone && (
+            <div data-pane="agent" className={paneClass("agent")}>
+              <LocalAgentSettings />
+            </div>
+          )}
+          {!isPhone && (
+            <div data-pane="tools" className={paneClass("tools")}>
+              {/* The open journal's connections (its calendar, the markets) are set where it is: here for one that isn't on a pod, under the pod's Tools for one that is. */}
+              <LocalTools
+                switches={<MeaningSwitch />}
+                connections={!openOnPod && <ToolsSettings key="tools here" own template={settings?.template ?? null} onInfo={heardAgent} />}
+              />
+            </div>
+          )}
 
-          <div data-pane="pod" className={paneClass("pod")}>
+          {/* The pod's Pod and Journals are one component, which holds what it asked the pod: each shows its part. */}
+          <div>
             {device !== undefined && (
               <DevicePodSection
                 device={device}
                 open={journal.root}
+                show={shown === "pod-journals" ? "journals" : shown === "pod" ? "pod" : "none"}
                 onDevice={setDevice}
                 onSync={onSync}
                 onJournalClosed={onJournalClosed}
@@ -464,7 +442,7 @@ export function Settings({
                 putUp={
                   pod && !pod.connected
                     ? {
-                        name: settings?.name ?? journal.name,
+                        name: openName,
                         run: async () => {
                           const status = await onSync(() => api.podConnect());
                           // Its folder moved into the pod's: the app opens it there, settings still open.
@@ -477,12 +455,29 @@ export function Settings({
               />
             )}
           </div>
+          <div className={paneClass("pod-journals")}>
+            {openOnPod && opened}
+            {/* The way to the other kind, quiet, while every journal here is the pod's. */}
+            {locals.length === 0 && device != null && (
+              <div className={actionLine}>
+                {!adding && (
+                  <button className="text-xs text-muted hover:text-fg" onClick={() => setAdding(true)}>
+                    New journal on {isPhone ? "this phone" : "this computer"}…
+                  </button>
+                )}
+              </div>
+            )}
+            {adding && shown === "pod-journals" && <NewJournal onSwitchJournal={onSwitchJournal} onCancel={() => setAdding(false)} />}
+          </div>
+          <div data-pane="pod-day" className={paneClass("pod-day")}>
+            <DayRules journals={onPod} open={journal.root} settings={settings} dayStart={dayStart} onDayStart={onDayStart} onWeekStart={onWeekStart} onTemplate={onTemplate} onEditTemplate={onEditTemplate} agentName={agentName} />
+          </div>
           {/* Asked again for a new pod. */}
-          <div data-pane="agent" className={paneClass("agent")}>
+          <div data-pane="pod-agent" className={paneClass("pod-agent")}>
             <AgentSettings key={`agent ${device?.address}`} onInfo={heardAgent} onOpenMemory={onOpenMemory} triggers={settings?.triggers} onTriggers={onTriggers} keepPrompts={settings?.keep_prompts} onKeepPrompts={onKeepPrompts} />
           </div>
-          <div data-pane="tools" className={paneClass("tools")}>
-            <ToolsSettings key={`tools ${device?.address}`} template={settings?.template ?? null} onInfo={heardAgent} />
+          <div data-pane="pod-tools" className={paneClass("pod-tools")}>
+            {device != null && <ToolsSettings key={`tools ${device?.address}`} connections={openOnPod} template={settings?.template ?? null} onInfo={heardAgent} />}
           </div>
 
           <div data-pane="appearance" className={paneClass("appearance")}>
@@ -577,6 +572,184 @@ export function Settings({
         </div>
       </div>
     </Modal>
+  );
+}
+
+/**
+ * How a day is set up, a journal's own (`.todayd.json`): a group's Day shows the rules of one of its journals, the
+ * only one, or with several the one picked at its top, the open journal first (LOCAL-3). The open journal's go
+ * through the app, which follows them (a changed day start waits for settings to close); another journal's are
+ * read and set by its folder, at once. Templates are edited in the page, so only the open journal's.
+ */
+function DayRules(props: {
+  /** The group's journals. */
+  journals: KnownJournal[];
+  /** The open journal's folder, and its settings and handlers. */
+  open: string;
+  settings: JournalSettings | null;
+  dayStart: number;
+  onDayStart: (hour: number) => void;
+  onWeekStart: (day: JournalSettings["week_start"]) => void;
+  onTemplate: (name: string | null) => void;
+  onEditTemplate: (name: string) => void;
+  agentName: string | null;
+}) {
+  const { open, dayStart, onDayStart, onWeekStart, onTemplate, onEditTemplate, agentName } = props;
+  const listed = [...props.journals.filter((k) => k.path === open), ...props.journals.filter((k) => k.path !== open && k.found)];
+  const [picked, setPicked] = useState<string | null>(null);
+  // Before the list is known, or for a journal it lacks, the open one.
+  const path = picked && listed.some((k) => k.path === picked) ? picked : (listed[0]?.path ?? open);
+  const isOpen = path === open;
+  const [other, setOther] = useState<JournalSettings | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    setOther(null);
+    setError(null);
+    if (!isOpen) api.settingsAt(path).then(setOther, (e) => setError(errorText(e)));
+  }, [path, isOpen]);
+  const settings = isOpen ? props.settings : other;
+  const change = <K extends "day_start" | "template" | "week_start">(key: K, value: JournalSettings[K]) =>
+    void api.setSettingAt(path, key, value).then(
+      (now) => (setOther(now), setError(null)),
+      (e) => setError(errorText(e)),
+    );
+  const templates = settings?.templates ?? [];
+  // The starter is offered until it exists; a template named in the file but
+  // missing still shows, so the list matches the setting.
+  const templateChoices = [...new Set([...templates, STARTER, ...(settings?.template ? [settings.template] : [])])].sort();
+  return (
+          <Section title="Day">
+      {/* Whose rules these are, with several journals in the group; the open one first. */}
+      {listed.length > 1 && (
+        <label className="mb-4 flex items-center gap-3">
+          <span className="flex-1">Journal</span>
+          <select aria-label="Journal" className="rounded border border-line bg-bg px-2 py-1" value={path} onChange={(e) => setPicked(e.target.value)}>
+            {listed.map((k) => (
+              <option key={k.path} value={k.path}>
+                {k.path === open ? `${k.name} (open)` : k.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label className="flex items-center gap-3">
+        <span className="flex-1">A new day starts at</span>
+        <select
+          className="rounded border border-line bg-bg px-2 py-1 disabled:opacity-50"
+          value={isOpen ? dayStart : (settings?.day_start ?? 0)}
+          disabled={!settings}
+          onChange={(e) => (isOpen ? onDayStart(Number(e.target.value)) : change("day_start", Number(e.target.value)))}
+        >
+          {HOURS.map((h) => (
+            <option key={h} value={h}>
+              {hourText(h)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="mt-1.5 text-xs text-muted">
+        Anything written before this hour goes into the previous day. {isOpen ? "Applied when you close settings; existing" : "Existing"} days are not changed.
+      </p>
+      {settings?.warnings.map((w) => (
+        <p key={w} className="mt-1.5 text-xs text-danger">
+          {w}
+        </p>
+      ))}
+      <label className="mt-4 flex items-center gap-3">
+        <span className="flex-1">The week starts on</span>
+        <select
+          className="rounded border border-line bg-bg px-2 py-1 disabled:opacity-50"
+          value={settings?.week_start ?? "sunday"}
+          disabled={!settings}
+          onChange={(e) => (isOpen ? onWeekStart(e.target.value as JournalSettings["week_start"]) : change("week_start", e.target.value as JournalSettings["week_start"]))}
+        >
+          {WEEKDAYS.map((day) => (
+            <option key={day} value={day}>
+              {capitalized(day)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="mt-1.5 text-xs text-muted">For the day list's weeks and This week's list.</p>
+      {/* The daily template, once a section of its own: with the day's start and the week's, it is how a day is set up (the developer, 2026-11-12). */}
+      <label className="mt-4 flex items-center gap-3">
+        <span className="flex-1">New days start with</span>
+        <select
+          className="rounded border border-line bg-bg px-2 py-1 disabled:opacity-50"
+          value={settings?.template ?? ""}
+          disabled={!settings}
+          onChange={(e) => (isOpen ? onTemplate(e.target.value || null) : change("template", e.target.value || null))}
+        >
+          <option value="">No template</option>
+          {templateChoices.map((name) => (
+            <option key={name} value={name}>
+              {name === STARTER && !templates.includes(STARTER) ? `${name} (a starter, created when picked)` : name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="mt-1.5 text-xs text-muted">
+        The sections each new day opens with. A change applies from the next new day; earlier days keep theirs.
+        {isPhone
+          ? ` To edit a template, use the desktop app${agentName ? `, or ask ${agentName} to change it` : ""}.`
+          : isOpen && agentName && ` Edit it here, or ask ${agentName} to change it.`}
+      </p>
+      {settings?.template_problem && (
+        <p className="mt-1.5 text-xs text-danger select-text">
+          New days get no sections. {settings.template_problem}
+        </p>
+      )}
+      {/* A phone reads the template picked above and doesn't edit it (the developer, 2026-12-09: view only
+          is fine, any of the templates by picking it, and say that editing is the desktop app's). */}
+      {isPhone && isOpen && settings?.template && (
+        <div className="mt-3">
+          <button className={`${rowAction} text-xs`} onClick={() => settings.template && onEditTemplate(settings.template)}>
+            View template
+          </button>
+        </div>
+      )}
+      {/* A template is edited in the page, which is the open journal's. */}
+      {!isPhone && !isOpen && <p className="mt-3 text-xs text-muted">To edit its templates, open {listed.find((k) => k.path === path)?.name ?? "this journal"}.</p>}
+      {error && <p className="mt-1.5 text-xs text-danger select-text">{error}</p>}
+      {!isPhone && isOpen && (
+        <TemplateFiles
+          active={settings?.template ?? null}
+          templates={templates}
+          disabled={!settings}
+          onEdit={onEditTemplate}
+        />
+      )}
+    </Section>
+  );
+}
+
+/** A group's journals on this device, one to a line: the open one said, another opened or removed from here. */
+function JournalRows({ journals, onOpen, onRemove }: { journals: KnownJournal[]; onOpen: (path: string) => void; onRemove: (path: string) => void }) {
+  return (
+    <div data-journals>
+      {journals.map((k) => (
+        <div key={k.path} className="flex items-center gap-3 py-0.5 max-sm:py-1" data-journal-row>
+          <span className="min-w-0 flex-1 truncate" title={k.path}>
+            {k.name}
+          </span>
+          {k.open ? (
+            <span className="shrink-0 text-xs text-muted">open</span>
+          ) : (
+            <>
+              {!k.found && <span className="shrink-0 text-xs text-danger">folder not found</span>}
+              {k.found && (
+                <button className={`${rowAction} text-xs`} onClick={() => onOpen(k.path)}>
+                  Open
+                </button>
+              )}
+              <button className={`${rowAction} text-xs`} onClick={() => onRemove(k.path)}>
+                Remove…
+              </button>
+            </>
+          )}
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -867,7 +1040,10 @@ export function DevicePodSection({
   onJournalClosed,
   putUp,
   invite = 0,
+  show,
 }: {
+  /** In settings, the part shown: the pod itself, or its journals (each a section of its own in the list). Both without it. */
+  show?: "pod" | "journals" | "none";
   device: DevicePod | null;
   /** The open journal's folder. */
   open: string;
@@ -1198,6 +1374,7 @@ export function DevicePodSection({
     // and the password asked for in a row under "POD none", with nothing between them but an error).
     const joining = waiting !== null && !pairing;
     return (
+      <div data-pane="pod" className={show && show !== "pod" ? "hidden" : ""}>
       <Section
         title="Pod"
         heading={heading(
@@ -1295,27 +1472,13 @@ export function DevicePodSection({
         {/* Not beside the form's own Scan a code. */}
         {!pairing && !inviting && !entering && password(false)}
       </Section>
+      </div>
     );
   }
 
-  return (
-    <Section
-      title="Pod"
-      heading={heading(
-        <span className="truncate text-sm font-semibold text-fg select-text" title={`${device.address}${device.private ? ", a private pod" : ""}, where ${here} is ${device.device}`}>
-          {device.name}
-        </span>,
-      )}
-    >
-      {device.insecure && (
-        <p className="mb-2 text-xs text-danger">
-          This address is plain HTTP on a private network: safe inside Tailscale or WireGuard; on a shared Wi-Fi others
-          could read the token. An https:// address avoids it.
-        </p>
-      )}
-      {joined && <JoinedNote joined={joined} putUp={putUp} />}
-      {/* The pod's journals, in view: a tick keeps one here (2026-11-20, late: a count with Choose… and Done
-          hid them, and the Journal menu listed them again). */}
+  // The pod's journals, in view: a tick keeps one here (2026-11-20, late: a count with Choose… and Done hid them).
+  const ticks = (
+    <>
       {unreached && <p className="mb-1 text-xs text-muted select-text">The pod can't be reached: {unreached}</p>}
       {journals?.length === 0 && <p className="text-muted">No journals on the pod yet.</p>}
       <div data-pod-journals>
@@ -1374,7 +1537,27 @@ export function DevicePodSection({
           )}
         </p>
       )}
+    </>
+  );
 
+  return (
+    <>
+    <div data-pane="pod" className={show && show !== "pod" ? "hidden" : ""}>
+    <Section
+      title="Pod"
+      heading={heading(
+        <span className="truncate text-sm font-semibold text-fg select-text" title={`${device.address}${device.private ? ", a private pod" : ""}, where ${here} is ${device.device}`}>
+          {device.name}
+        </span>,
+      )}
+    >
+      {device.insecure && (
+        <p className="mb-2 text-xs text-danger">
+          This address is plain HTTP on a private network: safe inside Tailscale or WireGuard; on a shared Wi-Fi others
+          could read the token. An https:// address avoids it.
+        </p>
+      )}
+      {joined && <JoinedNote joined={joined} putUp={putUp} />}
       {/* What is done a few times a year, folded away (2026-11-20, late: Add a device… and Switch pod… were
           the first things on the page, and their panels stacked over the open list). One panel at a time: a
           code or the pod's form shuts the password's form, and its forms shut them. The folded row's words are
@@ -1428,6 +1611,11 @@ export function DevicePodSection({
           nearly full (the developer, 2026-12-21: its bar and percent at 9% made the page heavier than they were worth). */}
       <StorageRow room={room} />
     </Section>
+    </div>
+    <div data-pane="pod-journals" className={!show ? "mt-6" : show === "journals" ? "" : "hidden"}>
+      <Section title="Journals">{ticks}</Section>
+    </div>
+    </>
   );
 }
 

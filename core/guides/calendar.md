@@ -4,6 +4,9 @@ title: My calendar
 description: Read the events in my calendars on any day, past or to come: what's on, when I'm free, what comes before or after something, or to plan around my schedule ("am I free Thursday afternoon?"). And draft an event for me to add ("put dinner with Mina on Friday at 7 in my calendar").
 short: Read the events in my calendars on any day, and draft one for me to add.
 tools: [read_calendar, draft_event]
+local: [read_calendar]
+here: My calendars are read from this computer, at the addresses saved in settings.
+pod_only: Drafting an event for me to add needs a pod.
 ---
 
 `read_calendar` lists each day's events from my calendars, as my day's calendar section does: all-day events first, then times in my time zone, "…" for a part on another day. It reads only: you can't move, delete or answer events, and you can't add one yourself.

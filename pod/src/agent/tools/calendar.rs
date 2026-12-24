@@ -21,11 +21,6 @@ use todayd_core::tools::{Context, calendar};
 use super::{Lands, Bounds, Checked, Tool, fields, object, text};
 use crate::server::PodJournal;
 
-/// The most days one call lists.
-const MAX_DAYS: i64 = 31;
-/// How far from today a call may reach, either way.
-const REACH_DAYS: i64 = 366;
-
 pub struct ReadCalendar;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -62,32 +57,11 @@ impl Tool for ReadCalendar {
     }
 }
 
-/// `ReadCalendar`'s check, as its typed call.
+/// `ReadCalendar`'s check, as its typed call: what a call may ask is the
+/// core's (`calendar::asked`), as a local journal's agent is held to.
 fn checked(input: &Value, today: NaiveDate) -> Result<CalendarCall, String> {
-    let fields = fields(input, &["from", "to"], "read_calendar")?;
-    let from = date(fields, "from")?.ok_or("read_calendar takes from, the first day")?;
-    let to = date(fields, "to")?.unwrap_or(from);
-    if from > to {
-        return Err("from comes after to".into());
-    }
-    if (to - from).num_days() >= MAX_DAYS {
-        return Err(format!("At most {MAX_DAYS} days at a time: ask for a shorter stretch"));
-    }
-    if (today - from).num_days() > REACH_DAYS || (to - today).num_days() > REACH_DAYS {
-        return Err("Only days within a year of today".into());
-    }
+    let (from, to) = calendar::asked(fields(input, &["from", "to"], "read_calendar")?, today)?;
     Ok(CalendarCall { from, to, today })
-}
-
-/// A date given as YYYY-MM-DD, past or to come.
-fn date(fields: &Map<String, Value>, name: &str) -> Result<Option<NaiveDate>, String> {
-    let Some(value) = fields.get(name) else { return Ok(None) };
-    let text = value.as_str().ok_or_else(|| format!("{name} is a date, as YYYY-MM-DD"))?;
-    NaiveDate::parse_from_str(text, "%Y-%m-%d")
-        .ok()
-        .filter(|d| d.format("%Y-%m-%d").to_string() == text)
-        .map(Some)
-        .ok_or_else(|| format!("{text} isn't a date as YYYY-MM-DD"))
 }
 
 /// A day in words for a label, from `today`: `today`, `tomorrow`, `Thu, Nov 12`.
@@ -118,7 +92,7 @@ impl Checked for CalendarCall {
         // Run on the blocking pool, inside the pod's runtime.
         let found = tokio::runtime::Handle::current().block_on(calendar::days(Context::new(None).http(), &urls, self.from, self.to));
         Ok(match found {
-            Ok(days) => days.iter().map(|(date, events)| format!("<day date=\"{}\">\n{events}</day>\n", date.format("%Y-%m-%d %a"))).collect(),
+            Ok(days) => calendar::for_agent(&days),
             Err(e) => format!("The calendar couldn't be read: {e}"),
         })
     }
@@ -211,8 +185,8 @@ fn drafted(input: &Value, today: NaiveDate) -> Result<EventDraft, String> {
     if notes.chars().count() > MAX_NOTES {
         return Err(format!("notes is too long for an event's link: at most {MAX_NOTES} characters"));
     }
-    let day = date(fields, "date")?.ok_or("draft_event takes date, the day it starts")?;
-    let (start, end, last) = (time(fields, "start")?, time(fields, "end")?, date(fields, "end_date")?);
+    let day = calendar::asked_date(fields, "date")?.ok_or("draft_event takes date, the day it starts")?;
+    let (start, end, last) = (time(fields, "start")?, time(fields, "end")?, calendar::asked_date(fields, "end_date")?);
     if last.is_some_and(|last| last < day) {
         return Err("end_date comes before date".into());
     }

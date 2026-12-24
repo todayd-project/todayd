@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 //
 // Settings shows one section at a time (areas/settings.md, The order of the page): on a computer picked from a
-// list at the panel's left, on a phone from tabs in two rows under the header, which has no keyboard shortcuts.
-// Every call to the pod is left pending: only which section shows is looked at here.
+// list at the panel's left, on a phone from tabs under the header. The sections are grouped by where the
+// journals are, this computer's and the pod's, a group showing only while it has a journal
+// (docs/epics/local-agent.md, LOCAL-3). Every call to the pod is left pending but the two that say which
+// journals and which pod this device has: only which section shows is looked at here.
 
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -21,11 +23,30 @@ vi.mock("./dialog", () => ({
   Modal: ({ children }: { children: React.ReactNode }) => children,
 }));
 const pending = () => new Promise(() => {});
+type Known = { path: string; name: string; open: boolean; found: boolean; pod: string | null; sync: null };
+const local = (name: string, open = false): Known => ({ path: `/j/${name}`, name, open, found: true, pod: null, sync: null });
+const podded = (name: string, open = false): Known => ({ ...local(name, open), pod: "https://pod.example" });
+/** What this device has: its journals, and its pod if any. */
+let has: { known: Known[]; device: object | null } = { known: [local("My Journal", true)], device: null };
+/** Another journal's settings, by its folder, and what was set there. */
+const others: Record<string, object> = {};
+const setAt: unknown[][] = [];
+const answers: Record<string, (...args: never[]) => unknown> = {
+  knownJournals: () => Promise.resolve(has.known),
+  podDevice: () => Promise.resolve(has.device),
+  settingsAt: (path: string) => Promise.resolve(others[path]),
+  setSettingAt: (path: string, key: string, value: unknown) => {
+    setAt.push([path, key, value]);
+    others[path] = { ...others[path], [key]: value };
+    return Promise.resolve(others[path]);
+  },
+};
 vi.mock("./api", () => ({
-  api: new Proxy({}, { get: () => pending }),
+  api: new Proxy({}, { get: (_, name: string) => answers[name] ?? pending }),
   isApiError: () => false,
   onPodSynced: () => Promise.resolve(() => {}),
   onPodWork: () => Promise.resolve(() => {}),
+  onMeaningStatus: () => Promise.resolve(() => {}),
 }));
 const { Settings } = await import("./Settings");
 
@@ -81,32 +102,81 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
+const aPod = { address: "https://pod.example", name: "pod.example", device: "desk", private: false, insecure: false, journals: 1 };
+const headings = () => [...document.querySelectorAll("[data-pane-group]")].map((p) => p.textContent);
+
 describe("settings' sections", () => {
-  it("are tabs on a phone, all but the keyboard shortcuts, one section shown at a time", async () => {
-    phone = true;
+  it("are a flat list with local journals only", async () => {
+    phone = false;
+    has = { known: [local("My Journal", true)], device: null };
     await open();
-    expect(tabs()).toEqual(["Journal", "Day", "Pod", "Agent", "Tools", "Appearance"]);
-    await pick("Journal");
-    expect(shown()).toEqual(["journal"]);
-    // Whose the section is, in one small line: the tabs don't group them as the computer's list does.
-    const group = () => document.querySelector("[data-pane-group]")?.textContent;
-    expect(group()).toBe("This journal");
-    await pick("Agent");
-    expect(group()).toBe("The pod");
-    await pick("Appearance");
-    expect(group()).toBe("This phone");
-    expect(shown()).toEqual(["appearance"]);
-    expect(document.querySelector('[aria-current="true"]')?.textContent).toBe("Appearance");
+    expect(tabs()).toEqual(["Journals", "Day", "Agent", "Tools", "Appearance"]);
+    expect(headings()).toEqual([]);
+    expect(shown()).toEqual(["journals"]);
   });
 
-  it("are a list on a computer", async () => {
+  it("are a flat list with the pod's journals only, Pod first", async () => {
     phone = false;
+    has = { known: [podded("My Journal", true)], device: aPod };
     await open();
-    expect(tabs()).toEqual(["Journal", "Day", "Pod", "Agent", "Tools", "Appearance"]);
+    expect(tabs()).toEqual(["Pod", "Journals", "Day", "Agent", "Tools", "Appearance"]);
+    expect(headings()).toEqual([]);
+  });
+
+  it("are in two groups with both, each under its heading, Appearance outside them", async () => {
+    phone = false;
+    has = { known: [local("Garden log", true), podded("My Journal")], device: aPod };
+    await open();
+    expect(tabs()).toEqual(["Journals", "Day", "Agent", "Tools", "Pod", "Journals", "Day", "Agent", "Tools", "Appearance"]);
+    expect(headings()).toEqual(["This computer", "The pod"]);
+  });
+
+  it("show the pod's group, Pod alone, once I ask to connect to one", async () => {
+    phone = false;
+    has = { known: [local("My Journal", true)], device: null };
+    await open();
+    const connect = [...document.querySelectorAll('[data-pane="journals"] button')].find((b) => b.textContent === "Connect to a pod…") as HTMLElement;
+    await act(async () => connect.click());
+    expect(tabs()).toEqual(["Journals", "Day", "Agent", "Tools", "Pod", "Appearance"]);
+    expect(headings()).toEqual(["This computer", "The pod"]);
+    expect(shown()).toContain("pod");
+  });
+
+  it("list this computer's journals, the open one said and another to open or remove", async () => {
+    phone = false;
+    has = { known: [local("My Journal", true), local("Garden log"), podded("Work")], device: aPod };
+    await open();
+    const rows = [...document.querySelectorAll('[data-pane="journals"] [data-journal-row]')].map((r) => r.textContent);
+    expect(rows).toEqual(["My Journalopen", "Garden logOpenRemove…"]);
+    expect(document.querySelector('[data-pane="journals"] [data-open-journal]')?.textContent).toContain("My Journal");
+  });
+
+  it("are tabs on a phone, its own group without an agent, one section shown at a time", async () => {
+    phone = true;
+    has = { known: [local("My Journal", true)], device: null };
+    await open();
+    expect(tabs()).toEqual(["Journals", "Day", "Appearance"]);
+    await pick("Appearance");
+    expect(shown()).toEqual(["appearance"]);
+    expect(document.querySelector('nav[aria-label="Sections"] [aria-current="true"]')?.textContent).toBe("Appearance");
+  });
+
+  it("are a group's tabs on a phone with both, the group picked over them", async () => {
+    phone = true;
+    has = { known: [local("Garden log", true), podded("My Journal")], device: aPod };
+    await open();
+    await pick("Journals");
+    const groups = () => [...document.querySelectorAll('nav[aria-label="Groups"] button')];
+    expect(groups().map((b) => b.textContent)).toEqual(["This phone", "The pod"]);
+    expect(tabs()).toEqual(["Journals", "Day", "Appearance"]);
+    await act(async () => (groups()[1] as HTMLElement).click());
+    expect(tabs()).toEqual(["Pod", "Journals", "Day", "Agent", "Tools", "Appearance"]);
+    expect(shown()).toContain("pod");
   });
 
   it("open again at the one last shown", async () => {
     phone = true;
+    has = { known: [local("My Journal", true)], device: null };
     await open();
     await pick("Day");
     act(() => root.unmount());
@@ -116,10 +186,50 @@ describe("settings' sections", () => {
   });
 });
 
+// Day is a journal's: a group's Day shows the rules of one of its journals, picked at its top with several.
+describe("a group's Day", () => {
+  const select = (label: string) => [...document.querySelectorAll('[data-pane="day"] label')].find((l) => l.textContent?.startsWith(label))?.querySelector("select") as HTMLSelectElement;
+
+  it("shows the open journal's rules, and another's by its folder, set at once", async () => {
+    phone = false;
+    has = { known: [local("Garden log"), local("My Journal", true)], device: null };
+    others["/j/Garden log"] = { day_start: 4, week_start: "monday", template: null, templates: [], warnings: [] };
+    await open({ settings: { day_start: 0, week_start: "sunday", template: null, templates: [], warnings: [] } });
+    await pick("Day");
+    // The open journal first, whatever the list's order.
+    expect([...select("Journal").options].map((o) => o.textContent)).toEqual(["My Journal (open)", "Garden log"]);
+    expect(select("The week starts on").value).toBe("sunday");
+    await act(async () => {
+      select("Journal").value = "/j/Garden log";
+      select("Journal").dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(select("A new day starts at").value).toBe("4");
+    expect(select("The week starts on").value).toBe("monday");
+    expect(document.querySelector('[data-pane="day"]')?.textContent).toContain("To edit its templates, open Garden log.");
+    await act(async () => {
+      select("A new day starts at").value = "5";
+      select("A new day starts at").dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(setAt).toEqual([["/j/Garden log", "day_start", 5]]);
+    expect(select("A new day starts at").value).toBe("5");
+  });
+
+  it("has no pick with one journal in the group", async () => {
+    phone = false;
+    has = { known: [local("My Journal", true), podded("Work")], device: aPod };
+    await open();
+    await pick("Day");
+    expect(select("Journal")).toBeUndefined();
+  });
+});
+
 // A phone reads a template and doesn't edit it (the developer, 2026-12-09): the one picked opens to view, the
 // page says where it is edited, and the computer's Edit, New and Open folder stay off it.
 describe("the daily template in settings", () => {
   const settings = { template: "default", templates: ["default", "work"], warnings: [] };
+  beforeEach(() => {
+    has = { known: [local("My Journal", true)], device: null };
+  });
   const buttons = () => [...document.querySelectorAll('[data-pane="day"] button')].map((b) => b.textContent?.trim());
   const day = () => document.querySelector('[data-pane="day"]')?.textContent ?? "";
 

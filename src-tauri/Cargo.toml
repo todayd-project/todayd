@@ -19,6 +19,8 @@ tempfile.workspace = true
 
 [dependencies]
 todayd-core.workspace = true
+# The journal's server for a local journal's agent, which this program is when started with `--mcp` (main.rs).
+todayd-mcp.workspace = true
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
@@ -31,6 +33,13 @@ pulldown-cmark = { version = "0.13", default-features = false, features = ["html
 tokio.workspace = true
 # The private pod's code for another device, drawn as a QR code (private.rs).
 qrcode = { version = "0.15", default-features = false, features = ["svg"] }
+# Search by meaning in a local journal (src/runtime.rs): the embedding model
+# and llama.cpp's program are downloaded (the core's HTTP client), hashed
+# before they are kept, and the program's release unpacked (a .tar.gz).
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "system-proxy"] }
+sha2.workspace = true
+tar = "0.4"
+flate2 = "1"
 
 # Phones use their keyboard's spell check (docs/areas/editor.md) and their own paste.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]

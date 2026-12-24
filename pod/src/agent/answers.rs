@@ -36,7 +36,7 @@ use todayd_core::{
     daylog::{self, DayLog, Entry},
     journal,
     merge::{self, Conflict, Conflicts},
-    requests::{self, Request},
+    requests::{self, AGENT_SHOWN, ENTRY_SHOWN, Request, outlined},
     settings,
     sync::api::{AnswerState, ThreadAnswer},
 };
@@ -820,7 +820,7 @@ fn write(journal: &PodJournal, date: &str, request: &Request, id: &str, name: &s
                     if let Err(e) = on_today(journal, note, id, name, &elsewhere, proposed) {
                         eprintln!("Could not write on today what the agent did from {note}'s thread: {e}");
                     }
-                } else if let Err(e) = propose(journal, date, &after, id, name, Some(&request.created), carried(&text, &after, proposed)) {
+                } else if let Err(e) = propose(journal, date, &after, id, name, Some(&request.created), todayd_core::suggestions::carried(&text, &after, proposed)) {
                     eprintln!("Could not keep the agent's suggested edits for {date}: {e}");
                 }
                 return Ok(Ended::Written);
@@ -878,48 +878,6 @@ fn on_today(journal: &PodJournal, note: &str, id: &str, name: &str, made: &[tool
 fn note_title(journal: &PodJournal, name: &str) -> String {
     let text = journal.store.read(&todayd_core::notes::path(name)).ok().flatten().map(|(b, _)| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
     todayd_core::notes::title_of(name, &todayd_core::notes::meta(&text)).to_owned()
-}
-
-/// The deletions `proposed` from the day as it was read (`before`), made
-/// to stand by it as the answer wrote it (`after`): a post's marker the
-/// answer changed (`sent` to `done`) or a reply it added to a
-/// thread it would delete is followed, the post found by its time. Else a
-/// thread asked to delete itself lost its suggestion, its text no longer
-/// in the day (the developer, 2026-11-10: "delete this thread", marked done,
-/// and nothing to confirm). Edits, and posts the answer didn't touch, are
-/// as they were.
-fn carried(before: &str, after: &str, proposed: Vec<Conflict>) -> Vec<Conflict> {
-    if proposed.iter().all(|c| !c.other.is_empty() || after.contains(&c.kept)) {
-        return proposed;
-    }
-    let (was, now) = (DayLog::parse(before), DayLog::parse(after));
-    let thread = |e: &Entry| format!("{}{}{}", e.marker, e.body, e.replies.iter().map(|r| format!("{}{}", r.marker, r.body)).collect::<String>());
-    let block = |e: &Entry| e.marker.trim_end_matches(['\n', '\r']).to_owned();
-    proposed
-        .into_iter()
-        .map(|c| {
-            if !c.other.is_empty() || after.contains(&c.kept) {
-                return c;
-            }
-            for e in &was.entries {
-                let Some(e2) = now.entries.iter().find(|n| n.created == e.created) else { continue };
-                if c.kept == thread(e) {
-                    let kept = thread(e2);
-                    return Conflict { block: block(e2), base: kept.clone(), kept, other: String::new() };
-                }
-                for r in &e.replies {
-                    if c.kept != format!("{}{}", r.marker, r.body) {
-                        continue;
-                    }
-                    if let Some(r2) = e2.replies.iter().find(|n| n.created == r.created && requests::author(&n.rest) == requests::author(&r.rest)) {
-                        let kept = format!("{}{}", r2.marker, r2.body);
-                        return Conflict { block: block(e2), base: kept.clone(), kept, other: String::new() };
-                    }
-                }
-            }
-            c
-        })
-        .collect()
 }
 
 /// Keeps the edits the agent `proposed` for the day `date` (now `day`) as a
@@ -1343,49 +1301,6 @@ fn said(posts: impl Iterator<Item = (bool, String)>) -> String {
     out
 }
 
-/// The most of an entry outside the thread asked in that a reply is
-/// given, in characters: of mine, and of the agent's own (a job's post).
-const ENTRY_SHOWN: usize = 240;
-const AGENT_SHOWN: usize = 120;
-
-/// The day as a thread's reply is given it, in outline: what stands before
-/// the entries (the sections) whole, then each entry's marker, the start
-/// of its text and how many replies its thread has. The thread asked in
-/// (entry `asked`) is only its marker: its posts are the conversation.
-/// `read_day` gives the day whole. Until 2026-11-29 the day came whole but
-/// for the agent's long posts, and was a third of every reply's prompt
-/// (20,000 characters of 60,000 by the evening), paid in full at each
-/// reply where the provider keeps no cache between two.
-fn outlined(day: &str, asked: usize, id: &str) -> String {
-    let log = DayLog::parse(day);
-    let Some(first) = log.entries.first().and_then(|e| day.find(e.marker.as_str())) else {
-        return day.to_owned();
-    };
-    let mut out = day[..first].to_owned();
-    for (n, entry) in log.entries.iter().enumerate() {
-        out.push_str(&entry.marker);
-        if n == asked {
-            out.push_str("(the thread we're talking in: its posts follow)\n");
-            continue;
-        }
-        let body = entry.body.trim();
-        let most = if requests::author(&entry.rest) == Some(id) { AGENT_SHOWN } else { ENTRY_SHOWN };
-        if body.chars().count() <= most + most / 4 {
-            out.push_str(body);
-        } else {
-            let start: String = body.chars().take(most).collect();
-            out.push_str(start.trim_end());
-            out.push('…');
-        }
-        out.push('\n');
-        if let Some(last) = entry.replies.last() {
-            let count = entry.replies.len();
-            out.push_str(&format!("({count} {} in its thread, the last at {})\n", if count == 1 { "reply" } else { "replies" }, last.created));
-        }
-    }
-    out
-}
-
 /// The request as a conversation (AGT-4): the thread's posts up to the
 /// request's last, as turns of mine and the agent's (its several replies
 /// as one, with `NEXT_REPLY` between), the first with today as it is (`day`:
@@ -1596,22 +1511,6 @@ mod tests {
         let (all, lazy) = (character(&ready(), Role::Thread), character_for(&ready(), Role::Note, true));
         assert!(all.contains("before you first use it in a thread, unless its instructions came with my message") && !all.contains("brings its tools"), "{all}");
         assert!(lazy.contains("read_skill gives a skill's instructions and brings its tools") && lazy.contains("in a thread, unless its instructions came with my message"), "{lazy}");
-    }
-
-    #[test]
-    fn a_reply_is_given_the_day_in_outline() {
-        let long = "word ".repeat(400);
-        let day = format!("<!-- section weekly -->\n## This week\n- [ ] dentist\n<!-- entry 09:00 -->\n// research this\n<!-- reply 09:01 by a1 \"Otis\" -->\n{long}\n<!-- entry 09:30 -->\n{long}\n<!-- entry 10:00 by a1 \"Otis\" job -->\n{long}\n<!-- entry 11:00 -->\n// and this\n<!-- reply 11:01 by a1 \"Otis\" -->\n{long}\n<!-- reply 11:02 -->\nmore?\n");
-        // Asked in the last thread: the sections whole, each other entry's start and its replies counted, the thread asked in left to the conversation.
-        let given = outlined(&day, 3, "a1");
-        assert!(given.starts_with("<!-- section weekly -->\n## This week\n- [ ] dentist\n<!-- entry 09:00 -->\n// research this\n(1 reply in its thread, the last at 09:01)\n<!-- entry 09:30 -->\nword word"), "{given}");
-        assert!(given.ends_with("<!-- entry 11:00 -->\n(the thread we're talking in: its posts follow)\n"), "{given}");
-        // Mine to 240 characters, a post of the agent's own to 120.
-        let (mine, its) = (given.split("<!-- entry 09:30 -->\n").nth(1).unwrap().lines().next().unwrap(), given.split("job -->\n").nth(1).unwrap().lines().next().unwrap());
-        assert!(mine.ends_with('…') && mine.chars().count() <= 241 && its.ends_with('…') && its.chars().count() <= 121, "{mine}\n{its}");
-        assert!(given.len() < 700, "{}", given.len());
-        // A day with no entry yet is as it is.
-        assert_eq!(outlined("<!-- section weekly -->\n## This week\n", 0, "a1"), "<!-- section weekly -->\n## This week\n");
     }
 
     #[test]

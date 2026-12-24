@@ -11,7 +11,7 @@ use std::io;
 
 use chrono::{Local, NaiveDate};
 use serde_json::{Value, json};
-use todayd_core::daylog::{self, ADDENDUM, DayLog};
+use todayd_core::daylog::{self, with_addendum, without_addendum};
 
 use super::{Bounds, Checked, Lands, Tool, day, day_words, fields, object, text};
 use crate::{
@@ -109,34 +109,6 @@ fn stamp_now() -> String {
     Local::now().naive_local().format("%Y-%m-%d %H:%M").to_string()
 }
 
-/// `text` with its addendum's own text set to `body`, stamped `edited` at
-/// `now`, or a new addendum at its end by `by` created at `now`; `None` if
-/// it says so already.
-pub fn with_addendum(text: &str, body: &str, now: &str, by: Option<&str>) -> Option<String> {
-    let log = DayLog::parse(text);
-    let Some(i) = log.entries.iter().rposition(|e| e.is_addendum()) else {
-        let rest = match by {
-            Some(by) => format!("{ADDENDUM} {by}"),
-            None => ADDENDUM.to_owned(),
-        };
-        return daylog::append_entry_by(text, now, &rest, body).map(|added| format!("{text}{added}"));
-    };
-    let changed = daylog::with_post_body(text, i, 0, body)?;
-    let mut log = DayLog::parse(&changed);
-    let entry = &mut log.entries[i];
-    let eol = if entry.marker.ends_with("\r\n") { "\r\n" } else { "\n" };
-    entry.marker = format!("{}{eol}", daylog::marker_line(&entry.created, Some(now), &entry.rest));
-    Some(log.to_text())
-}
-
-/// `text` without its addendum's thread; `None` if it has none.
-pub fn without_addendum(text: &str) -> Option<String> {
-    let mut log = DayLog::parse(text);
-    let i = log.entries.iter().rposition(|e| e.is_addendum())?;
-    log.entries.remove(i);
-    Some(log.to_text())
-}
-
 /// Writes `date`'s file as `change` makes it from what it is now, retrying
 /// when it changed meanwhile; `Ok(None)` if there is no day, `Ok(Some(false))`
 /// if `change` had nothing to do.
@@ -189,8 +161,6 @@ mod tests {
     use super::*;
     use crate::agent::tools::tests::bounds;
 
-    const DAY: &str = "<!-- entry 09:00 -->\nthat day\n";
-
     #[test]
     fn only_a_day_before_today() {
         let b = bounds(&["addendum"]);
@@ -204,23 +174,5 @@ mod tests {
         let delete = |date: &str| DeleteAddendum.check(&json!({ "date": date }), &b).map(|c| c.label());
         assert_eq!(delete("2026-11-04").unwrap(), "deleted the addendum of yesterday");
         assert!(delete("2026-11-05").is_err());
-    }
-
-    #[test]
-    fn starts_one_in_its_name_then_changes_its_text_keeping_the_replies() {
-        let started = with_addendum(DAY, "Looking back", "2026-11-05 08:00", Some("by a1 \"Iris\"")).unwrap();
-        assert_eq!(started, "<!-- entry 09:00 -->\nthat day\n<!-- entry 2026-11-05 08:00 addendum by a1 \"Iris\" -->\nLooking back\n");
-        let replied = format!("{started}<!-- reply 2026-11-05 08:10 -->\nmine\n");
-        let changed = with_addendum(&replied, "Looking back, again", "2026-11-05 09:00", Some("by a1 \"Iris\"")).unwrap();
-        assert_eq!(changed, "<!-- entry 09:00 -->\nthat day\n<!-- entry 2026-11-05 08:00 edited 2026-11-05 09:00 addendum by a1 \"Iris\" -->\nLooking back, again\n<!-- reply 2026-11-05 08:10 -->\nmine\n");
-        assert!(with_addendum(&changed, "Looking back, again", "2026-11-05 10:00", None).is_none());
-        assert!(DayLog::parse(&changed).addendum().is_some());
-    }
-
-    #[test]
-    fn deleting_takes_the_whole_thread() {
-        let text = format!("{DAY}<!-- entry 2026-11-05 08:00 addendum -->\nLooking back\n<!-- reply 2026-11-05 08:10 -->\nmine\n");
-        assert_eq!(without_addendum(&text).unwrap(), DAY);
-        assert!(without_addendum(DAY).is_none());
     }
 }

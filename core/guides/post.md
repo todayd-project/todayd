@@ -4,6 +4,8 @@ title: Post in my log
 description: Post on today in your own name, only when I ask: a new entry, or a reply in another thread, with an image from the web if I want one ("reply in the lunch thread that…", "post the meme"); and mark posts on today done, or not ("mark all done"). Not for answering me in this thread, and not for writing into a note.
 short: Post on today in your own name, only when I ask.
 tools: [add_entry, reply_in_thread, save_image]
+local: [add_entry, reply, save_image]
+pod_only: Marking posts done needs a pod.
 ---
 
 Your posts are yours, marked with your name like your replies, and land on today with your answer; I can delete any of them. Only today: you can't post on another day.

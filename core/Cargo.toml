@@ -17,12 +17,14 @@ png = "0.18"
 # Plugin runs (runner.rs): the timers for limits and event batching, and the
 # channel from a plugin to its run. The runtime itself is the caller's.
 # `net`: looking up a pod's name before sending it plain HTTP (sync/client.rs).
-tokio = { workspace = true, features = ["net"] }
+tokio = { workspace = true, features = ["net", "process", "io-util"] }
 # Lets the Plugin trait have an async method and still be used as `dyn Plugin`.
 async-trait = "0.1"
 # The plugins' shared HTTP client (plugins/mod.rs, `Context`); rustls, so no
 # system OpenSSL.
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "system-proxy"] }
+# A fetched address's host, told apart as a name or an IP (fetch.rs); reqwest's own.
+url = "2"
 # Content hashes of synced files (sync/).
 sha2.workspace = true
 getrandom.workspace = true

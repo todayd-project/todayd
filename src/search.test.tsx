@@ -23,21 +23,25 @@ const asked: {
  * `meaningOn` they answer at once that there is no meaning (no pod).
  */
 /** The answers asked for (ASK-4), each given when the test says: markdown, or `null` for none. */
-const answers: { query: string; shown: SearchShown[]; say: (answer: string | null) => void; fail: (why?: string) => void }[] = [];
+const answers: { query: string; shown: SearchShown[]; say: (answer: string | null) => void; fail: (why?: string, kind?: string) => void }[] = [];
 const meant: { query: string; answer: (results: SearchResults & { meaning: boolean }) => void }[] = [];
 let meaningOn = false;
 /** Whether the index is built, and the app's `search-ready` event. */
 const index = { built: true, ready: () => {}, words: [] as string[], next: [] as string[] };
 /** This computer's recent searches, as the app keeps them (search/recent.rs, simplified). */
 let recent: string[] = [];
+/** What Rust says of search by meaning in a local journal (`meaning_nudge`), and the page's ear for its changes. */
+let nudge: { text: string; action: string } | null = null;
+let meaningMoved: () => void = () => {};
 vi.mock("./api", () => ({
   api: {
+    meaningNudge: () => Promise.resolve(nudge),
     search: (query: string, dates: boolean, _limit: number, only: string | null = null) => new Promise<SearchResults>((answer) => asked.push({ query, dates, only, answer })),
     searchMeaning: (query: string) =>
       meaningOn
         ? new Promise((answer) => meant.push({ query, answer }))
         : Promise.resolve({ ready: true, found: [], when: null, words: query, meaning: false }),
-    searchAnswer: (query: string, shown: SearchShown[]) => new Promise<string | null>((say, fail) => answers.push({ query, shown, say, fail: (why = "Could not reach the pod") => fail({ kind: "offline", message: why }) })),
+    searchAnswer: (query: string, shown: SearchShown[]) => new Promise<string | null>((say, fail) => answers.push({ query, shown, say, fail: (why = "Could not reach the pod", kind = "offline") => fail({ kind, message: why }) })),
     // The core's hints, simplified: the words that start as the last one typed (two letters or more); after a space, `next`.
     searchHints: (typed: string) => {
       const start = /(\S*)$/.exec(typed)![1].toLowerCase();
@@ -49,6 +53,10 @@ vi.mock("./api", () => ({
     recordSearch: (query: string) => Promise.resolve((recent = [query, ...recent.filter((r) => r !== query)])),
     forgetSearch: (query: string) => Promise.resolve((recent = recent.filter((r) => r !== query))),
     clearSearches: () => Promise.resolve(void (recent = [])),
+  },
+  onMeaningStatus: (onStatus: () => void) => {
+    meaningMoved = onStatus;
+    return Promise.resolve(() => {});
   },
   onSearchReady: (onReady: () => void) => {
     index.ready = onReady;
@@ -97,6 +105,7 @@ async function render() {
         agent="Ada"
         onOpenLink={(target) => opened.push(`link ${target}`)}
         onAskToday={(question, answer) => opened.push(`today ${question} | ${answer}`)}
+        onMeaningSettings={() => opened.push("meaning settings")}
         onClose={() => closed++}
         onError={(m) => {
           throw new Error(m);
@@ -137,6 +146,7 @@ beforeEach(async () => {
   answers.length = 0;
   meant.length = 0;
   meaningOn = false;
+  nudge = null;
   recent = [];
   shown = [];
   opened = [];
@@ -159,6 +169,31 @@ describe("the field that opens search", () => {
     // Its corner is the pair's: the field alone no longer pushes itself right.
     expect(field.parentElement!.className).toContain("ml-auto");
     expect(field.className).not.toContain("ml-auto");
+  });
+
+  it("says under the results, found or not, that search by meaning is off, with the way to turn it on", async () => {
+    const line = () => document.querySelector("[data-meaning-nudge]");
+    // Nothing to say (a pod's journal, or all ready): no line.
+    await type("cat");
+    await press("Enter");
+    await answer(asked.length - 1, [result("2026-11-08", "cat")]);
+    expect(line()).toBeNull();
+    // Off in a local journal: the line shows with results...
+    nudge = { text: "Searched by words only.", action: "Turn on search by meaning" };
+    await act(async () => meaningMoved());
+    expect(line()?.textContent).toBe("Searched by words only.Turn on search by meaning");
+    await act(async () => line()!.querySelector("button")!.click());
+    expect(opened).toContain("meaning settings");
+    // ...and with none.
+    await type("heron");
+    await press("Enter");
+    await answer(asked.length - 1, []);
+    expect(document.body.textContent).toContain("Nothing found.");
+    expect(line()?.textContent).toContain("Searched by words only.");
+    // Getting ready: said, with nothing to click.
+    nudge = { text: "Searched by words only: search by meaning is getting ready.", action: "" };
+    await act(async () => meaningMoved());
+    expect(line()?.querySelector("button")).toBeNull();
   });
 
   it("opens it at a press, as a field or as its icon alone", async () => {
@@ -872,6 +907,18 @@ describe("notes and reminders over and under the days (TOP-7)", () => {
     await press("Enter");
     expect(answers).toHaveLength(2);
     expect(opened.at(-1)).toBe("note Kotor trip 4 when does josephine arrive true");
+  });
+
+  it("in a journal with no pod offers only the ask on today, with no word of a pod", async () => {
+    const block = () => document.querySelector<HTMLElement>("[data-search-answer]");
+    await type("who is ada lovelace");
+    await press("Enter");
+    await answer(0, [result("2026-12-11", "Paul")]);
+    await act(async () => answers[0].fail("This journal has no pod", "no_pod"));
+    expect(block()?.textContent).toBe("Ask Ada on today →");
+    expect(document.querySelector("[data-answer-failed]")).toBeNull();
+    await act(async () => document.querySelector<HTMLButtonElement>("[data-ask-today]")!.click());
+    expect(opened.at(-1)).toBe("today who is ada lovelace | null");
   });
 
   it("always says what came of asking: no answer in the results, or why it couldn't be asked", async () => {

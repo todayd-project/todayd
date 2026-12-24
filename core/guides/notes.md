@@ -4,6 +4,9 @@ title: Know my notes
 description: Everything about my notes, as I'd do it on their pages: start one ("start a note on our Kotor trip"), put a log in or take one out, answer from what a note holds ("what do we have on the resorts so far?"), rename, archive or merge one, change its document, or move part of one into another.
 short: Everything about my notes: start one, answer from one, put a log in or take one out, merge, rename, archive, change its document, file it.
 tools: [list_notes, read_note, create_note, set_note, add_to_note, remove_from_note, merge_note, edit_note, move_content, list_indexes, file_in_index, create_index]
+local: [list_notes, read_note, create_note, set_note, add_to_note, remove_from_note, merge_note, edit_note, move_content, list_indexes, file_in_index, edit_index, create_index]
+here: A change to a note's document waits on its page for me to approve, a merge's and a move's too; a new note, a setting, a log into New or out of it and a filing are written at once.
+pod_only: Undo of a merge on the note's page, and logs matched to my notes as I write them, need a pod.
 ---
 
 ## What a note is

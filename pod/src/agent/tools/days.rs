@@ -6,7 +6,7 @@ use std::{fs, io};
 
 use chrono::NaiveDate;
 use serde_json::{Value, json};
-use todayd_core::{daylog::DayLog, journal};
+use todayd_core::journal;
 
 use super::{Lands, Bounds, Checked, Tool, day, day_words, fields, last_of, object};
 use crate::server::PodJournal;
@@ -128,15 +128,7 @@ impl Checked for ListCall {
         let more = dates.len().saturating_sub(MAX_DAYS);
         let mut list = String::new();
         for date in dates.into_iter().take(MAX_DAYS) {
-            let log = DayLog::parse(&read(journal, date)?.unwrap_or_default());
-            // The summary says the day best; the first line where it has none.
-            let (subtitle, summary) = (journal::subtitle(&log), journal::summary(&log));
-            let about = if summary.is_empty() { journal::preview(&log) } else { summary };
-            list.push_str(&date.format("%Y-%m-%d %a").to_string());
-            for part in [subtitle, about].iter().filter(|p| !p.is_empty()) {
-                list.push_str(" | ");
-                list.push_str(part);
-            }
+            list.push_str(&journal::day_line(date, &read(journal, date)?.unwrap_or_default()));
             list.push('\n');
         }
         if more > 0 {

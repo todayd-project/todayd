@@ -54,6 +54,72 @@ pub struct Request {
     pub complete: bool,
 }
 
+/// The most of an entry outside the thread asked in that a reply is
+/// given, in characters: of mine, and of the agent's own (a job's post).
+pub const ENTRY_SHOWN: usize = 240;
+pub const AGENT_SHOWN: usize = 120;
+
+/// A day in outline, a part an entry, so that what a day gained since an
+/// outline of it can be told (`local::Session::since`).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Outline {
+    /// What stands before the entries (the sections), whole.
+    pub before: String,
+    /// Each entry's time, then its lines: its marker, the start of its
+    /// text and how many replies its thread has.
+    pub entries: Vec<(String, String)>,
+}
+
+impl Outline {
+    pub fn text(&self) -> String {
+        self.entries.iter().fold(self.before.clone(), |text, (_, lines)| text + lines)
+    }
+}
+
+/// The day as a thread's reply is given it, in outline: what stands before
+/// the entries (the sections) whole, then each entry's marker, the start
+/// of its text and how many replies its thread has. The thread asked in
+/// (entry `asked`) is only its marker: its posts are the conversation.
+/// `id` is the agent the outline is for, whose own posts are cut shorter.
+/// `read_day` gives the day whole. Until 2026-11-29 the pod's agent got
+/// the day whole but for its own long posts, and it was a third of every
+/// reply's prompt (20,000 characters of 60,000 by the evening), paid in
+/// full at each reply where the provider keeps no cache between two.
+pub fn outline(day: &str, asked: Option<usize>, id: &str) -> Outline {
+    let log = DayLog::parse(day);
+    let Some(first) = log.entries.first().and_then(|e| day.find(e.marker.as_str())) else {
+        return Outline { before: day.to_owned(), entries: Vec::new() };
+    };
+    let entries = log.entries.iter().enumerate().map(|(n, entry)| {
+        let mut out = entry.marker.clone();
+        if Some(n) == asked {
+            out.push_str("(the thread we're talking in: its posts follow)\n");
+            return (entry.created.clone(), out);
+        }
+        let body = entry.body.trim();
+        let most = if author(&entry.rest) == Some(id) { AGENT_SHOWN } else { ENTRY_SHOWN };
+        if body.chars().count() <= most + most / 4 {
+            out.push_str(body);
+        } else {
+            let start: String = body.chars().take(most).collect();
+            out.push_str(start.trim_end());
+            out.push('…');
+        }
+        out.push('\n');
+        if let Some(last) = entry.replies.last() {
+            let count = entry.replies.len();
+            out.push_str(&format!("({count} {} in its thread, the last at {})\n", if count == 1 { "reply" } else { "replies" }, last.created));
+        }
+        (entry.created.clone(), out)
+    });
+    Outline { before: day[..first].to_owned(), entries: entries.collect() }
+}
+
+/// `outline` as one text.
+pub fn outlined(day: &str, asked: usize, id: &str) -> String {
+    outline(day, Some(asked), id).text()
+}
+
 /// Who wrote an entry or reply: the id after `by` in its marker's `rest`;
 /// `None` for mine.
 pub fn author(rest: &str) -> Option<&str> {
@@ -476,6 +542,22 @@ mod upload_tests {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_reply_is_given_the_day_in_outline() {
+        let long = "word ".repeat(400);
+        let day = format!("<!-- section weekly -->\n## This week\n- [ ] dentist\n<!-- entry 09:00 -->\n// research this\n<!-- reply 09:01 by a1 \"Otis\" -->\n{long}\n<!-- entry 09:30 -->\n{long}\n<!-- entry 10:00 by a1 \"Otis\" job -->\n{long}\n<!-- entry 11:00 -->\n// and this\n<!-- reply 11:01 by a1 \"Otis\" -->\n{long}\n<!-- reply 11:02 -->\nmore?\n");
+        // Asked in the last thread: the sections whole, each other entry's start and its replies counted, the thread asked in left to the conversation.
+        let given = super::outlined(&day, 3, "a1");
+        assert!(given.starts_with("<!-- section weekly -->\n## This week\n- [ ] dentist\n<!-- entry 09:00 -->\n// research this\n(1 reply in its thread, the last at 09:01)\n<!-- entry 09:30 -->\nword word"), "{given}");
+        assert!(given.ends_with("<!-- entry 11:00 -->\n(the thread we're talking in: its posts follow)\n"), "{given}");
+        // Mine to 240 characters, a post of the agent's own to 120.
+        let (mine, its) = (given.split("<!-- entry 09:30 -->\n").nth(1).unwrap().lines().next().unwrap(), given.split("job -->\n").nth(1).unwrap().lines().next().unwrap());
+        assert!(mine.ends_with('…') && mine.chars().count() <= 241 && its.ends_with('…') && its.chars().count() <= 121, "{mine}\n{its}");
+        assert!(given.len() < 700, "{}", given.len());
+        // A day with no entry yet is as it is.
+        assert_eq!(super::outlined("<!-- section weekly -->\n## This week\n", 0, "a1"), "<!-- section weekly -->\n## This week\n");
+    }
+
     #[test]
     fn new_job_answers_are_found_in_entries_and_threads() {
         let day = "<!-- entry 19:39 -->\n// check the S&P\n<!-- reply 23:36 by a1 \"Iris\" new job -->\nDown 1.2%.\nMore.\n<!-- reply 23:40 by a1 \"Iris\" job -->\nSeen.\n<!-- entry 23:50 by a1 \"Iris\" new job -->\n**Weather** ([context](2026-11-05.md#10:00))\n\nSunny.\n<!-- entry 23:55 by a1 \"Iris\" new -->\nNot a job.\n";
