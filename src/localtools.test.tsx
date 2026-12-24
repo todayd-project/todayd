@@ -41,7 +41,7 @@ it("names what works, opens one's lines, and says in a line what needs a pod", a
   await act(async () => root.render(<LocalTools />));
   const names = () => [...document.querySelectorAll("[data-local-tools] button")] as HTMLElement[];
   expect(names().map((b) => b.textContent)).toEqual(["Know my notes", "Search the web", "Run Python"]);
-  expect(document.querySelector("[data-needs-pod]")?.textContent).toBe("Needs a pod: Keep my reminders, Do jobs for me later.");
+  expect(document.querySelector("[data-needs-pod]")?.textContent).toBe("Keep my reminders · Do jobs for me later");
   expect(document.querySelector("[data-local-ability]")).toBeNull();
   await act(async () => names()[0].click());
   expect([...document.querySelectorAll("[data-local-ability] p")].map((p) => p.textContent)).toEqual(["Everything about my notes.", "A change waits on the note's page.", "Merging notes needs a pod."]);

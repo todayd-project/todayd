@@ -419,8 +419,9 @@ export function Settings({
           )}
           {!isPhone && (
             <div data-pane="tools" className={paneClass("tools")}>
-              <LocalTools />
-              <MeaningSwitch />
+              <LocalTools>
+                <MeaningSwitch />
+              </LocalTools>
               {/* With no pod, the journal's connections (its calendar, the markets) are set here; with one, under the pod's Tools. */}
               {device === null && <ToolsSettings key="tools here" own template={settings?.template ?? null} onInfo={heardAgent} />}
             </div>
