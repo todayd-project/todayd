@@ -55,10 +55,10 @@ export function LocalAgentSettings(props: { onChange?: () => void }) {
   const picked = info.programs.find((p) => p.id === info.picked);
 
   return (
-    <section className="pt-6">
-      <h3 className="pb-2 text-xs font-semibold tracking-wide text-muted uppercase">Agent on this computer</h3>
+    <section className="pt-4">
+      <h3 className="pb-2 text-xs font-semibold tracking-wide text-muted uppercase">Agent</h3>
       <p className="pb-2 text-xs text-muted">
-        Answers in a journal that isn't on a pod, when you press Send: an agent program you already have on this computer, on your account with it.
+        Runs on this computer, when you press Send in a journal that isn't on a pod: an agent program you already have, on your account with it.
       </p>
       <label className="flex items-center gap-3">
         <span className="flex-1">Answers with</span>

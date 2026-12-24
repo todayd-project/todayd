@@ -343,6 +343,13 @@ pub struct LocalAgentSettings {
     efforts: &'static [&'static str],
 }
 
+/// What this computer's agent can do in a local journal and what needs a
+/// pod, for settings' Tools (the words are the guides' own, `core/guides`).
+#[tauri::command]
+pub fn local_agent_abilities() -> todayd_core::skills::LocalAbilities {
+    todayd_core::skills::local_abilities()
+}
+
 #[tauri::command]
 pub async fn local_agent_settings(app: AppHandle) -> Result<LocalAgentSettings> {
     let dir = config_dir(&app)?;

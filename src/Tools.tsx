@@ -107,7 +107,7 @@ const SHORT: Record<string, string> = { python: "Python", workflows: "Workflows"
  * the app what a change here answered. The tools' settings reload when the
  * template changes (they say which sections use each).
  */
-export function ToolsSettings({ template, onInfo }: { template: string | null; onInfo?: (info: AgentInfo) => void }) {
+export function ToolsSettings({ template, onInfo, own }: { template: string | null; onInfo?: (info: AgentInfo) => void; /** Under this computer's Tools, which says what its agent can do: the journal's connections alone, no line about a pod. */ own?: boolean }) {
   const [groups, setGroups] = useState<ToolGroup[]>([]);
   /** Why a value was refused, by `tool.key`. */
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -290,7 +290,8 @@ export function ToolsSettings({ template, onInfo }: { template: string | null; o
           </Slide>
         </>
       ) : (
-        info === null && (
+        info === null &&
+        !own && (
           <p className="mt-3 text-xs text-muted" data-no-pod>
             The agent's other tools come with a pod.
           </p>

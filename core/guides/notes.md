@@ -5,6 +5,7 @@ description: Everything about my notes, as I'd do it on their pages: start one (
 short: Everything about my notes: start one, answer from one, put a log in or take one out, merge, rename, archive, change its document, file it.
 tools: [list_notes, read_note, create_note, set_note, add_to_note, remove_from_note, merge_note, edit_note, move_content, list_indexes, file_in_index, create_index]
 local: [list_notes, read_note, create_note, edit_note, edit_index, create_index]
+here: A change to a note's document waits on its page for me to approve; a new note is written at once.
 pod_only: Merging notes and moving content between them need a pod.
 ---
 

@@ -168,6 +168,34 @@ pub fn local_tools() -> Vec<&'static str> {
     tools
 }
 
+/// One thing a local journal's agent can do, in settings' words: its
+/// title, what it is for, how it is done there where that differs, and the
+/// part of it that still needs a pod.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct LocalAbility {
+    pub title: String,
+    pub short: String,
+    pub here: String,
+    pub pod_only: String,
+}
+
+/// What settings' Tools says of this computer's agent (docs/epics/local-agent.md,
+/// LOCAL-4): what works in a local journal, and the titles of what needs a
+/// pod, both in the guides' order and from their own lines.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct LocalAbilities {
+    pub works: Vec<LocalAbility>,
+    pub pod: Vec<String>,
+}
+
+pub fn local_abilities() -> LocalAbilities {
+    let (works, pod): (Vec<&Skill>, Vec<&Skill>) = all().iter().partition(|s| s.mode() == Mode::Both);
+    LocalAbilities {
+        works: works.into_iter().map(|s| LocalAbility { title: s.title.clone(), short: s.short.clone(), here: s.here.clone(), pod_only: s.pod_only.clone() }).collect(),
+        pod: pod.into_iter().map(|s| s.title.clone()).collect(),
+    }
+}
+
 static ALL: LazyLock<Vec<Skill>> = LazyLock::new(|| {
     let read = |text: &&str, skill: bool| parse(text, skill).expect("a built-in guide or skill reads");
     GUIDES.iter().map(|t| read(t, false)).chain(SKILLS.iter().map(|t| read(t, true))).collect()
@@ -414,6 +442,21 @@ mod tests {
 
     fn names(skills: &[&Skill]) -> Vec<&'static str> {
         skills.iter().map(|s| find(&s.name).unwrap().name.as_str()).collect()
+    }
+
+    /// Settings' Tools for this computer says what works in a local
+    /// journal and names what needs a pod, from the guides' own lines.
+    #[test]
+    fn settings_says_what_a_local_agent_can_do_and_what_needs_a_pod() {
+        let said = super::local_abilities();
+        let titles: Vec<&str> = said.works.iter().map(|a| a.title.as_str()).collect();
+        assert_eq!(titles, ["Earlier days", "Search my notes", "Post in my log", "Know my notes", "Look at my photos", "Search the web"]);
+        let web = said.works.iter().find(|a| a.title == "Search the web").unwrap();
+        assert!(web.here.starts_with("The program searches the web by itself") && web.pod_only.contains("article"));
+        let notes = said.works.iter().find(|a| a.title == "Know my notes").unwrap();
+        assert!(notes.here.contains("waits on its page"));
+        assert!(said.pod.iter().any(|t| t == "Keep my reminders") && said.pod.iter().any(|t| t == "Research a question"));
+        assert!(!said.pod.iter().any(|t| titles.contains(&t.as_str())));
     }
 
     #[test]

@@ -1442,6 +1442,8 @@ export const api = {
   localAgent: () => invoke<LocalAgent | null>("local_agent"),
   /** This computer's local agent as settings shows it: the programs Todayd knows, the one picked, the name. */
   localAgentSettings: () => invoke<LocalAgentSettings>("local_agent_settings"),
+  /** What that agent can do in a local journal, and the titles of what needs a pod (the words are Rust's). */
+  localAgentAbilities: () => invoke<LocalAbilities>("local_agent_abilities"),
   /** Picks the program (`null`: none) and names the agent. */
   localAgentSet: (program: string | null, name: string, more?: { model?: string; effort?: string }) => invoke<LocalAgentSettings>("local_agent_set", { program, name, ...more }),
   /** Starts the picked program on each request of the day `date` that was sent. Nothing for a pod's journal. */
@@ -1497,6 +1499,11 @@ export const api = {
   forgetJournal: (path: string) => invoke<boolean>("forget_journal", { path }),
   setSetting: <K extends "day_start" | "template" | "week_start" | "name" | "triggers" | "keep_prompts">(key: K, value: Settings[K]) =>
     invoke<Settings>("set_setting", { key, value }),
+  /** The settings of a journal this device knows, by its folder: settings' Day shows one that isn't the open journal. */
+  settingsAt: (path: string) => invoke<Settings>("settings_at", { path }),
+  /** Changes one of them, at once. */
+  setSettingAt: <K extends "day_start" | "template" | "week_start">(path: string, key: K, value: Settings[K]) =>
+    invoke<Settings>("set_setting_at", { path, key, value }),
 };
 
 // Tool output (runner.rs) is listened to from app start, and the latest
@@ -1573,6 +1580,10 @@ export type Joined = { pod: string; address: string; opened: boolean; why: strin
  * (another pod can take its place only with none).
  */
 /** `hosted`: at the hosted service, made by an invitation; settings shows nothing that only a pod I run myself needs. */
+/** One thing a local journal's agent can do: what it is for, how it is done there, and the part that needs a pod. */
+export type LocalAbility = { title: string; short: string; here: string; pod_only: string };
+export type LocalAbilities = { works: LocalAbility[]; pod: string[] };
+
 export type DevicePod = { address: string; name: string; device: string; private: boolean; hosted?: boolean; insecure: boolean; journals: number };
 
 /**
