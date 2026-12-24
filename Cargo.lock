@@ -6446,6 +6446,7 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "image",
+ "libc",
  "serde_json",
  "tempfile",
  "todayd-core",

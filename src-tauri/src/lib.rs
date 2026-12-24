@@ -1886,6 +1886,7 @@ pub fn run() {
             local::local_ask,
             local::local_agent_settings,
             local::local_agent_abilities,
+            local::local_python_set,
             local::local_agent_set,
             update::update_status,
             update::update_check,

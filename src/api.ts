@@ -1444,6 +1444,8 @@ export const api = {
   localAgentSettings: () => invoke<LocalAgentSettings>("local_agent_settings"),
   /** What that agent can do in a local journal, and the titles of what needs a pod (the words are Rust's). */
   localAgentAbilities: () => invoke<LocalAbilities>("local_agent_abilities"),
+  /** Turns Python on or off for this computer's agent: it takes with the next thing asked. */
+  localPythonSet: (on: boolean) => invoke<LocalAbilities>("local_python_set", { on }),
   /** Picks the program (`null`: none) and names the agent. */
   localAgentSet: (program: string | null, name: string, more?: { model?: string; effort?: string }) => invoke<LocalAgentSettings>("local_agent_set", { program, name, ...more }),
   /** Starts the picked program on each request of the day `date` that was sent. Nothing for a pod's journal. */
@@ -1581,8 +1583,9 @@ export type Joined = { pod: string; address: string; opened: boolean; why: strin
  */
 /** `hosted`: at the hosted service, made by an invitation; settings shows nothing that only a pod I run myself needs. */
 /** One thing a local journal's agent can do: what it is for, how it is done there, and the part that needs a pod. */
-export type LocalAbility = { title: string; short: string; here: string; pod_only: string };
-export type LocalAbilities = { works: LocalAbility[]; pod: string[] };
+export type LocalAbility = { name: string; title: string; short: string; here: string; pod_only: string };
+/** `python`: the one with a switch (`name` "python"); `unavailable` says why it can't run on this computer, when it can't. */
+export type LocalAbilities = { works: LocalAbility[]; pod: string[]; python: { on: boolean; unavailable: string | null } };
 
 export type DevicePod = { address: string; name: string; device: string; private: boolean; hosted?: boolean; insecure: boolean; journals: number };
 

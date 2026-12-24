@@ -4,7 +4,9 @@ title: Run Python
 description: Write and run a short Python program, for anything that needs exact calculation or many steps: sums and percentages, money and interest, dates and durations, statistics, unit conversions, sorting or counting a list; to draw a chart or plot; and to go over a file I added for you.
 short: Write and run a short Python program: exact calculation, many steps, a chart.
 tools: [run_python]
-pod_only: A local run has no shell and runs no program.
+local: [run_python]
+here: The program runs on this computer shut in a sandbox, with no network and none of my files: only the data written into it. Off until I turn it on in settings, under This computer.
+pod_only: Working on a file I added, and on data fetched from the web, needs a pod.
 switch: yes
 ---
 

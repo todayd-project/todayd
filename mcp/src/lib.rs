@@ -13,7 +13,7 @@
 //! thread at its end, whose text is replaced or whose thread is deleted.
 //!
 //! ```text
-//! todayd-mcp --journal <folder> [--drafts <the agent's name>]
+//! todayd-mcp --journal <folder> [--drafts <the agent's name>] [--python]
 //! ```
 //!
 //! With `--drafts`, which the app gives for a local journal's agent
@@ -23,6 +23,11 @@
 //! written at once, as an agent in a project of mine is asked to. The
 //! daily template's change goes the same two ways.
 //!
+//! With `--python`, which the app gives only when I turned it on for this
+//! computer, there is one more tool: `run_python`, a short program run
+//! here in a sandbox with no network and none of my files (`python`).
+//! Without it the tool is neither listed nor run.
+//!
 //! The server is this library (`serve`); `main.rs` is the program of that
 //! name.
 
@@ -31,6 +36,7 @@ mod image;
 mod logs;
 mod moving;
 mod post;
+mod python;
 mod read;
 mod rpc;
 mod note;
@@ -45,27 +51,34 @@ use std::{
 
 use todayd_core::journal::Journal;
 
+pub use python::unavailable as python_unavailable;
+
+/// What the server was started with: the journal's folder, the agent's
+/// name if a change is to wait as its draft, and whether `run_python` is
+/// turned on. `None` for arguments it doesn't take.
+fn asked(mut args: impl Iterator<Item = String>) -> Option<(PathBuf, Option<String>, bool)> {
+    let (mut folder, mut drafts, mut python) = (None, None, false);
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--journal" if folder.is_none() => folder = Some(PathBuf::from(args.next()?)),
+            "--drafts" if drafts.is_none() => drafts = Some(args.next()?),
+            "--python" if !python => python = true,
+            _ => return None,
+        }
+    }
+    Some((folder?, drafts, python))
+}
+
 /// Serves the journal named by `args` (`--journal <folder>`) over stdin
 /// and stdout until the client closes them. `todayd-mcp` is this and no
 /// more; the app's own program is it too when started with `--mcp`, so
 /// that a local journal's agent needs no second program on the computer
 /// (docs/epics/local-agent.md, LOCAL-6).
-pub fn serve(mut args: impl Iterator<Item = String>) -> ExitCode {
+pub fn serve(args: impl Iterator<Item = String>) -> ExitCode {
     // The journal is named, not taken from the app's last one: the app is
     // often open on a test journal while this should write to mine.
-    let (mut folder, mut drafts) = (None, None);
-    while let Some(arg) = args.next() {
-        match (arg.as_str(), args.next()) {
-            ("--journal", Some(named)) if folder.is_none() => folder = Some(PathBuf::from(named)),
-            ("--drafts", Some(name)) if drafts.is_none() => drafts = Some(name),
-            _ => folder = None,
-        }
-        if folder.is_none() {
-            break;
-        }
-    }
-    let Some(folder) = folder else {
-        eprintln!("Usage: todayd-mcp --journal <folder> [--drafts <the agent's name>]");
+    let Some((folder, drafts, python)) = asked(args) else {
+        eprintln!("Usage: todayd-mcp --journal <folder> [--drafts <the agent's name>] [--python]");
         return ExitCode::from(2);
     };
     let journal = match Journal::open(&folder) {
@@ -82,7 +95,7 @@ pub fn serve(mut args: impl Iterator<Item = String>) -> ExitCode {
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")))
         .unwrap_or_else(std::env::temp_dir)
         .join("todayd-mcp");
-    let server = rpc::Server { journal, cache, drafts };
+    let server = rpc::Server { journal, cache, drafts, python };
     // Stdout is the protocol's; anything for people goes to stderr.
     let mut out = io::stdout().lock();
     for line in io::stdin().lock().lines() {
@@ -97,4 +110,22 @@ pub fn serve(mut args: impl Iterator<Item = String>) -> ExitCode {
         }
     }
     ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_arguments_name_the_journal_and_what_is_turned_on() {
+        let asked = |args: &[&str]| asked(args.iter().map(|arg| (*arg).to_owned()));
+        assert_eq!(asked(&["--journal", "/journals/Mine"]), Some((PathBuf::from("/journals/Mine"), None, false)));
+        assert_eq!(asked(&["--journal", "/journals/Mine", "--drafts", "Otis"]), Some((PathBuf::from("/journals/Mine"), Some("Otis".to_owned()), false)));
+        assert_eq!(asked(&["--journal", "/journals/Mine", "--drafts", "Otis", "--python"]), Some((PathBuf::from("/journals/Mine"), Some("Otis".to_owned()), true)));
+        assert_eq!(asked(&["--python", "--journal", "/journals/Mine"]), Some((PathBuf::from("/journals/Mine"), None, true)));
+        // No journal, a flag with nothing after it, one given twice or one not known: nothing is served.
+        for refused in [&[][..], &["--python"], &["--journal"], &["--journal", "/a", "--drafts"], &["--journal", "/a", "--journal", "/b"], &["--journal", "/a", "--python", "--python"], &["--journal", "/a", "--shell"]] {
+            assert_eq!(asked(refused), None, "{refused:?}");
+        }
+    }
 }

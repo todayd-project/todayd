@@ -37,6 +37,8 @@
 //! `pod_only`, what needs a pod and why. One with no `local` is the pod's
 //! only. Settings, a local run's instructions and the tools it is offered
 //! (`local_tools`) all read these, so what the page says is what runs.
+//! One of them is off until turned on for the computer it runs on:
+//! Python (`mcp_tools::RUN_PYTHON`), which runs a program there.
 //!
 //! **Skills of mine** (`skills/<name>.md` in the journal, in the same
 //! format): a file there is a skill of that journal. One named as a
@@ -157,10 +159,12 @@ impl Skill {
 
 /// The `todayd-mcp` tools a local journal's agent is offered: those the
 /// built-in guides name for a local journal, each once, in the guides'
-/// order.
-pub fn local_tools() -> Vec<&'static str> {
+/// order. `run_python` is among them only with `python`: it is off until
+/// I turn it on for this computer, and where it can't run it stays away
+/// (`mcp_tools::RUN_PYTHON`).
+pub fn local_tools(python: bool) -> Vec<&'static str> {
     let mut tools: Vec<&'static str> = Vec::new();
-    for tool in all().iter().filter_map(|s| s.local.as_ref()).flatten() {
+    for tool in all().iter().filter_map(|s| s.local.as_ref()).flatten().filter(|tool| python || *tool != crate::mcp_tools::RUN_PYTHON) {
         if !tools.contains(&tool.as_str()) {
             tools.push(tool);
         }
@@ -173,6 +177,9 @@ pub fn local_tools() -> Vec<&'static str> {
 /// part of it that still needs a pod.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct LocalAbility {
+    /// The guide's name, by which settings knows the one with a switch
+    /// (`python`).
+    pub name: String,
     pub title: String,
     pub short: String,
     pub here: String,
@@ -191,7 +198,7 @@ pub struct LocalAbilities {
 pub fn local_abilities() -> LocalAbilities {
     let (works, pod): (Vec<&Skill>, Vec<&Skill>) = all().iter().partition(|s| s.mode() == Mode::Both);
     LocalAbilities {
-        works: works.into_iter().map(|s| LocalAbility { title: s.title.clone(), short: s.short.clone(), here: s.here.clone(), pod_only: s.pod_only.clone() }).collect(),
+        works: works.into_iter().map(|s| LocalAbility { name: s.name.clone(), title: s.title.clone(), short: s.short.clone(), here: s.here.clone(), pod_only: s.pod_only.clone() }).collect(),
         pod: pod.into_iter().map(|s| s.title.clone()).collect(),
     }
 }
@@ -450,7 +457,10 @@ mod tests {
     fn settings_says_what_a_local_agent_can_do_and_what_needs_a_pod() {
         let said = super::local_abilities();
         let titles: Vec<&str> = said.works.iter().map(|a| a.title.as_str()).collect();
-        assert_eq!(titles, ["Earlier days", "Search my notes", "Edit my text", "Post in my log", "Know my notes", "My daily template", "Delete from my day", "Look at my photos", "Addenda on past days", "Search the web"]);
+        assert_eq!(titles, ["Earlier days", "Search my notes", "Edit my text", "Post in my log", "Know my notes", "My daily template", "Delete from my day", "Look at my photos", "Addenda on past days", "Search the web", "Run Python"]);
+        // The one with a switch is known by its guide's name; what of it still needs a pod is said.
+        let python = said.works.iter().find(|a| a.name == "python").unwrap();
+        assert!(python.title == "Run Python" && python.here.contains("no network") && python.pod_only.contains("needs a pod"), "{python:?}");
         let web = said.works.iter().find(|a| a.title == "Search the web").unwrap();
         assert!(web.here.starts_with("The program searches the web by itself") && web.pod_only.contains("article"));
         let notes = said.works.iter().find(|a| a.title == "Know my notes").unwrap();
@@ -500,8 +510,8 @@ mod tests {
     #[test]
     fn every_guide_and_skill_says_where_it_works() {
         let of = |mode| all().iter().filter(|s| s.mode() == mode).map(|s| s.name.as_str()).collect::<Vec<_>>();
-        assert_eq!(of(Mode::Both), ["earlier-days", "search-notes", "edit-text", "post", "notes", "templates", "delete-posts", "photos", "addendum", "web"]);
-        assert_eq!(of(Mode::Pod), ["calendar", "markets", "mail", "reminders", "jobs", "memory", "skills", "files", "day-subtitle", "python", "workflows", "tour", "research", "yesterday"]);
+        assert_eq!(of(Mode::Both), ["earlier-days", "search-notes", "edit-text", "post", "notes", "templates", "delete-posts", "photos", "addendum", "web", "python"]);
+        assert_eq!(of(Mode::Pod), ["calendar", "markets", "mail", "reminders", "jobs", "memory", "skills", "files", "day-subtitle", "workflows", "tour", "research", "yesterday"]);
         for skill in all() {
             match skill.mode() {
                 // Work with no tool of ours is said in words: the web's, which the program does itself.
@@ -509,7 +519,9 @@ mod tests {
                 Mode::Pod => assert!(!skill.pod_only.is_empty() && skill.here.is_empty(), "{} says why it needs a pod", skill.name),
             }
         }
-        assert_eq!(local_tools(), ["read_day", "list_days", "search", "propose_edit", "add_entry", "reply", "list_notes", "read_note", "create_note", "set_note", "add_to_note", "remove_from_note", "merge_note", "edit_note", "move_content", "list_indexes", "file_in_index", "edit_index", "create_index", "read_template", "propose_template_change", "propose_delete", "read_image", "set_addendum", "delete_addendum"]);
+        assert_eq!(local_tools(true).last(), Some(&"run_python"));
+        assert_eq!(local_tools(true)[..local_tools(true).len() - 1], local_tools(false));
+        assert_eq!(local_tools(false), ["read_day", "list_days", "search", "propose_edit", "add_entry", "reply", "list_notes", "read_note", "create_note", "set_note", "add_to_note", "remove_from_note", "merge_note", "edit_note", "move_content", "list_indexes", "file_in_index", "edit_index", "create_index", "read_template", "propose_template_change", "propose_delete", "read_image", "set_addendum", "delete_addendum"]);
         let web = find("web").unwrap();
         assert_eq!((web.local.as_deref(), web.pod_only.as_str()), (Some(&[][..]), "Keeping a page as an article needs a pod."));
         assert!(web.here.starts_with("The program searches the web by itself"));

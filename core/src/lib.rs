@@ -34,5 +34,6 @@ pub mod textdiff;
 pub mod indexes;
 pub mod notes;
 pub mod proposals;
+pub mod python;
 pub mod uploads;
 pub mod wake;

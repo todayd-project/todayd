@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 use todayd_core::{journal::{self, Journal}, local, requests, settings};
 
-use crate::{days, image, logs, moving, post::{self, Target}, read, note::{self, Change}, suggest, template};
+use crate::{days, image, logs, moving, post::{self, Target}, python, read, note::{self, Change}, suggest, template};
 
 /// What the tools work on.
 pub struct Server {
@@ -22,6 +22,10 @@ pub struct Server {
     /// change goes the same way (`template::propose`), and the name is
     /// whose an addendum and a suggestion for a day are.
     pub drafts: Option<String>,
+    /// Whether `run_python` is turned on for this computer (`--python`).
+    /// Off, it is neither listed nor run; on, it is listed if a program
+    /// can run in the sandbox here (`python::unavailable`).
+    pub python: bool,
 }
 
 /// The most results a search gives of each kind, and how many when the
@@ -63,7 +67,7 @@ fn answer(server: &Server, message: &Value) -> Option<Value> {
             })
         }
         Some("ping") => json!({}),
-        Some("tools/list") => json!({ "tools": tools() }),
+        Some("tools/list") => json!({ "tools": tools(server) }),
         Some("tools/call") => {
             let args = params.get("arguments").unwrap_or(&Value::Null);
             let done = match params.get("name").and_then(Value::as_str) {
@@ -94,6 +98,9 @@ fn answer(server: &Server, message: &Value) -> Option<Value> {
                 Some("file_in_index") => file_in_index(journal, args),
                 Some("edit_index") => edit_index(journal, args),
                 Some("create_index") => title(args).and_then(|title| note::create_index(journal, title, text(args, "within"))),
+                // Never run unless turned on, whatever a client was told of the tools.
+                Some("run_python") if !server.python => Err(python::OFF.to_owned()),
+                Some("run_python") => text(args, "code").ok_or_else(|| "`code` is missing: the whole program.".to_owned()).and_then(|code| python::run(journal, &today(journal), code)),
                 // An image answers with content of its own: a line and the image.
                 Some("read_image") => {
                     let read = text(args, "path").ok_or_else(|| "`path` is missing.".to_owned()).and_then(|path| image::read(journal, path));
@@ -121,8 +128,10 @@ fn failure(id: Value, code: i32, message: &str) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } })
 }
 
-fn tools() -> Value {
-    todayd_core::mcp_tools::tools()
+/// The tools listed: `run_python` among them only when it is turned on
+/// and a program can run in the sandbox here.
+fn tools(server: &Server) -> Value {
+    todayd_core::mcp_tools::tools(server.python && python::unavailable().is_none())
 }
 
 fn add_entry(journal: &Journal, args: &Value) -> Result<String, String> {
@@ -259,7 +268,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("journal");
         fs::create_dir(&root).unwrap();
-        let server = Server { journal: Journal::open(&root).unwrap(), cache: dir.path().join("cache"), drafts: None };
+        let server = Server { journal: Journal::open(&root).unwrap(), cache: dir.path().join("cache"), drafts: None, python: false };
         (dir, server)
     }
 
@@ -304,10 +313,59 @@ mod tests {
         let (_dir, server) = server();
         let listed = ask(&server, json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }));
         let mut here: Vec<&str> = listed["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-        let mut named = todayd_core::skills::local_tools();
+        let mut named = todayd_core::skills::local_tools(false);
         here.sort_unstable();
         named.sort_unstable();
         assert_eq!(here, named);
+        // And with Python turned on for this computer: the one tool more, in both.
+        let mut listed: Vec<String> = todayd_core::mcp_tools::tools(true).as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_owned()).collect();
+        let mut named = todayd_core::skills::local_tools(true);
+        listed.sort_unstable();
+        named.sort_unstable();
+        assert_eq!(listed, named);
+        assert_eq!(named.len(), here.len() + 1);
+        assert!(named.contains(&"run_python") && !here.contains(&"run_python"));
+    }
+
+    /// `run_python` is this computer's to turn on: a server started
+    /// without `--python` neither lists it nor runs it.
+    #[test]
+    fn python_is_neither_listed_nor_run_until_turned_on() {
+        let (_dir, server) = server();
+        let listed = ask(&server, json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }));
+        assert!(!listed["result"]["tools"].as_array().unwrap().iter().any(|t| t["name"] == "run_python"));
+        let marker = server.journal.root().join("ran.txt");
+        let code = format!("open({:?}, 'w').write('x')\nprint(6 * 7)", marker.to_str().unwrap());
+        let called = ask(&server, json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "run_python", "arguments": { "code": code } } }));
+        assert_eq!(called["result"]["isError"], true, "{called}");
+        assert_eq!(called["result"]["content"][0]["text"], python::OFF);
+        assert!(!marker.exists());
+    }
+
+    /// Turned on, where a sandbox starts: listed with the rest, and a
+    /// program's output comes back through the protocol.
+    #[test]
+    fn python_turned_on_is_listed_and_runs() {
+        let (_dir, mut server) = server();
+        server.python = true;
+        let listed = ask(&server, json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }));
+        let names: Vec<&str> = listed["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
+        let call = |arguments: Value| ask(&server, json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "run_python", "arguments": arguments } }));
+        if let Some(why) = python::unavailable() {
+            // No sandbox on this computer: not offered, and a call says why and runs nothing.
+            assert!(!names.contains(&"run_python"));
+            let called = call(json!({ "code": "print(6 * 7)" }));
+            assert_eq!((&called["result"]["isError"], called["result"]["content"][0]["text"].as_str()), (&json!(true), Some(why.as_str())));
+            return;
+        }
+        assert_eq!(names.last(), Some(&"run_python"));
+        let called = call(json!({ "code": "print(6 * 7)" }));
+        assert_eq!(called["result"]["isError"], false, "{called}");
+        assert_eq!(called["result"]["content"][0]["text"], "It ran to the end.\n<output>\n42\n</output>\n");
+        for refused in [call(json!({})), call(json!({ "code": "  " }))] {
+            assert_eq!(refused["result"]["isError"], true, "{refused}");
+        }
+        assert_eq!(fs::read_dir(server.journal.root()).unwrap().count(), 0);
     }
 
     #[test]
