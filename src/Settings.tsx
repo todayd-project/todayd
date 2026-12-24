@@ -348,17 +348,18 @@ export function Settings({
           <nav className="w-44 shrink-0 overflow-y-auto border-r border-line p-2" aria-label="Sections">
             {groups.map(([group, panes], i) => (
               // With both kinds of journal, a group is a level of its own (the developer, 2026-12-24: the two
-              // headings read as two more rows of the list): its name in the text's colour, its sections set in
-              // under it, a line between the groups and before Appearance, which stands at the names' level.
+              // headings read as two more rows of the list; then, of a name in the text's colour and bold, that it
+              // stood out too much): its name small and muted as a section's title, its sections set in under it,
+              // a line between the groups and before Appearance, which stands at the names' level.
               <div key={group} className={both ? `pb-2 ${i > 0 ? "mt-2 border-t border-line pt-3" : "pt-1"}` : "mb-3"} data-group={group}>
-                {both && group && <p className="px-2 pb-1.5 text-sm font-semibold text-fg" data-pane-group>{group}</p>}
+                {both && group && <p className="px-2 pb-1 text-xs font-semibold tracking-wide text-muted uppercase" data-pane-group>{group}</p>}
                 {panes.map(([id, title]) => (
                   <button
                     key={id}
                     aria-current={shown === id}
                     className={`block rounded py-1 pr-2 text-left ${both && group ? "ml-3 w-[calc(100%-0.75rem)] pl-3" : "w-full pl-2"} ${
-                      both && !group ? "text-sm font-semibold" : ""
-                    } ${shown === id ? "bg-hover text-fg" : both && !group ? "text-fg hover:bg-hover" : "text-muted hover:bg-hover hover:text-fg"}`}
+                      shown === id ? "bg-hover text-fg" : "text-muted hover:bg-hover hover:text-fg"
+                    }`}
                     onClick={() => setPane(id)}
                   >
                     {title}
