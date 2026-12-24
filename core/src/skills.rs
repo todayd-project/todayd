@@ -33,7 +33,7 @@
 //! computer, given the journal through `todayd-mcp`. Each built-in file
 //! says what it is in a local journal, in up to three lines: `local`, the
 //! `todayd-mcp` tools that do its work there (`[]` for work the program
-//! does by itself, the web's); `here`, how that differs, in words;
+//! does by itself, as the web's search is); `here`, how that differs, in words;
 //! `pod_only`, what needs a pod and why. One with no `local` is the pod's
 //! only. Settings, a local run's instructions and the tools it is offered
 //! (`local_tools`) all read these, so what the page says is what runs.
@@ -450,12 +450,14 @@ mod tests {
     fn settings_says_what_a_local_agent_can_do_and_what_needs_a_pod() {
         let said = super::local_abilities();
         let titles: Vec<&str> = said.works.iter().map(|a| a.title.as_str()).collect();
-        assert_eq!(titles, ["Earlier days", "Search my notes", "Post in my log", "Know my notes", "Look at my photos", "Search the web"]);
+        assert_eq!(titles, ["Earlier days", "Search my notes", "My calendar", "The markets", "Post in my log", "Remember me", "Know my notes", "My skills", "Look at my photos", "Search the web"]);
         let web = said.works.iter().find(|a| a.title == "Search the web").unwrap();
         assert!(web.here.starts_with("The program searches the web by itself") && web.pod_only.contains("article"));
         let notes = said.works.iter().find(|a| a.title == "Know my notes").unwrap();
         assert!(notes.here.contains("waits on its page"));
-        assert!(said.pod.iter().any(|t| t == "Keep my reminders") && said.pod.iter().any(|t| t == "Research a question"));
+        let memory = said.works.iter().find(|a| a.title == "Remember me").unwrap();
+        assert!(memory.here.contains("given my memory") && memory.pod_only.contains("overnight"));
+        assert!(said.pod.iter().any(|t| t == "Keep my reminders") && said.pod.iter().any(|t| t == "Research a question") && said.pod.iter().any(|t| t == "Work on a file I add"));
         assert!(!said.pod.iter().any(|t| titles.contains(&t.as_str())));
     }
 
@@ -500,8 +502,8 @@ mod tests {
     #[test]
     fn every_guide_and_skill_says_where_it_works() {
         let of = |mode| all().iter().filter(|s| s.mode() == mode).map(|s| s.name.as_str()).collect::<Vec<_>>();
-        assert_eq!(of(Mode::Both), ["earlier-days", "search-notes", "post", "notes", "photos", "web"]);
-        assert_eq!(of(Mode::Pod), ["calendar", "markets", "mail", "edit-text", "reminders", "jobs", "memory", "templates", "skills", "delete-posts", "files", "day-subtitle", "addendum", "python", "workflows", "tour", "research", "yesterday"]);
+        assert_eq!(of(Mode::Both), ["earlier-days", "search-notes", "calendar", "markets", "post", "memory", "notes", "skills", "photos", "web"]);
+        assert_eq!(of(Mode::Pod), ["mail", "edit-text", "reminders", "jobs", "templates", "delete-posts", "files", "day-subtitle", "addendum", "python", "workflows", "tour", "research", "yesterday"]);
         for skill in all() {
             match skill.mode() {
                 // Work with no tool of ours is said in words: the web's, which the program does itself.
@@ -509,9 +511,10 @@ mod tests {
                 Mode::Pod => assert!(!skill.pod_only.is_empty() && skill.here.is_empty(), "{} says why it needs a pod", skill.name),
             }
         }
-        assert_eq!(local_tools(), ["read_day", "search", "add_entry", "reply", "list_notes", "read_note", "create_note", "edit_note", "edit_index", "create_index", "read_image"]);
+        assert_eq!(local_tools(), ["read_day", "search", "read_calendar", "read_markets", "add_entry", "reply", "save_image", "remember", "list_notes", "read_note", "create_note", "edit_note", "edit_index", "create_index", "read_skill", "read_image", "list_articles", "read_article"]);
         let web = find("web").unwrap();
-        assert_eq!((web.local.as_deref(), web.pod_only.as_str()), (Some(&[][..]), "Keeping a page as an article needs a pod."));
+        // Its search is the program's own; the articles I kept are read with our tools.
+        assert_eq!((web.local.as_deref(), web.pod_only.as_str()), (Some(&["list_articles".to_owned(), "read_article".to_owned()][..]), "Keeping a page as an article needs a pod."));
         assert!(web.here.starts_with("The program searches the web by itself"));
     }
 

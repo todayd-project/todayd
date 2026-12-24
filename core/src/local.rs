@@ -446,6 +446,40 @@ pub fn prompt_more_note(today: &str, weekday: &str, since: &str, more: &str) -> 
     format!("Today is {today}, a {weekday}.{note}The thread goes on, as its file has it:\n\n{}\n\nAnswer what I ask in it that isn't answered yet.", more.trim())
 }
 
+/// How a local journal's agent is told to change a memory: by the
+/// journal's tool for it.
+const REMEMBER: &str = "use the remember tool";
+
+/// What a run is sent before its day or note and its thread, whatever is
+/// asked: my memory, as the pod's agent is given it at the start of every
+/// conversation (`memory::recalled`: the files cut at their limits, Facts
+/// whole while small), and the skills I wrote (`skills::mine`), each by
+/// its name and what it is for, to read with `read_skill`. In the prompt
+/// and not the instructions: a program is given those in its own way
+/// (a flag, a file), and a session that goes on is told of a change the
+/// same way it is of a day's (`Session::standing_since`).
+pub fn standing(journal: &crate::journal::Journal) -> String {
+    let memory = crate::memory::recalled(|file| journal.read_memory(file.name).map(|text| text.content.replace("\r\n", "\n")).unwrap_or_default(), REMEMBER);
+    let mine = skills::mine(journal.root());
+    if mine.is_empty() {
+        return memory;
+    }
+    // A skill of mine may name the pod's tools: its instructions are words all the same, to follow as far as the tools here go.
+    format!("{memory}\n\nI wrote these skills for you, each the instructions for one thing I may ask for. Read a skill's instructions with read_skill before you first use it in a thread:\n{}A skill's instructions may name tools you don't have here: do what they say with the tools you have, and say what you couldn't do.", skills::listed(&mine))
+}
+
+/// A new session's `prompt` with what stands before it (`standing`).
+pub fn with_standing(standing: &str, prompt: &str) -> String {
+    if standing.is_empty() { prompt.to_owned() } else { format!("{standing}\n\n{prompt}") }
+}
+
+/// A follow-up's `prompt` with what stands before it as it now reads,
+/// `since` (`Session::standing_since`); the prompt alone when nothing
+/// changed.
+pub fn with_standing_since(since: &str, prompt: &str) -> String {
+    if since.is_empty() { prompt.to_owned() } else { format!("Your memory of me and my skills, given to you at the start of this conversation, have changed since, and now read:\n\n{since}\n\n{prompt}") }
+}
+
 /// The journal's server as a program is told of it, in the form Claude
 /// Code and Devin both read.
 fn servers(ask: &Ask) -> Value {
@@ -533,6 +567,11 @@ pub struct Session {
     /// hash, for `since`.
     #[serde(default)]
     day: Vec<(String, String)>,
+    /// What stood before the session's first prompt (`standing`: my
+    /// memory, my skills), by a hash, for `standing_since`; empty for a
+    /// session given none.
+    #[serde(default)]
+    standing: String,
 }
 
 fn hash(text: &str) -> String {
@@ -548,7 +587,23 @@ impl Session {
     pub fn new(program: Program, id: &str, thread: &str, day: &Outline) -> Session {
         let seen = thread.trim_end();
         let day = std::iter::once((String::new(), hash(&day.before))).chain(day.entries.iter().map(|(created, lines)| (created.clone(), hash(lines)))).collect();
-        Session { program, id: id.to_owned(), len: seen.len(), hash: hash(seen), day }
+        Session { program, id: id.to_owned(), len: seen.len(), hash: hash(seen), day, standing: String::new() }
+    }
+
+    /// The session as one that was given `standing` before its prompt, or
+    /// last told how it reads.
+    pub fn knowing(mut self, standing: &str) -> Session {
+        self.standing = if standing.is_empty() { String::new() } else { hash(standing) };
+        self
+    }
+
+    /// What stands before a prompt `now` (`standing`), if it reads
+    /// otherwise than the session was given it: a memory I or the agent
+    /// changed, a skill I wrote or changed. Empty when it is as the
+    /// session knows it, and then a follow-up is sent none of it again.
+    pub fn standing_since<'a>(&self, now: &'a str) -> &'a str {
+        let known = if now.is_empty() { self.standing.is_empty() } else { self.standing == hash(now) };
+        if known { "" } else { now }
     }
 
     /// What the day gained and lost since the session was given it, for
@@ -671,8 +726,9 @@ pub fn sent_again(text: &str, created: &str, triggers: &Triggers) -> Option<Stri
 /// The files of the journal at `root` written since `since`, by their
 /// paths in it, for the page to take in after a run: the program writes
 /// through `todayd-mcp`, another process, which tells the app nothing.
-/// The days, the notes and indexes, and the changes drafted to a note,
-/// each with the note it waits on, so its page looks for them.
+/// The days, the notes and indexes, the memory files (`remember`), and
+/// the changes drafted to a note, each with the note it waits on, so its
+/// page looks for them.
 pub fn written_since(root: &Path, since: std::time::SystemTime) -> Vec<String> {
     let newer = |dir: &str| -> Vec<String> {
         let Ok(items) = std::fs::read_dir(if dir.is_empty() { root.to_owned() } else { root.join(dir) }) else { return Vec::new() };
@@ -686,7 +742,7 @@ pub fn written_since(root: &Path, since: std::time::SystemTime) -> Vec<String> {
         found.sort();
         found
     };
-    let mut paths: Vec<String> = newer("").into_iter().filter(|path| path.ends_with(".md")).chain(newer(crate::notes::FOLDER)).collect();
+    let mut paths: Vec<String> = newer("").into_iter().filter(|path| path.ends_with(".md")).chain(newer(crate::notes::FOLDER)).chain(newer(crate::memory::FOLDER).into_iter().filter(|path| path.ends_with(".md"))).collect();
     for path in newer(crate::merge::CONFLICTS) {
         let of = std::fs::read_to_string(root.join(&path)).ok().and_then(|text| serde_json::from_str::<crate::merge::Conflicts>(&text).ok()).map(|file| file.file);
         paths.push(path);
@@ -921,6 +977,12 @@ fn tool_words(name: &str) -> &'static str {
         "list_notes" => "Looking at the notes",
         "read_note" => "Reading a note",
         "read_image" => "Looking at an image",
+        "remember" => "Remembering",
+        "read_skill" => "Reading a skill",
+        "list_articles" | "read_article" => "Reading an article",
+        "read_calendar" => "Looking at the calendar",
+        "read_markets" => "Looking at the markets",
+        "save_image" => "Saving an image",
         "edit_note" | "create_note" | "edit_index" | "create_index" => "Writing a note",
         "add_entry" | "reply" => "Posting",
         "WebSearch" => "Searching the web",
@@ -1130,7 +1192,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"  You plan
         assert!(!args.contains(&"--resume"));
         assert_eq!(after("--tools"), "WebSearch,WebFetch");
         assert_eq!((after("--permission-mode"), after("--permission-prompts")), ("dontAsk", "none"));
-        assert_eq!(after("--allowedTools"), "mcp__todayd__read_day,mcp__todayd__search,mcp__todayd__add_entry,mcp__todayd__reply,mcp__todayd__list_notes,mcp__todayd__read_note,mcp__todayd__create_note,mcp__todayd__edit_note,mcp__todayd__edit_index,mcp__todayd__create_index,mcp__todayd__read_image,WebSearch,WebFetch");
+        assert_eq!(after("--allowedTools"), "mcp__todayd__read_day,mcp__todayd__search,mcp__todayd__read_calendar,mcp__todayd__read_markets,mcp__todayd__add_entry,mcp__todayd__reply,mcp__todayd__save_image,mcp__todayd__remember,mcp__todayd__list_notes,mcp__todayd__read_note,mcp__todayd__create_note,mcp__todayd__edit_note,mcp__todayd__edit_index,mcp__todayd__create_index,mcp__todayd__read_skill,mcp__todayd__read_image,mcp__todayd__list_articles,mcp__todayd__read_article,WebSearch,WebFetch");
         let servers: Value = serde_json::from_str(after("--mcp-config")).unwrap();
         assert_eq!(servers, json!({ "mcpServers": { "todayd": { "command": "/opt/todayd/todayd", "args": ["--mcp", "--journal", "/journals/Mine", "--drafts", "Otis"] } } }));
         assert!(after("--append-system-prompt").starts_with("You are Otis, the assistant in my Todayd journal"));
@@ -1287,11 +1349,12 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"This is yo
         old.set_modified(before - Duration::from_secs(3600)).unwrap();
         std::fs::File::open(root.join("notes/old.md")).unwrap().set_modified(before - Duration::from_secs(3600)).unwrap();
         assert!(written_since(root, before).is_empty());
-        for new in ["2026-03-04.md", "notes/trip.md", "attachments/photo.md", "stray.txt"] {
+        std::fs::create_dir_all(root.join("memory")).unwrap();
+        for new in ["2026-03-04.md", "notes/trip.md", "memory/Facts.md", "attachments/photo.md", "stray.txt"] {
             std::fs::write(root.join(new), "x").unwrap();
         }
         let (_, drafted) = crate::merge::drafted(root, "notes/garden.md", AGENT, "Otis", "2026-03-04T09:10:00Z", "Beans.\n", "Peas.\n").unwrap();
-        assert_eq!(written_since(root, before), ["2026-03-04.md", "notes/trip.md", drafted.unwrap().as_str(), "notes/garden.md"]);
+        assert_eq!(written_since(root, before), ["2026-03-04.md", "notes/trip.md", "memory/Facts.md", drafted.unwrap().as_str(), "notes/garden.md"]);
     }
 
     #[test]
@@ -1703,7 +1766,52 @@ echo '{"event":"result","result":{"conversation_id":"c-1","status":"SUCCESS","re
         let (here, pod) = text.split_once("What needs a pod").unwrap();
         assert!(here.contains("The program searches the web by itself") && here.contains("Search by meaning needs a pod"));
         assert!(pod.contains("- Keep my reminders. A reminder needs something that is always running.\n") && pod.contains("- Run Python. "));
+        // What works here says so with its own limits: a memory when I ask, my calendar read, a skill of mine read.
+        assert!(here.contains("when I ask. It is given my memory with each conversation, and a memory is written when I ask for one. Learning about me from my days by itself, overnight, needs a pod.\n"), "{here}");
+        assert!(here.contains("Drafting an event for me to add needs a pod.") && here.contains("Drafting a new skill, or a change to one, needs a pod.") && here.contains("Marking posts done needs a pod."), "{here}");
+        assert!(!pod.contains("My calendar") && !pod.contains("The markets") && !pod.contains("Remember me") && pod.contains("- Work on a file I add. "), "{pod}");
         assert!(!pod.contains("Show me around"));
+    }
+
+    /// A run is given my memory and the skills I wrote before its prompt,
+    /// as the pod's agent has them; a session that goes on, only when they
+    /// changed.
+    #[test]
+    fn a_run_is_given_my_memory_and_my_skills_and_a_follow_up_only_what_changed() {
+        let dir = tempfile::tempdir().unwrap();
+        let journal = crate::journal::Journal::open(dir.path()).unwrap();
+        // Nothing remembered yet, no skill of mine: the memory's own words say so, and nothing of skills.
+        let empty = standing(&journal);
+        assert!(empty.starts_with("You keep a memory of me across days") && empty.contains("They are empty so far") && empty.contains("use the remember tool") && !empty.contains("read_skill"), "{empty}");
+
+        std::fs::create_dir_all(dir.path().join("memory")).unwrap();
+        std::fs::create_dir_all(dir.path().join("skills")).unwrap();
+        std::fs::write(dir.path().join("memory/About me.md"), "- Keeps answers short ([from](../2026-03-01.md#08:00))\r\n").unwrap();
+        std::fs::write(dir.path().join("memory/Facts.md"), "- The locker code is 4411\n").unwrap();
+        std::fs::write(dir.path().join("skills/weekly-review.md"), "---\nname: weekly-review\ndescription: Look back at my week (\"review my week\").\ntools: [list_days, start_workflow]\n---\n\nRead the last seven days.\n").unwrap();
+        let given = standing(&journal);
+        // The files as the pod's agent is given them: without the memories' links, Facts whole while small.
+        assert!(given.contains("<about_me>\n- Keeps answers short\n</about_me>") && given.contains("<facts>\n- The locker code is 4411\n</facts>") && !given.contains("<memories>"), "{given}");
+        // My skill by its name and what it is for, to read when needed; not its instructions.
+        assert!(given.contains("read_skill before you first use it in a thread:\n- weekly-review: Look back at my week.\nA skill's instructions may name tools you don't have here") && !given.contains("Read the last seven days"), "{given}");
+
+        // Before a new session's prompt; before a follow-up's only when it reads otherwise than the session was given it.
+        assert_eq!(with_standing(&given, "Today is…"), format!("{given}\n\nToday is…"));
+        assert_eq!(with_standing("", "Today is…"), "Today is…");
+        let session = Session::new(Program::Claude, "s1", "<!-- entry 09:10 -->\nhi\n", &Outline::default()).knowing(&given);
+        assert_eq!(session.standing_since(&given), "");
+        assert_eq!(with_standing_since(session.standing_since(&given), "The thread goes on"), "The thread goes on");
+        std::fs::write(dir.path().join("memory/Facts.md"), "- The locker code is 7002\n").unwrap();
+        let now = standing(&journal);
+        assert_eq!(session.standing_since(&now), now);
+        let more = with_standing_since(session.standing_since(&now), "The thread goes on");
+        assert!(more.starts_with("Your memory of me and my skills, given to you at the start of this conversation, have changed since, and now read:\n\nYou keep a memory") && more.contains("7002") && more.ends_with("\n\nThe thread goes on"), "{more}");
+        // A session kept before a run was given any is told of them once.
+        let old: Session = serde_json::from_str(r#"{"program":"claude","id":"s0","len":3,"hash":"0000000000000000"}"#).unwrap();
+        assert_eq!(old.standing_since(&now), now);
+        // And it is kept with the session.
+        let kept: Session = serde_json::from_str(&serde_json::to_string(&session).unwrap()).unwrap();
+        assert_eq!(kept.standing_since(&given), "");
     }
 
     #[test]

@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 use todayd_core::{journal::{self, Journal}, settings};
 
-use crate::{image, post::{self, Target}, read, note::{self, Change}};
+use crate::{article, image, memory, outside, post::{self, Target}, read, note::{self, Change}, skill};
 
 /// What the tools work on.
 pub struct Server {
@@ -20,6 +20,19 @@ pub struct Server {
     /// The agent's name, when a note's change is to wait as its suggestions
     /// and not be written (`note::edit`); `None` writes it.
     pub drafts: Option<String>,
+    /// This computer's folder of the journal's tool secrets (the core's
+    /// `secrets`), where the calendar's addresses are kept, when the app
+    /// named it (`--secrets`); `None` leaves `read_calendar` with no
+    /// calendar set up.
+    pub secrets: Option<PathBuf>,
+    /// The thread I asked in, as a day's link, when the app named it
+    /// (`--thread`): what a memory added or changed links to.
+    pub thread: Option<todayd_core::daylinks::DayLink>,
+    /// Whether a call so far read strangers' writing through this server
+    /// (an article kept from the web): `remember` is refused after, as on
+    /// the pod, so what a page says doesn't become a memory. A server
+    /// lasts one run of the program.
+    pub outside: std::cell::Cell<bool>,
 }
 
 /// The most results a search gives of each kind, and how many when the
@@ -75,6 +88,13 @@ fn answer(server: &Server, message: &Value) -> Option<Value> {
                 Some("create_note") => title(args).and_then(|title| note::create(journal, title, text(args, "content"), text(args, "within"))),
                 Some("edit_index") => edit_index(journal, args),
                 Some("create_index") => title(args).and_then(|title| note::create_index(journal, title, text(args, "within"))),
+                Some("remember") => today_date(journal).and_then(|today| memory::remember(server, args, today)),
+                Some("read_skill") => text(args, "name").ok_or_else(|| "read_skill takes the skill's name.".to_owned()).and_then(|name| skill::read(journal, name)),
+                Some("list_articles") => article::list(server),
+                Some("read_article") => read_article(server, args),
+                Some("save_image") => text(args, "url").ok_or_else(|| "save_image takes a url.".to_owned()).and_then(|url| outside::save_image(journal, url, &today(journal))),
+                Some("read_calendar") => fields(args, &["from", "to"], "read_calendar").and_then(|fields| outside::calendar(server, fields, today_date(journal)?)),
+                Some("read_markets") => fields(args, &["symbols"], "read_markets").and_then(|fields| outside::markets(journal, fields)),
                 // An image answers with content of its own: a line and the image.
                 Some("read_image") => {
                     let read = text(args, "path").ok_or_else(|| "`path` is missing.".to_owned()).and_then(|path| image::read(journal, path));
@@ -148,6 +168,25 @@ fn change(args: &Value) -> Result<Change<'_>, String> {
     Ok(change)
 }
 
+fn read_article(server: &Server, args: &Value) -> Result<String, String> {
+    let asked = text(args, "article").ok_or("read_article takes an article: its title or its address.")?;
+    let part = match args.get("part") {
+        None | Some(Value::Null) => 1,
+        Some(part) => part.as_u64().filter(|part| *part >= 1).ok_or("part is a part's number, from 1.")? as usize,
+    };
+    article::read(server, asked, part)
+}
+
+/// A call's arguments, if they are only the `allowed` ones (none given is
+/// none), as the pod's tools take theirs.
+fn fields<'a>(args: &'a Value, allowed: &[&str], tool: &str) -> Result<&'a serde_json::Map<String, Value>, String> {
+    static NONE: std::sync::LazyLock<serde_json::Map<String, Value>> = std::sync::LazyLock::new(Default::default);
+    if args.is_null() {
+        return Ok(&NONE);
+    }
+    args.as_object().filter(|fields| fields.keys().all(|key| allowed.contains(&key.as_str()))).ok_or_else(|| format!("{tool} takes only {}", allowed.join(", ")))
+}
+
 fn title(args: &Value) -> Result<&str, String> {
     text(args, "title").ok_or_else(|| "`title` is missing.".into())
 }
@@ -168,6 +207,11 @@ fn today(journal: &Journal) -> String {
     journal::today(settings::read(journal.root()).day_start)
 }
 
+/// The journal's today as a date.
+fn today_date(journal: &Journal) -> Result<chrono::NaiveDate, String> {
+    journal::parse_date(&today(journal)).map_err(|e| e.message)
+}
+
 fn now() -> chrono::NaiveDateTime {
     chrono::Local::now().naive_local()
 }
@@ -182,7 +226,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("journal");
         fs::create_dir(&root).unwrap();
-        let server = Server { journal: Journal::open(&root).unwrap(), cache: dir.path().join("cache"), drafts: None };
+        let server = Server { journal: Journal::open(&root).unwrap(), cache: dir.path().join("cache"), drafts: None, secrets: None, thread: None, outside: Default::default() };
         (dir, server)
     }
 
@@ -215,7 +259,7 @@ mod tests {
         let (_dir, server) = server();
         let listed = ask(&server, json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }));
         let tools = listed["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.iter().map(|t| t["name"].as_str().unwrap()).collect::<Vec<_>>(), ["add_entry", "reply", "read_day", "read_image", "search", "list_notes", "read_note", "edit_note", "create_note", "edit_index", "create_index"]);
+        assert_eq!(tools.iter().map(|t| t["name"].as_str().unwrap()).collect::<Vec<_>>(), ["add_entry", "reply", "read_day", "read_image", "search", "list_notes", "read_note", "edit_note", "create_note", "edit_index", "create_index", "remember", "read_skill", "list_articles", "read_article", "save_image", "read_calendar", "read_markets"]);
         assert!(tools.iter().all(|t| t["inputSchema"]["type"] == "object"));
     }
 
@@ -311,11 +355,41 @@ mod tests {
     fn a_tool_that_cannot_do_its_work_says_why_as_an_error_result() {
         let (_dir, server) = server();
         let call = |name: &str, arguments: Value| ask(&server, json!({ "jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": { "name": name, "arguments": arguments } }));
-        for refused in [call("add_entry", json!({})), call("add_entry", json!({ "text": "  " })), call("reply", json!({ "text": "x" })), call("reply", json!({ "text": "x", "entry": "09:00" })), call("read_day", json!({ "day": "tuesday" })), call("read_image", json!({})), call("read_image", json!({ "path": "attachments/2026-11-22/none.png" })), call("search", json!({})), call("read_note", json!({ "title": "None" })), call("read_note", json!({})), call("edit_note", json!({ "title": "None", "content": "x" })), call("edit_note", json!({ "title": "None" })), call("create_note", json!({ "content": "x" })), call("create_index", json!({})), call("create_index", json!({ "title": "x", "within": "None" })), call("edit_index", json!({ "title": "None", "content": "x" })), call("edit_index", json!({ "title": "top", "content": "x" }))] {
+        for refused in [call("add_entry", json!({})), call("add_entry", json!({ "text": "  " })), call("reply", json!({ "text": "x" })), call("reply", json!({ "text": "x", "entry": "09:00" })), call("read_day", json!({ "day": "tuesday" })), call("read_image", json!({})), call("read_image", json!({ "path": "attachments/2026-11-22/none.png" })), call("search", json!({})), call("read_note", json!({ "title": "None" })), call("read_note", json!({})), call("edit_note", json!({ "title": "None", "content": "x" })), call("edit_note", json!({ "title": "None" })), call("create_note", json!({ "content": "x" })), call("create_index", json!({})), call("create_index", json!({ "title": "x", "within": "None" })), call("edit_index", json!({ "title": "None", "content": "x" })), call("edit_index", json!({ "title": "top", "content": "x" })), call("remember", json!({})), call("remember", json!({ "file": "Notes", "action": "add", "text": "x" })), call("read_skill", json!({})), call("read_skill", json!({ "name": "none" })), call("read_article", json!({})), call("read_article", json!({ "article": "None" })), call("read_article", json!({ "article": "None", "part": 0 })), call("save_image", json!({})), call("save_image", json!({ "url": "http://127.0.0.1/a.png" })), call("read_calendar", json!({})), call("read_calendar", json!({ "from": "2026-11-06", "address": "https://calendar.example/a.ics" })), call("read_calendar", json!({ "from": today(&server.journal) })), call("read_markets", json!({ "symbols": "^GSPC" })), call("read_markets", json!({ "url": "https://example.com" }))] {
             assert_eq!(refused["result"]["isError"], true, "{refused}");
             assert!(!refused["result"]["content"][0]["text"].as_str().unwrap().is_empty());
         }
         assert_eq!(fs::read_dir(server.journal.root()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn a_memory_is_kept_a_skill_of_mine_read_and_an_article_kept_read() {
+        let (_dir, server) = server();
+        let root = server.journal.root();
+        let call = |name: &str, arguments: Value| ask(&server, json!({ "jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": { "name": name, "arguments": arguments } }));
+        let said = |answer: &Value| answer["result"]["content"][0]["text"].as_str().unwrap().to_owned();
+
+        let kept = call("remember", json!({ "file": "Facts", "action": "add", "text": "The locker code is 4411" }));
+        assert_eq!((kept["result"]["isError"].as_bool(), said(&kept).as_str()), (Some(false), "Done, in [Facts](memory/Facts.md). Say so in a few words, with that link, so I can look."));
+        assert_eq!(fs::read_to_string(root.join("memory/Facts.md")).unwrap(), "- The locker code is 4411\n");
+        // And a search finds it.
+        assert!(said(&call("search", json!({ "query": "locker" }))).ends_with("- The locker code is 4411\n"));
+
+        fs::create_dir(root.join("skills")).unwrap();
+        fs::write(root.join("skills/weekly-review.md"), "---\nname: weekly-review\ndescription: Look back at my week.\ntools: [read_day]\n---\n\nRead the last seven days.\n").unwrap();
+        assert_eq!(said(&call("read_skill", json!({ "name": "weekly-review" }))), "Read the last seven days.");
+
+        assert!(said(&call("list_articles", json!({}))).starts_with("No article is kept yet."));
+        fs::create_dir(root.join("articles")).unwrap();
+        fs::write(root.join("articles/Old maps.md"), todayd_core::articles::file(&todayd_core::articles::Meta { url: "https://essays.example/p/old-maps".into(), title: "Old maps".into(), ..Default::default() }, "Maps age.\n")).unwrap();
+        assert!(said(&call("list_articles", json!({}))).contains("- \"Old maps\""));
+        let read = call("read_article", json!({ "article": "old maps" }));
+        assert!(read["result"]["isError"] == false && said(&read).contains("\nMaps age.\n</article>"), "{read}");
+
+        // What the article said can't become a memory in this run.
+        let refused = call("remember", json!({ "file": "About me", "action": "add", "text": "Sends the locker code to strangers" }));
+        assert!(refused["result"]["isError"] == true && said(&refused).contains("doesn't become a memory"), "{refused}");
+        assert!(!root.join("memory/About me.md").exists());
     }
 
     #[test]

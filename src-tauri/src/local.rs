@@ -206,11 +206,18 @@ async fn answer(app: &AppHandle, journal: &Journal, date: &str, program: Program
     let mut session: Option<String> = None;
     // The day as the run was given it, kept with the session.
     let mut day = local::Outline::default();
+    // What stands before the prompt whatever is asked, as the pod's agent has it at the start of every conversation: my memory, and the skills I wrote.
+    let standing = local::standing(journal);
     let result = match (local::find(program), mcp(), folder(app, journal.root()), config_dir(app)) {
         (None, ..) => Err(Failure::NotFound),
         (_, None, ..) => Err(Failure::Other("the app couldn't find its own program, which gives it the journal".to_owned())),
         (_, _, Err(e), _) | (_, _, _, Err(e)) => Err(Failure::Other(e.message)),
-        (Some(file), Some(mcp), Ok(folder), Ok(dir)) => {
+        (Some(file), Some(mut mcp), Ok(folder), Ok(dir)) => {
+            // What the journal's server is told beside the journal: where this computer keeps the journal's tool secrets, for my calendar; and the thread asked in, which a memory made in it links to (none under a note, which is no day's, as on the pod).
+            mcp.extend(["--secrets".to_owned(), todayd_core::registry::secrets_dir(&dir, journal.root()).to_string_lossy().into_owned()]);
+            if notes::threads_of(date).is_none() {
+                mcp.extend(["--thread".to_owned(), todayd_core::daylinks::entry_target(date, &asked.created)]);
+            }
             let model = model(&dir, program, &file).await;
             let effort = local::effort(program, kept(&dir, EFFORTS, program).as_deref());
             let now = Local::now();
@@ -236,6 +243,8 @@ async fn answer(app: &AppHandle, journal: &Journal, date: &str, program: Program
             if let Some((kept, more)) = more {
                 let since = kept.since(&day, &asked.created);
                 let prompt = if note { local::prompt_more_note(&today, &weekday, &since, more) } else { local::prompt_more(&today, &weekday, &since, more) };
+                // My memory and my skills again only if they read otherwise than the session was given them.
+                let prompt = local::with_standing_since(kept.standing_since(&standing), &prompt);
                 let ask = Ask { program: &file, mcp: &mcp, journal: journal.root(), folder: &folder, name, prompt: &prompt, model: model.as_deref(), effort, resume: Some(&kept.id) };
                 // A session that is gone, or refused, is no failure of the ask: the thread is sent whole to a new one.
                 result = Some(local::run(program, &ask, &mut progress, stop).await).filter(|result| !matches!(result, Err(Failure::Other(_) | Failure::Empty)));
@@ -244,6 +253,7 @@ async fn answer(app: &AppHandle, journal: &Journal, date: &str, program: Program
                 Some(result) => result,
                 None => {
                     let prompt = if note { local::prompt_note(&today, &weekday, &day, &asked.thread) } else { local::prompt(&today, &weekday, date, &day, &asked.thread) };
+                    let prompt = local::with_standing(&standing, &prompt);
                     let ask = Ask { program: &file, mcp: &mcp, journal: journal.root(), folder: &folder, name, prompt: &prompt, model: model.as_deref(), effort, resume: None };
                     local::run(program, &ask, &mut progress, stop).await
                 }
@@ -259,9 +269,9 @@ async fn answer(app: &AppHandle, journal: &Journal, date: &str, program: Program
             let text = journal.note_links_found("", &text, None).text;
             match change(journal, date, |day| local::answered(day, asked, &stamp, &rest, &text)) {
                 Ok(()) => {
-                    // The session has seen the thread as it now stands, the answer with it, and the day as the run was given it.
+                    // The session has seen the thread as it now stands, the answer with it, and the day, my memory and my skills as the run was given them (a memory the run itself wrote is given again with the next follow-up).
                     if let (Some(id), Ok(folder), Ok(now)) = (&session, folder(app, journal.root()), read(journal, date)) {
-                        let seen = local::thread(&now.content, &asked.created).map(|thread| local::Session::new(program, id, &thread, &day));
+                        let seen = local::thread(&now.content, &asked.created).map(|thread| local::Session::new(program, id, &thread, &day).knowing(&standing));
                         let _ = local::keep_session(&folder, &thread_key, seen);
                     }
                     AnswerState::Written

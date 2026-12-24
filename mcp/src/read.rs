@@ -9,6 +9,7 @@ use std::{
 
 use todayd_core::{
     journal::{self, Journal},
+    memory,
     search::{self, Found, Kind, Piece, Query, SearchIndex},
     settings,
 };
@@ -16,6 +17,9 @@ use todayd_core::{
 /// Tries at opening the index, a tenth of a second apart: another session's
 /// server may be searching (an index has one writer).
 const OPEN_TRIES: usize = 30;
+
+/// The most facts a search gives, as the pod's agent's search does.
+const FACTS_MOST: usize = 6;
 
 /// The day `date`'s file as it is written: its sections, and its entries
 /// and their replies under their marker lines.
@@ -47,7 +51,10 @@ pub fn search(journal: &Journal, cache: &Path, query: &str, limit: usize) -> Res
         let hits = index.search(&parsed, &today, limit).map_err(|e| e.message)?;
         (search::show(root, &hits, &parsed, &today), index.notes(&parsed, limit).map_err(|e| e.message)?)
     };
-    if days.is_empty() && notes.is_empty() {
+    // The facts I had the agent memorize (`remember`), found by any of the words, as the pod's agent's search finds them:
+    // past the size a run is given Facts whole at (`memory::FACTS_GIVEN`), this is how one is looked up.
+    let facts = search::more::facts(root, &parsed, true, FACTS_MOST.min(limit));
+    if days.is_empty() && notes.is_empty() && facts.is_empty() {
         return Ok("Nothing found.".into());
     }
     let mut out = String::new();
@@ -65,6 +72,16 @@ pub fn search(journal: &Journal, cache: &Path, query: &str, limit: usize) -> Res
         for found in &notes {
             let under = if found.heading.is_empty() { String::new() } else { format!(", under {}", found.heading) };
             out.push_str(&format!("- {}{}{}: {}\n", found.title, under, if found.archived { " (archived)" } else { "" }, line(&found.snippet)));
+        }
+    }
+    if !facts.is_empty() {
+        if !out.is_empty() {
+            out.push('\n');
+        }
+        out.push_str(&format!("In the facts I had memorized ({}; each line as `remember` takes it to change or forget it):\n", memory::link(memory::FACTS)));
+        for fact in &facts {
+            // Without its source link, as a run's prompt gives Facts.
+            out.push_str(&format!("{}\n", memory::without_sources(&fact.bullet).trim_end()));
         }
     }
     Ok(out)
@@ -144,6 +161,19 @@ mod tests {
 
         assert_eq!(search(&journal, &cache, "submarine", 10).unwrap(), "Nothing found.");
         assert!(search(&journal, &cache, "  ", 10).is_err());
+    }
+
+    #[test]
+    fn a_search_finds_the_facts_i_had_memorized() {
+        let (_dir, journal, cache) = journal();
+        fs::create_dir(journal.root().join("memory")).unwrap();
+        fs::write(journal.root().join("memory/Facts.md"), "- The locker code is 4411 ([from](../2026-11-15.md#09:10))\n- The router's page is at 192.0.2.1\n").unwrap();
+        let found = search(&journal, &cache, "locker code", 10).unwrap();
+        assert_eq!(found, "In the facts I had memorized ([Facts](memory/Facts.md); each line as `remember` takes it to change or forget it):\n- The locker code is 4411\n");
+        // After what the days have.
+        fs::write(journal.root().join("2026-11-17.md"), "<!-- entry 10:00 -->\nReset the router.\n").unwrap();
+        let found = search(&journal, &cache, "router", 10).unwrap();
+        assert!(found.starts_with("In the days") && found.ends_with("\n\nIn the facts I had memorized ([Facts](memory/Facts.md); each line as `remember` takes it to change or forget it):\n- The router's page is at 192.0.2.1\n"), "{found}");
     }
 
     #[test]

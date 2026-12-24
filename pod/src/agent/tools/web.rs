@@ -301,15 +301,7 @@ pub async fn keep_image(journal: &std::sync::Arc<PodJournal>, today: &str, url: 
     saved.map_err(|e| format!("The image couldn't be kept: {e}"))
 }
 
-/// A name for an image from its address: its file name's stem, made safe
-/// for a link and a path.
-pub(crate) fn image_stem(url: &Url) -> String {
-    let last = url.path_segments().and_then(|mut s| s.next_back()).unwrap_or_default();
-    let stem = last.rsplit_once('.').map_or(last, |(stem, _)| stem);
-    let stem: String = stem.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '-' }).take(40).collect();
-    let stem = stem.trim_matches('-');
-    if stem.is_empty() { "web-image".into() } else { stem.to_owned() }
-}
+pub(crate) use todayd_core::fetch::image_stem;
 
 /// Keeps `bytes` as `attachments/<today>/<stem>.<ext>`, or with `-2`, `-3`…
 /// if the name is taken: the path, as a link has it.

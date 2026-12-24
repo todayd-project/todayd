@@ -10,6 +10,7 @@ pub mod catalog;
 pub mod daylinks;
 pub mod daylog;
 pub mod edits;
+pub mod fetch;
 pub mod journal;
 pub mod links;
 pub mod local;

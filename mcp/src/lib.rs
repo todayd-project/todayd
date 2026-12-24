@@ -4,8 +4,16 @@
 //! it over stdin and stdout; it opens no port. A day only ever gets text
 //! added; a note's document is changed as asked.
 //!
+//! And what a local journal's agent has of the pod's agent's abilities
+//! beyond those (docs/epics/local-agent.md): its memory of me
+//! (`remember`), the skills I wrote (`read_skill`), the articles I kept
+//! (`list_articles`, `read_article`), an image from the web for a post
+//! (`save_image`), my calendar and the markets (`read_calendar`,
+//! `read_markets`). The last three reach the network, by the core's code
+//! for each (src/outside.rs); nothing else here does.
+//!
 //! ```text
-//! todayd-mcp --journal <folder> [--drafts <the agent's name>]
+//! todayd-mcp --journal <folder> [--drafts <the agent's name>] [--secrets <folder>] [--thread <day>.md#<time>]
 //! ```
 //!
 //! With `--drafts`, which the app gives for a local journal's agent
@@ -14,14 +22,26 @@
 //! note's page, as a pod's agent's change does. Without it a change is
 //! written at once, as an agent in a project of mine is asked to.
 //!
+//! The app gives two more for a local journal's agent. `--secrets` names
+//! this computer's folder of the journal's tool secrets (the core's
+//! `secrets`), where the calendar's addresses are kept, outside the
+//! journal: with it `read_calendar` reads my calendars as a day's calendar
+//! section does; without it the tool says no calendar is set up.
+//! `--thread` is the thread I asked in, as a day's link
+//! (`2026-11-05.md#09:12`): a memory `remember` adds or changes links to it.
+//!
 //! The server is this library (`serve`); `main.rs` is the program of that
 //! name.
 
+mod article;
 mod image;
+mod memory;
+mod outside;
 mod post;
 mod read;
 mod rpc;
 mod note;
+mod skill;
 
 use std::{
     io::{self, BufRead, Write},
@@ -31,27 +51,42 @@ use std::{
 
 use todayd_core::journal::Journal;
 
+/// What the server was started with.
+#[derive(Debug, PartialEq, Eq)]
+struct Named {
+    folder: PathBuf,
+    drafts: Option<String>,
+    secrets: Option<PathBuf>,
+    thread: Option<todayd_core::daylinks::DayLink>,
+}
+
+/// What `args` name, each flag once and in any order; `None` without a
+/// journal, or with anything not understood.
+fn named(mut args: impl Iterator<Item = String>) -> Option<Named> {
+    // The journal is named, not taken from the app's last one: the app is
+    // often open on a test journal while this should write to mine.
+    let (mut folder, mut drafts, mut secrets, mut thread) = (None, None, None, None);
+    while let Some(arg) = args.next() {
+        match (arg.as_str(), args.next()) {
+            ("--journal", Some(named)) if folder.is_none() => folder = Some(PathBuf::from(named)),
+            ("--drafts", Some(name)) if drafts.is_none() => drafts = Some(name),
+            ("--secrets", Some(named)) if secrets.is_none() => secrets = Some(PathBuf::from(named)),
+            // A link to a post of a day, as a memory's source is; one that doesn't read as that names no thread, and the server serves all the same.
+            ("--thread", Some(link)) => thread = todayd_core::daylinks::parse(&link),
+            _ => return None,
+        }
+    }
+    Some(Named { folder: folder?, drafts, secrets, thread })
+}
+
 /// Serves the journal named by `args` (`--journal <folder>`) over stdin
 /// and stdout until the client closes them. `todayd-mcp` is this and no
 /// more; the app's own program is it too when started with `--mcp`, so
 /// that a local journal's agent needs no second program on the computer
 /// (docs/epics/local-agent.md, LOCAL-6).
-pub fn serve(mut args: impl Iterator<Item = String>) -> ExitCode {
-    // The journal is named, not taken from the app's last one: the app is
-    // often open on a test journal while this should write to mine.
-    let (mut folder, mut drafts) = (None, None);
-    while let Some(arg) = args.next() {
-        match (arg.as_str(), args.next()) {
-            ("--journal", Some(named)) if folder.is_none() => folder = Some(PathBuf::from(named)),
-            ("--drafts", Some(name)) if drafts.is_none() => drafts = Some(name),
-            _ => folder = None,
-        }
-        if folder.is_none() {
-            break;
-        }
-    }
-    let Some(folder) = folder else {
-        eprintln!("Usage: todayd-mcp --journal <folder> [--drafts <the agent's name>]");
+pub fn serve(args: impl Iterator<Item = String>) -> ExitCode {
+    let Some(Named { folder, drafts, secrets, thread }) = named(args) else {
+        eprintln!("Usage: todayd-mcp --journal <folder> [--drafts <the agent's name>] [--secrets <folder>] [--thread <day>.md#<time>]");
         return ExitCode::from(2);
     };
     let journal = match Journal::open(&folder) {
@@ -68,7 +103,7 @@ pub fn serve(mut args: impl Iterator<Item = String>) -> ExitCode {
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")))
         .unwrap_or_else(std::env::temp_dir)
         .join("todayd-mcp");
-    let server = rpc::Server { journal, cache, drafts };
+    let server = rpc::Server { journal, cache, drafts, secrets, thread, outside: Default::default() };
     // Stdout is the protocol's; anything for people goes to stderr.
     let mut out = io::stdout().lock();
     for line in io::stdin().lock().lines() {
@@ -83,4 +118,23 @@ pub fn serve(mut args: impl Iterator<Item = String>) -> ExitCode {
         }
     }
     ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_server_is_named_its_journal_and_what_the_app_adds() {
+        let named = |args: &[&str]| named(args.iter().map(|arg| (*arg).to_owned()));
+        assert_eq!(named(&["--journal", "/journals/Mine"]), Some(Named { folder: "/journals/Mine".into(), drafts: None, secrets: None, thread: None }));
+        // In any order, as the app puts its own before the journal.
+        let all = named(&["--secrets", "/config/journals/a1", "--thread", "2026-11-05.md#09:12", "--journal", "/journals/Mine", "--drafts", "Otis"]).unwrap();
+        assert_eq!((all.folder.to_str(), all.drafts.as_deref(), all.secrets.as_deref().and_then(|dir| dir.to_str())), (Some("/journals/Mine"), Some("Otis"), Some("/config/journals/a1")));
+        assert_eq!(all.thread, Some(todayd_core::daylinks::DayLink { date: "2026-11-05".into(), anchor: Some("09:12".into()) }));
+        for refused in [&[][..], &["--drafts", "Otis"], &["--journal"], &["--journal", "a", "--journal", "b"], &["--journal", "a", "--port", "80"]] {
+            assert_eq!(named(refused), None, "{refused:?}");
+        }
+        assert_eq!(named(&["--journal", "a", "--thread", "not a day"]), Some(Named { folder: "a".into(), drafts: None, secrets: None, thread: None }));
+    }
 }

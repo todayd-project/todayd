@@ -100,6 +100,44 @@ pub async fn days(http: &reqwest::Client, urls: &str, from: NaiveDate, to: Naive
     Ok(bodies(&fetch_all(http, urls).await?, from, to, local_zone()))
 }
 
+/// The most days one call of the agent's calendar tool lists.
+const ASKED_MOST: i64 = 31;
+/// How far from today a call may reach, either way.
+const ASKED_REACH: i64 = 366;
+
+/// The days a `read_calendar` call asks for, from its `fields` (`from`,
+/// and `to`, the same day when left out), or why it is refused, in words
+/// for the model: at most 31 days, within a year of `today`. The agent's
+/// tool on the pod and a local journal's take the same call.
+pub fn asked(fields: &serde_json::Map<String, Value>, today: NaiveDate) -> Result<(NaiveDate, NaiveDate), String> {
+    let from = asked_date(fields, "from")?.ok_or("read_calendar takes from, the first day")?;
+    let to = asked_date(fields, "to")?.unwrap_or(from);
+    if from > to {
+        return Err("from comes after to".into());
+    }
+    if (to - from).num_days() >= ASKED_MOST {
+        return Err(format!("At most {ASKED_MOST} days at a time: ask for a shorter stretch"));
+    }
+    if (today - from).num_days() > ASKED_REACH || (to - today).num_days() > ASKED_REACH {
+        return Err("Only days within a year of today".into());
+    }
+    Ok((from, to))
+}
+
+/// The field `name` of a call as a date given as YYYY-MM-DD, past or to
+/// come, if it is there.
+pub fn asked_date(fields: &serde_json::Map<String, Value>, name: &str) -> Result<Option<NaiveDate>, String> {
+    let Some(value) = fields.get(name) else { return Ok(None) };
+    let text = value.as_str().ok_or_else(|| format!("{name} is a date, as YYYY-MM-DD"))?;
+    NaiveDate::parse_from_str(text, "%Y-%m-%d").ok().filter(|d| d.format("%Y-%m-%d").to_string() == text).map(Some).ok_or_else(|| format!("{text} isn't a date as YYYY-MM-DD"))
+}
+
+/// The days `days` listed, as the agent's calendar tool answers: each
+/// under its date.
+pub fn for_agent(days: &[(NaiveDate, String)]) -> String {
+    days.iter().map(|(date, events)| format!("<day date=\"{}\">\n{events}</day>\n", date.format("%Y-%m-%d %a"))).collect()
+}
+
 /// The secret holding the calendar's addresses, as kept in secrets.json.
 pub fn addresses_secret() -> String {
     super::secret_key("calendar", SECRET)
