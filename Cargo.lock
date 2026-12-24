@@ -6436,6 +6436,7 @@ dependencies = [
  "tokio",
  "tokio-tungstenite",
  "unicode-normalization",
+ "url",
  "zxcvbn",
 ]
 
@@ -6449,6 +6450,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "todayd-core",
+ "tokio",
 ]
 
 [[package]]

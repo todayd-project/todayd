@@ -1094,6 +1094,38 @@ impl Journal {
         }
         write_text(&path, content, seen, force)
     }
+
+    /// Records `gone` as forgotten in the journal's memory record
+    /// (`memory::RECORD`), once each, as the pod does: for a local
+    /// journal's agent, so that a memory I had it forget isn't learned
+    /// again from its day once the journal is on a pod. Read and written
+    /// again if the file changed in between; a record that doesn't read
+    /// starts over, as on the pod.
+    pub fn forget_memories(&self, gone: &[crate::memory::Forgotten]) -> Result<()> {
+        if gone.is_empty() {
+            return Ok(());
+        }
+        let path = crate::sync::paths::resolve(&self.root, crate::memory::RECORD).map_err(|e| Error::new("invalid", e.to_string()))?;
+        for _ in 0..5 {
+            let before = read_text(&path)?;
+            let mut record: crate::memory::Record = serde_json::from_str(&before.content).unwrap_or_default();
+            let was = record.clone();
+            record.forget(gone);
+            if record == was && before.mtime.is_some() {
+                return Ok(());
+            }
+            if let Some(dir) = path.parent() {
+                self.make_dir(dir)?;
+            }
+            let json = serde_json::to_string_pretty(&record).map_err(|e| Error::new("io", e.to_string()))?;
+            match write_text(&path, &format!("{json}\n"), before.mtime, false) {
+                Ok(_) => return Ok(()),
+                Err(e) if e.kind == "conflict" => continue,
+                Err(e) => return Err(e),
+            }
+        }
+        Err(Error::new("conflict", "The memory record kept changing on disk"))
+    }
 }
 
 /// A note in the Notes tab (notes.rs).

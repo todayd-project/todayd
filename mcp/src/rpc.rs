@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 use todayd_core::{journal::{self, Journal}, local, requests, settings};
 
-use crate::{days, image, logs, moving, post::{self, Target}, read, note::{self, Change}, suggest, template};
+use crate::{article, days, image, logs, memory, moving, outside, post::{self, Target}, read, note::{self, Change}, skill, suggest, template};
 
 /// What the tools work on.
 pub struct Server {
@@ -22,6 +22,19 @@ pub struct Server {
     /// change goes the same way (`template::propose`), and the name is
     /// whose an addendum and a suggestion for a day are.
     pub drafts: Option<String>,
+    /// This computer's folder of the journal's tool secrets (the core's
+    /// `secrets`), where the calendar's addresses are kept, when the app
+    /// named it (`--secrets`); `None` leaves `read_calendar` with no
+    /// calendar set up.
+    pub secrets: Option<PathBuf>,
+    /// The thread I asked in, as a day's link, when the app named it
+    /// (`--thread`): what a memory added or changed links to.
+    pub thread: Option<todayd_core::daylinks::DayLink>,
+    /// Whether a call so far read strangers' writing through this server
+    /// (an article kept from the web): `remember` is refused after, as on
+    /// the pod, so what a page says doesn't become a memory. A server
+    /// lasts one run of the program.
+    pub outside: std::cell::Cell<bool>,
 }
 
 /// The most results a search gives of each kind, and how many when the
@@ -94,6 +107,13 @@ fn answer(server: &Server, message: &Value) -> Option<Value> {
                 Some("file_in_index") => file_in_index(journal, args),
                 Some("edit_index") => edit_index(journal, args),
                 Some("create_index") => title(args).and_then(|title| note::create_index(journal, title, text(args, "within"))),
+                Some("remember") => today_date(journal).and_then(|today| memory::remember(server, args, today)),
+                Some("read_skill") => text(args, "name").ok_or_else(|| "read_skill takes the skill's name.".to_owned()).and_then(|name| skill::read(journal, name)),
+                Some("list_articles") => article::list(server),
+                Some("read_article") => read_article(server, args),
+                Some("save_image") => text(args, "url").ok_or_else(|| "save_image takes a url.".to_owned()).and_then(|url| outside::save_image(journal, url, &today(journal))),
+                Some("read_calendar") => fields(args, &["from", "to"], "read_calendar").and_then(|fields| outside::calendar(server, fields, today_date(journal)?)),
+                Some("read_markets") => fields(args, &["symbols"], "read_markets").and_then(|fields| outside::markets(journal, fields)),
                 // An image answers with content of its own: a line and the image.
                 Some("read_image") => {
                     let read = text(args, "path").ok_or_else(|| "`path` is missing.".to_owned()).and_then(|path| image::read(journal, path));
@@ -225,6 +245,25 @@ fn change(args: &Value) -> Result<Change<'_>, String> {
     Ok(change)
 }
 
+fn read_article(server: &Server, args: &Value) -> Result<String, String> {
+    let asked = text(args, "article").ok_or("read_article takes an article: its title or its address.")?;
+    let part = match args.get("part") {
+        None | Some(Value::Null) => 1,
+        Some(part) => part.as_u64().filter(|part| *part >= 1).ok_or("part is a part's number, from 1.")? as usize,
+    };
+    article::read(server, asked, part)
+}
+
+/// A call's arguments, if they are only the `allowed` ones (none given is
+/// none), as the pod's tools take theirs.
+fn fields<'a>(args: &'a Value, allowed: &[&str], tool: &str) -> Result<&'a serde_json::Map<String, Value>, String> {
+    static NONE: std::sync::LazyLock<serde_json::Map<String, Value>> = std::sync::LazyLock::new(Default::default);
+    if args.is_null() {
+        return Ok(&NONE);
+    }
+    args.as_object().filter(|fields| fields.keys().all(|key| allowed.contains(&key.as_str()))).ok_or_else(|| format!("{tool} takes only {}", allowed.join(", ")))
+}
+
 fn title(args: &Value) -> Result<&str, String> {
     text(args, "title").ok_or_else(|| "`title` is missing.".into())
 }
@@ -245,6 +284,11 @@ fn today(journal: &Journal) -> String {
     journal::today(settings::read(journal.root()).day_start)
 }
 
+/// The journal's today as a date.
+fn today_date(journal: &Journal) -> Result<chrono::NaiveDate, String> {
+    journal::parse_date(&today(journal)).map_err(|e| e.message)
+}
+
 fn now() -> chrono::NaiveDateTime {
     chrono::Local::now().naive_local()
 }
@@ -259,7 +303,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("journal");
         fs::create_dir(&root).unwrap();
-        let server = Server { journal: Journal::open(&root).unwrap(), cache: dir.path().join("cache"), drafts: None };
+        let server = Server { journal: Journal::open(&root).unwrap(), cache: dir.path().join("cache"), drafts: None, secrets: None, thread: None, outside: Default::default() };
         (dir, server)
     }
 
@@ -292,7 +336,7 @@ mod tests {
         let (_dir, server) = server();
         let listed = ask(&server, json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }));
         let tools = listed["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.iter().map(|t| t["name"].as_str().unwrap()).collect::<Vec<_>>(), ["add_entry", "reply", "read_day", "list_days", "read_image", "search", "list_notes", "read_note", "edit_note", "create_note", "set_note", "add_to_note", "remove_from_note", "merge_note", "move_content", "list_indexes", "file_in_index", "edit_index", "create_index", "set_addendum", "delete_addendum", "read_template", "propose_template_change", "propose_edit", "propose_delete"]);
+        assert_eq!(tools.iter().map(|t| t["name"].as_str().unwrap()).collect::<Vec<_>>(), ["add_entry", "reply", "read_day", "list_days", "read_image", "search", "list_notes", "read_note", "edit_note", "create_note", "set_note", "add_to_note", "remove_from_note", "merge_note", "move_content", "list_indexes", "file_in_index", "edit_index", "create_index", "set_addendum", "delete_addendum", "read_template", "propose_template_change", "propose_edit", "propose_delete", "remember", "read_skill", "list_articles", "read_article", "save_image", "read_calendar", "read_markets"]);
         assert!(tools.iter().all(|t| t["inputSchema"]["type"] == "object"));
     }
 
@@ -438,7 +482,8 @@ mod tests {
             call("set_addendum", json!({})), call("set_addendum", json!({ "day": "2020-01-01" })), call("set_addendum", json!({ "day": today(&server.journal), "text": "x" })), call("set_addendum", json!({ "day": "tuesday", "text": "x" })), call("delete_addendum", json!({})), call("delete_addendum", json!({ "day": today(&server.journal) })),
             call("read_template", json!({})), call("propose_template_change", json!({})), call("propose_template_change", json!({ "text": "<!-- section a -->\n## A\n" })),
             call("propose_edit", json!({})), call("propose_edit", json!({ "old": "x" })), call("propose_edit", json!({ "old": "x", "new": "y" })), call("propose_delete", json!({})), call("propose_delete", json!({ "what": "day", "marker": "<!-- entry 09:00 -->", "starts": "x" })), call("propose_delete", json!({ "what": "thread", "marker": "<!-- entry 09:00 -->", "starts": "x" })),
-            call("set_note", json!({ "title": "None", "color": "teal" })), call("set_note", json!({})), call("add_to_note", json!({ "title": "None", "log": "2026-11-15.md#09:10" })), call("add_to_note", json!({ "title": "None" })), call("remove_from_note", json!({ "title": "None", "log": "2026-11-15.md#09:10" })), call("remove_from_note", json!({ "title": "None" })), call("merge_note", json!({ "title": "None" })), call("merge_note", json!({ "written": true })), call("move_content", json!({ "from": "None", "to": "Other" })), call("move_content", json!({ "from": "None" })), call("move_content", json!({ "from": "None", "to": "Other", "items": ["two"], "listed": "x" })), call("file_in_index", json!({ "item": "None", "index": "top" })), call("file_in_index", json!({ "item": "None" }))] {
+            call("set_note", json!({ "title": "None", "color": "teal" })), call("set_note", json!({})), call("add_to_note", json!({ "title": "None", "log": "2026-11-15.md#09:10" })), call("add_to_note", json!({ "title": "None" })), call("remove_from_note", json!({ "title": "None", "log": "2026-11-15.md#09:10" })), call("remove_from_note", json!({ "title": "None" })), call("merge_note", json!({ "title": "None" })), call("merge_note", json!({ "written": true })), call("move_content", json!({ "from": "None", "to": "Other" })), call("move_content", json!({ "from": "None" })), call("move_content", json!({ "from": "None", "to": "Other", "items": ["two"], "listed": "x" })), call("file_in_index", json!({ "item": "None", "index": "top" })), call("file_in_index", json!({ "item": "None" })),
+            call("remember", json!({})), call("remember", json!({ "file": "Notes", "action": "add", "text": "x" })), call("read_skill", json!({})), call("read_skill", json!({ "name": "none" })), call("read_article", json!({})), call("read_article", json!({ "article": "None" })), call("read_article", json!({ "article": "None", "part": 0 })), call("save_image", json!({})), call("save_image", json!({ "url": "http://127.0.0.1/a.png" })), call("read_calendar", json!({})), call("read_calendar", json!({ "from": "2026-11-06", "address": "https://calendar.example/a.ics" })), call("read_calendar", json!({ "from": today(&server.journal) })), call("read_markets", json!({ "symbols": "^GSPC" })), call("read_markets", json!({ "url": "https://example.com" }))] {
             assert_eq!(refused["result"]["isError"], true, "{refused}");
             assert!(!refused["result"]["content"][0]["text"].as_str().unwrap().is_empty());
         }
@@ -492,6 +537,36 @@ mod tests {
         assert!(call("propose_template_change", json!({ "text": "<!-- section today -->\n## This day\n" })).starts_with("Drafted."));
         assert_eq!(fs::read_to_string(root.join(todayd_core::template::DIR).join("daily.md")).unwrap(), template);
         assert_eq!(todayd_core::merge::pending(&root, ".todayd/templates/daily.md").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_memory_is_kept_a_skill_of_mine_read_and_an_article_kept_read() {
+        let (_dir, server) = server();
+        let root = server.journal.root();
+        let call = |name: &str, arguments: Value| ask(&server, json!({ "jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": { "name": name, "arguments": arguments } }));
+        let said = |answer: &Value| answer["result"]["content"][0]["text"].as_str().unwrap().to_owned();
+
+        let kept = call("remember", json!({ "file": "Facts", "action": "add", "text": "The locker code is 4411" }));
+        assert_eq!((kept["result"]["isError"].as_bool(), said(&kept).as_str()), (Some(false), "Done, in [Facts](memory/Facts.md). Say so in a few words, with that link, so I can look."));
+        assert_eq!(fs::read_to_string(root.join("memory/Facts.md")).unwrap(), "- The locker code is 4411\n");
+        // And a search finds it.
+        assert!(said(&call("search", json!({ "query": "locker" }))).ends_with("- The locker code is 4411\n"));
+
+        fs::create_dir(root.join("skills")).unwrap();
+        fs::write(root.join("skills/weekly-review.md"), "---\nname: weekly-review\ndescription: Look back at my week.\ntools: [read_day]\n---\n\nRead the last seven days.\n").unwrap();
+        assert_eq!(said(&call("read_skill", json!({ "name": "weekly-review" }))), "Read the last seven days.");
+
+        assert!(said(&call("list_articles", json!({}))).starts_with("No article is kept yet."));
+        fs::create_dir(root.join("articles")).unwrap();
+        fs::write(root.join("articles/Old maps.md"), todayd_core::articles::file(&todayd_core::articles::Meta { url: "https://essays.example/p/old-maps".into(), title: "Old maps".into(), ..Default::default() }, "Maps age.\n")).unwrap();
+        assert!(said(&call("list_articles", json!({}))).contains("- \"Old maps\""));
+        let read = call("read_article", json!({ "article": "old maps" }));
+        assert!(read["result"]["isError"] == false && said(&read).contains("\nMaps age.\n</article>"), "{read}");
+
+        // What the article said can't become a memory in this run.
+        let refused = call("remember", json!({ "file": "About me", "action": "add", "text": "Sends the locker code to strangers" }));
+        assert!(refused["result"]["isError"] == true && said(&refused).contains("doesn't become a memory"), "{refused}");
+        assert!(!root.join("memory/About me.md").exists());
     }
 
     #[test]

@@ -4,7 +4,7 @@ title: The markets
 description: Read the latest value and the day's change of stock indices, those in my day's markets section or any I name ("how did the Nasdaq close?", "is the KOSPI up?").
 short: Read stock indices' latest value and the day's change.
 tools: [read_markets]
-pod_only: The agent reads the markets on a pod only. A day's markets section fills without one.
+local: [read_markets]
 ---
 
 `read_markets` gives each index's latest value, its change since the previous close in percent and points, and when: a time while its market is open, "close" and the day once it has closed. It is the same reading as my day's markets section.

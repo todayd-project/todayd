@@ -4,7 +4,7 @@ title: Search the web
 description: Search the web and read public pages. Use it for what isn't in my journal and you don't know or may have out of date: news, prices, opening hours, facts that change, a page I link or ask about, or a picture of something. Keep a page I want to read as an article in my journal, and list or read the articles I kept.
 short: Search the web and read public pages, for what isn't in my journal and you don't know or may have out of date; keep a page as an article to read.
 tools: [web_search, fetch_page, list_articles, read_article, keep_article]
-local: []
+local: [list_articles, read_article]
 here: The program searches the web by itself, with no key of Todayd's.
 pod_only: Keeping a page as an article needs a pod.
 switch: yes
