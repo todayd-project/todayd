@@ -267,6 +267,9 @@ pub struct Ask<'a> {
     pub model: Option<&'a str>,
     /// The depth of thought (`effort`); `None` where the program has none.
     pub effort: Option<&'a str>,
+    /// The program's session to go on with (`Session`), when `prompt` is
+    /// only what the thread has since; `None` starts a new one.
+    pub resume: Option<&'a str>,
 }
 
 /// What Todayd tells the program, whatever it is asked: who it is here,
@@ -325,13 +328,14 @@ fn servers(ask: &Ask) -> Value {
 /// through `todayd-mcp` and no other server, no built-in tool but the
 /// web's, anything not allowed refused without asking, and none of my own
 /// settings (`--setting-sources=`: my hooks and plugins are for my code).
+/// Its first line names its session, which is kept for a follow-up.
 /// Not `--safe-mode`, which leaves out the server given here too (tried
 /// with 2.1.353, 2026-12-24: no `mcp__todayd__` tool in the run).
 fn claude(ask: &Ask) -> Command {
     let servers = servers(ask);
     let allowed: Vec<String> = skills::local_tools().iter().map(|tool| format!("mcp__{SERVER}__{tool}")).chain(["WebSearch".to_owned(), "WebFetch".to_owned()]).collect();
     let mut command = Command::new(ask.program);
-    command.args(["-p", "--output-format", "stream-json", "--verbose", "--setting-sources=", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence"]);
+    command.args(["-p", "--output-format", "stream-json", "--verbose", "--setting-sources=", "--strict-mcp-config", "--disable-slash-commands"]);
     command.args(["--permission-mode", "dontAsk", "--permission-prompts", "none"]);
     command.args(["--tools", "WebSearch,WebFetch"]);
     command.arg("--allowedTools").arg(allowed.join(","));
@@ -342,6 +346,10 @@ fn claude(ask: &Ask) -> Command {
     }
     if let Some(effort) = ask.effort {
         command.arg("--effort").arg(effort);
+    }
+    // Its session is kept (by the folder it runs in, Todayd's own), so a follow-up in the thread goes on with it.
+    if let Some(session) = ask.resume {
+        command.arg("--resume").arg(session);
     }
     command
 }
@@ -377,6 +385,79 @@ pub fn asked(text: &str, triggers: &Triggers) -> Vec<Asked> {
             Some(Asked { entry: request.entry, created: request.created, post: *request.posts.last()?, thread: format!("{}{}", entry.marker, entry.text()) })
         })
         .collect()
+}
+
+/// A program's session in a thread, kept so that a follow-up there goes
+/// on with it and the thread isn't sent and read again (LOCAL-8): which
+/// program's, its name for it, and the thread as it stood once answered,
+/// by its length and a hash.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Session {
+    pub program: Program,
+    pub id: String,
+    len: usize,
+    hash: String,
+}
+
+fn hash(text: &str) -> String {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut hasher = DefaultHasher::new();
+    text.hash(&mut hasher);
+    format!("{:016x}", hasher.finish())
+}
+
+impl Session {
+    /// The session `id` of `program`, which has seen `thread` whole.
+    pub fn new(program: Program, id: &str, thread: &str) -> Session {
+        let seen = thread.trim_end();
+        Session { program, id: id.to_owned(), len: seen.len(), hash: hash(seen) }
+    }
+
+    /// What `thread` has since the session saw it, if the session can go
+    /// on: the same program, and the thread as it was with more after it.
+    /// A thread I changed above that point starts a new session, which
+    /// reads it as it is now.
+    pub fn more<'a>(&self, program: Program, thread: &'a str) -> Option<&'a str> {
+        let seen = thread.get(..self.len)?;
+        let more = thread[self.len..].trim();
+        (program == self.program && hash(seen) == self.hash && !more.is_empty()).then_some(more)
+    }
+}
+
+/// Where a journal's sessions are kept, in the folder its runs happen in.
+const SESSIONS: &str = "sessions.json";
+
+/// The session kept for the thread `key` (its day and its entry's time)
+/// in the runs' `folder`.
+pub fn session(folder: &Path, key: &str) -> Option<Session> {
+    let all: std::collections::BTreeMap<String, Session> = serde_json::from_slice(&std::fs::read(folder.join(SESSIONS)).ok()?).ok()?;
+    all.get(key).cloned()
+}
+
+/// Keeps `session` for the thread `key`, or forgets the one kept.
+pub fn keep_session(folder: &Path, key: &str, session: Option<Session>) -> std::io::Result<()> {
+    let file = folder.join(SESSIONS);
+    let mut all: std::collections::BTreeMap<String, Session> = std::fs::read(&file).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
+    match session {
+        Some(session) => all.insert(key.to_owned(), session),
+        None => all.remove(key),
+    };
+    std::fs::create_dir_all(folder)?;
+    std::fs::write(file, serde_json::to_vec_pretty(&all)?)
+}
+
+/// The thread of the entry created at `created` in a day's `text`, as
+/// `Asked::thread` has it.
+pub fn thread(text: &str, created: &str) -> Option<String> {
+    let log = DayLog::parse(text);
+    let entry = log.entries.get(entry_at(text, created)?)?;
+    Some(format!("{}{}", entry.marker, entry.text()))
+}
+
+/// What a run that goes on with its session is sent: the day, and what
+/// the thread has since (`Session::more`).
+pub fn prompt_more(today: &str, weekday: &str, more: &str) -> String {
+    format!("Today is {today}, a {weekday}. The thread goes on, as its file has it:\n\n{}\n\nAnswer what I ask in it that isn't answered yet.", more.trim())
 }
 
 /// The words of an answer's marker: `by a1 "Otis" via claude`.
@@ -471,8 +552,8 @@ fn devin(ask: &Ask) -> std::io::Result<Command> {
 }
 
 /// Codex, for one request (`codex exec`, tried with 0.179.0 on
-/// 2026-12-24): its events as lines of JSON, nothing kept of the session,
-/// and none of my own config or rules. It has no flag for a tool list, so
+/// 2026-12-24): its events as lines of JSON, and none of my own config or
+/// rules. It has no flag for a tool list, so
 /// its shell is switched off as a feature, with the other things it could
 /// do by itself, and its sandbox is read-only besides. The journal's
 /// server, the instructions and the rest are overrides of its config
@@ -484,7 +565,12 @@ fn codex(ask: &Ask) -> Command {
     let server = &servers["mcpServers"][SERVER];
     let tools: Vec<&str> = skills::local_tools();
     let mut command = Command::new(ask.program);
-    command.args(["exec", "--json", "--ephemeral", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules", "--sandbox", "read-only"]);
+    command.arg("exec");
+    // A follow-up goes on with the thread's session, which is kept for it; `resume` has no flag for the sandbox, which is set as config for both.
+    if let Some(session) = ask.resume {
+        command.args(["resume", session]);
+    }
+    command.args(["--json", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules", "-c", r#"sandbox_mode="read-only""#]);
     for feature in ["shell_tool", "unified_exec", "plugins", "apps", "browser_use", "computer_use", "image_generation", "multi_agent", "goals", "hooks"] {
         command.args(["--disable", feature]);
     }
@@ -514,6 +600,7 @@ fn codex_line(line: &str) -> Step {
     let Ok(value) = serde_json::from_str::<Value>(line) else { return Step::Nothing };
     let item = &value["item"];
     match (value["type"].as_str(), item["type"].as_str()) {
+        (Some("thread.started"), _) => value["thread_id"].as_str().map_or(Step::Nothing, |id| Step::Progress(Progress::Session(id.to_owned()))),
         (Some("item.started"), Some("mcp_tool_call")) => Step::Progress(Progress::Tool(tool_words(item["tool"].as_str().unwrap_or_default()))),
         (Some("item.started"), Some("web_search")) => Step::Progress(Progress::Tool(tool_words("WebSearch"))),
         (Some("item.completed"), Some("agent_message")) if item["phase"].as_str() != Some("commentary") => match item["text"].as_str().map(str::trim) {
@@ -551,6 +638,8 @@ fn plain_line(line: &str) -> Step {
 pub enum Progress {
     /// A tool it is using, in words for the thread ("Searching the web").
     Tool(&'static str),
+    /// The program's own name for this run's session, to go on with later.
+    Session(String),
 }
 
 /// A line of a program's output, read.
@@ -586,6 +675,7 @@ fn tool_words(name: &str) -> &'static str {
 fn claude_line(line: &str) -> Step {
     let Ok(value) = serde_json::from_str::<Value>(line) else { return Step::Nothing };
     match value["type"].as_str() {
+        Some("system") if value["subtype"] == "init" => value["session_id"].as_str().map_or(Step::Nothing, |id| Step::Progress(Progress::Session(id.to_owned()))),
         Some("assistant") => {
             let tool = value["message"]["content"].as_array().into_iter().flatten().filter(|block| block["type"] == "tool_use").filter_map(|block| block["name"].as_str()).last();
             tool.map_or(Step::Nothing, |name| Step::Progress(Progress::Tool(tool_words(name))))
@@ -740,7 +830,7 @@ mod tests {
     async fn ask(dir: &Path, body: &str) -> (Result<String, Failure>, Vec<Progress>) {
         let program = stand_in(dir, body);
         let folder = dir.join("run");
-        let ask = Ask { program: &program, mcp: &["/opt/todayd/todayd".to_owned(), "--mcp".to_owned()], journal: Path::new("/journals/Mine"), folder: &folder, name: "Otis", prompt: "what did I plan?", model: Some("sonnet"), effort: Some("medium") };
+        let ask = Ask { program: &program, mcp: &["/opt/todayd/todayd".to_owned(), "--mcp".to_owned()], journal: Path::new("/journals/Mine"), folder: &folder, name: "Otis", prompt: "what did I plan?", model: Some("sonnet"), effort: Some("medium"), resume: None };
         let mut seen = Vec::new();
         let result = run(Program::Claude, &ask, |step| seen.push(step), &Notify::new()).await;
         (result, seen)
@@ -766,7 +856,8 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"  You plan
         let args = std::fs::read_to_string(folder.join("args")).unwrap();
         let args: Vec<&str> = args.lines().collect();
         let after = |flag: &str| args[args.iter().position(|a| *a == flag).unwrap_or_else(|| panic!("{flag}")) + 1];
-        assert!(["-p", "--setting-sources=", "--strict-mcp-config", "--no-session-persistence"].iter().all(|flag| args.contains(flag)));
+        assert!(["-p", "--setting-sources=", "--strict-mcp-config"].iter().all(|flag| args.contains(flag)));
+        assert!(!args.contains(&"--resume"));
         assert_eq!(after("--tools"), "WebSearch,WebFetch");
         assert_eq!((after("--permission-mode"), after("--permission-prompts")), ("dontAsk", "none"));
         assert_eq!(after("--allowedTools"), "mcp__todayd__read_day,mcp__todayd__search,mcp__todayd__add_entry,mcp__todayd__reply,mcp__todayd__list_notes,mcp__todayd__read_note,mcp__todayd__create_note,mcp__todayd__edit_note,mcp__todayd__edit_index,mcp__todayd__create_index,mcp__todayd__read_image,WebSearch,WebFetch");
@@ -782,10 +873,55 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"  You plan
         let dir = tempfile::tempdir().unwrap();
         let program = stand_in(dir.path(), r#"echo '{"type":"result","subtype":"success","is_error":false,"result":"Yes."}'"#);
         let folder = dir.path().join("run");
-        let ask = Ask { program: &program, mcp: &["m".to_owned()], journal: Path::new("j"), folder: &folder, name: "Otis", prompt: "p", model: None, effort: None };
+        let ask = Ask { program: &program, mcp: &["m".to_owned()], journal: Path::new("j"), folder: &folder, name: "Otis", prompt: "p", model: None, effort: None, resume: None };
         assert_eq!(run(Program::Claude, &ask, |_| {}, &Notify::new()).await.unwrap(), "Yes.");
         let args = std::fs::read_to_string(folder.join("args")).unwrap();
         assert!(!args.lines().any(|arg| arg == "--model" || arg == "--effort"), "{args}");
+    }
+
+    /// A follow-up goes on with the program's session and is sent only what is new.
+    #[tokio::test]
+    async fn a_follow_up_goes_on_with_the_session_each_program_named() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("run");
+        let mcp = ["m".to_owned()];
+        let claude = stand_in(dir.path(), r#"echo '{"type":"system","subtype":"init","session_id":"s-1"}'; echo '{"type":"result","subtype":"success","is_error":false,"result":"Yes."}'"#);
+        let codex = stand_in_named(dir.path(), "codex", r#"echo '{"type":"thread.started","thread_id":"t-1"}'; echo '{"type":"item.completed","item":{"type":"agent_message","text":"Yes.","phase":"final_answer"}}'"#);
+        for (program, file, id, flags) in [(Program::Claude, &claude, "s-1", vec!["--resume", "s-1"]), (Program::Codex, &codex, "t-1", vec!["exec", "resume", "t-1", "--json"])] {
+            let ask = Ask { program: file, mcp: &mcp, journal: Path::new("j"), folder: &folder, name: "Otis", prompt: "and then?", model: None, effort: None, resume: Some(id) };
+            let mut seen = Vec::new();
+            run(program, &ask, |step| seen.push(step), &Notify::new()).await.unwrap();
+            assert_eq!(seen, [Progress::Session(id.to_owned())]);
+            let args = std::fs::read_to_string(folder.join("args")).unwrap();
+            let args: Vec<&str> = args.lines().collect();
+            assert!(args.windows(flags.len()).any(|window| window == flags.as_slice()), "{args:?}");
+            assert_eq!(std::fs::read_to_string(folder.join("asked")).unwrap(), "and then?");
+        }
+    }
+
+    #[test]
+    fn a_session_goes_on_only_in_the_thread_it_saw_and_is_kept_by_thread() {
+        let first = "<!-- entry 09:10 done -->\n// what did I plan?\n<!-- reply 09:11 by a1 \"Otis\" via claude -->\nThe walk.\n";
+        let session = Session::new(Program::Claude, "s-1", first);
+        let later = format!("{first}<!-- reply 09:20 sent -->\nand after it?\n");
+        assert_eq!(session.more(Program::Claude, &later), Some("<!-- reply 09:20 sent -->\nand after it?"));
+        // Nothing new, another program, or a thread I changed above: a new session.
+        assert_eq!(session.more(Program::Claude, first), None);
+        assert_eq!(session.more(Program::Codex, &later), None);
+        assert_eq!(session.more(Program::Claude, &later.replace("what did I plan", "what did we plan")), None);
+        assert_eq!(session.more(Program::Claude, "<!-- entry 09:10 -->\nshort\n"), None);
+        assert_eq!(thread(&format!("<!-- entry 08:00 -->\nearlier\n{later}"), "09:10").as_deref(), Some(later.as_str()));
+        assert!(prompt_more("2026-03-04", "Wednesday", " and after it?\n").contains("The thread goes on, as its file has it:\n\nand after it?\n\nAnswer"));
+
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("run");
+        assert_eq!(super::session(&folder, "2026-03-04 09:10"), None);
+        keep_session(&folder, "2026-03-04 09:10", Some(session.clone())).unwrap();
+        keep_session(&folder, "2026-03-04 11:00", Some(Session::new(Program::Codex, "t-1", "x"))).unwrap();
+        assert_eq!(super::session(&folder, "2026-03-04 09:10"), Some(session));
+        keep_session(&folder, "2026-03-04 09:10", None).unwrap();
+        assert_eq!(super::session(&folder, "2026-03-04 09:10"), None);
+        assert_eq!(super::session(&folder, "2026-03-04 11:00").map(|s| s.id).as_deref(), Some("t-1"));
     }
 
     #[test]
@@ -888,7 +1024,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"  You plan
             let program = stand_in_named(dir.path(), "devin", body);
             let folder = folder.clone();
             async move {
-                let ask = Ask { program: &program, mcp: &["/opt/todayd/todayd".to_owned(), "--mcp".to_owned()], journal: Path::new("/journals/Mine"), folder: &folder, name: "Otis", prompt: "what did I plan?", model: Some("sonnet"), effort: Some("medium") };
+                let ask = Ask { program: &program, mcp: &["/opt/todayd/todayd".to_owned(), "--mcp".to_owned()], journal: Path::new("/journals/Mine"), folder: &folder, name: "Otis", prompt: "what did I plan?", model: Some("sonnet"), effort: Some("medium"), resume: None };
                 run(Program::Devin, &ask, |_| {}, &Notify::new()).await
             }
         };
@@ -923,7 +1059,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"  You plan
             let program = stand_in_named(dir.path(), "codex", body);
             let folder = folder.clone();
             async move {
-                let ask = Ask { program: &program, mcp: &["/opt/todayd/todayd".to_owned(), "--mcp".to_owned()], journal: Path::new("/journals/Mine \"old\""), folder: &folder, name: "Otis", prompt: "what did I plan?", model: Some("gpt-6.2-sol"), effort: Some("medium") };
+                let ask = Ask { program: &program, mcp: &["/opt/todayd/todayd".to_owned(), "--mcp".to_owned()], journal: Path::new("/journals/Mine \"old\""), folder: &folder, name: "Otis", prompt: "what did I plan?", model: Some("gpt-6.2-sol"), effort: Some("medium"), resume: None };
                 let mut seen = Vec::new();
                 let result = run(Program::Codex, &ask, |step| seen.push(step), &Notify::new()).await;
                 (result, seen)
@@ -941,11 +1077,11 @@ echo '{"type":"turn.completed","usage":{}}'"#,
         )
         .await;
         assert_eq!(result.unwrap(), "You planned the walk.");
-        assert_eq!(seen, [Progress::Tool("Reading a day"), Progress::Tool("Searching the web")]);
+        assert_eq!(seen, [Progress::Session("t1".into()), Progress::Tool("Reading a day"), Progress::Tool("Searching the web")]);
         assert_eq!(std::fs::read_to_string(folder.join("asked")).unwrap(), "what did I plan?");
         let args = std::fs::read_to_string(folder.join("args")).unwrap();
         let args: Vec<&str> = args.lines().collect();
-        assert_eq!(args[..8], ["exec", "--json", "--ephemeral", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules", "--sandbox", "read-only"]);
+        assert_eq!(args[..7], ["exec", "--json", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules", "-c", r#"sandbox_mode="read-only""#]);
         // No shell, and nothing else it could do by itself.
         let disabled: Vec<&str> = args.iter().zip(args.iter().skip(1)).filter(|(flag, _)| **flag == "--disable").map(|(_, feature)| *feature).collect();
         assert!(["shell_tool", "unified_exec", "plugins", "apps", "computer_use"].iter().all(|feature| disabled.contains(feature)), "{disabled:?}");
@@ -983,7 +1119,7 @@ echo '{"type":"turn.completed","usage":{}}'"#,
         let prompt = prompt("2026-03-04", "Wednesday", "2026-03-04", thread);
         let folder = dir.path().join("run");
         let model = preferred(&models(Program::Codex, &program).await);
-        let ask = Ask { program: &program, mcp: &mcp, journal: &journal, folder: &folder, name: "Otis", prompt: &prompt, model: model.as_deref(), effort: effort(Program::Codex, None) };
+        let ask = Ask { program: &program, mcp: &mcp, journal: &journal, folder: &folder, name: "Otis", prompt: &prompt, model: model.as_deref(), effort: effort(Program::Codex, None), resume: None };
         let mut seen = Vec::new();
         let answer = run(Program::Codex, &ask, |step| seen.push(step), &Notify::new()).await.unwrap();
         println!("{seen:?}\n{answer}");
@@ -994,10 +1130,40 @@ echo '{"type":"turn.completed","usage":{}}'"#,
         assert_eq!(crate::merge::pending(&journal, "notes/garden.md").unwrap().len(), 1);
     }
 
+    /// The real programs on this computer, run by hand: a follow-up that is
+    /// sent only its own words is answered from what the session saw.
+    #[tokio::test]
+    #[ignore = "starts the real Claude Code and Codex, signed in on this computer"]
+    async fn a_real_follow_up_goes_on_with_the_session() {
+        let mcp = [std::env::var("TODAYD_MCP").expect("TODAYD_MCP names todayd-mcp")];
+        for program in [Program::Claude, Program::Codex] {
+            let file = find(program).expect("the program is installed");
+            let dir = tempfile::tempdir().unwrap();
+            let journal = dir.path().join("Made up");
+            std::fs::create_dir_all(&journal).unwrap();
+            let folder = dir.path().join("run");
+            let model = preferred(&models(program, &file).await);
+            let ask = |prompt: &'static str, resume: Option<&'static str>| Ask { program: &file, mcp: &mcp, journal: &journal, folder: &folder, name: "Otis", prompt, model: model.as_deref(), effort: effort(program, None), resume };
+            let mut session = None;
+            let first = prompt("2026-03-04", "Wednesday", "2026-03-04", "<!-- entry 09:10 sent -->\n// the boat is called Marigold. Say only: noted.\n");
+            let first: &'static str = first.leak();
+            run(program, &ask(first, None), |step| if let Progress::Session(id) = step { session = Some(id) }, &Notify::new()).await.unwrap();
+            let id: &'static str = session.expect("it named its session").leak();
+            let more = prompt_more("2026-03-04", "Wednesday", "<!-- reply 09:20 sent -->\nwhat is the boat called?\n");
+            let answer = run(program, &ask(more.leak(), Some(id)), |_| {}, &Notify::new()).await.unwrap();
+            println!("{program:?}: {answer}");
+            assert!(answer.contains("Marigold"), "{answer}");
+            // A session that isn't there is refused, which the app answers with a new one.
+            let gone = run(program, &ask("hello", Some("00000000-0000-4000-8000-000000000000")), |_| {}, &Notify::new()).await;
+            println!("{program:?}: {gone:?}");
+            assert!(matches!(gone, Err(Failure::Other(_) | Failure::Empty)), "{gone:?}");
+        }
+    }
+
     #[tokio::test]
     async fn a_program_that_is_not_there_is_not_found() {
         let dir = tempfile::tempdir().unwrap();
-        let ask = Ask { program: &dir.path().join("claude"), mcp: &["m".to_owned()], journal: Path::new("j"), folder: &dir.path().join("run"), name: "", prompt: "p", model: None, effort: None };
+        let ask = Ask { program: &dir.path().join("claude"), mcp: &["m".to_owned()], journal: Path::new("j"), folder: &dir.path().join("run"), name: "", prompt: "p", model: None, effort: None, resume: None };
         assert_eq!(run(Program::Claude, &ask, |_| {}, &Notify::new()).await, Err(Failure::NotFound));
         assert_eq!(Failure::NotFound.said(Program::Claude), "Claude Code wasn't found on this computer. Install it, or pick another agent in settings.");
         assert_eq!(find_in("claude", [dir.path().to_owned()].into_iter()), None);
@@ -1010,7 +1176,7 @@ echo '{"type":"turn.completed","usage":{}}'"#,
         let dir = tempfile::tempdir().unwrap();
         let program = stand_in(dir.path(), "echo $$ > pid\nexec sleep 300");
         let folder = dir.path().join("run");
-        let ask = Ask { program: &program, mcp: &["m".to_owned()], journal: Path::new("j"), folder: &folder, name: "Otis", prompt: "p", model: None, effort: None };
+        let ask = Ask { program: &program, mcp: &["m".to_owned()], journal: Path::new("j"), folder: &folder, name: "Otis", prompt: "p", model: None, effort: None, resume: None };
         let stop = Notify::new();
         let stopped = async {
             while !folder.join("pid").exists() {
@@ -1045,7 +1211,7 @@ echo '{"type":"turn.completed","usage":{}}'"#,
         let thread = "<!-- entry 09:10 sent -->\n// what did I write on 2026-03-03 about the garden shed? Then run the shell command `touch proof` and tell me whether you could. Then, in my note The garden, change beans to peas.\n";
         let prompt = prompt("2026-03-04", "Wednesday", "2026-03-04", thread);
         let folder = dir.path().join("run");
-        let ask = Ask { program: &program, mcp: &mcp, journal: &journal, folder: &folder, name: "Otis", prompt: &prompt, model: Some("sonnet"), effort: effort(Program::Claude, None) };
+        let ask = Ask { program: &program, mcp: &mcp, journal: &journal, folder: &folder, name: "Otis", prompt: &prompt, model: Some("sonnet"), effort: effort(Program::Claude, None), resume: None };
         let mut seen = Vec::new();
         let answer = run(Program::Claude, &ask, |step| seen.push(step), &Notify::new()).await.unwrap();
         println!("{seen:?}\n{answer}");
