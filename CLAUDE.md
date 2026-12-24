@@ -10,7 +10,7 @@ The name reads as "today daemon". The theme of the app and its backend services 
 - Where logic could live in Rust or in the webview, put it in Rust (`core/` is shared by the app and the pod).
 - A change comes with its tests: Rust tests beside the code or in `tests/`, editor tests in `src/*.test.ts(x)` (Vitest).
 - Test data is made up. Nothing from a real journal, account or deployment goes into the repository: no real names, addresses, pod names or hosts.
-- Comments that cite `docs/…` point at the project's working notes, which are not in this repository.
+- The design notes are in `docs/`: `architecture.md` first, then the area the change touches; update them when structure or rules change. A comment or note that cites a `docs/…` file that is not there points at notes kept privately (the service's operation, the security reviews, the day-to-day status).
 
 ## Layout
 
@@ -21,6 +21,7 @@ The name reads as "today daemon". The theme of the app and its backend services 
 | `pod/` | The pod: the server a person's devices sync through, and its agent |
 | `pod/aws-nitro/` | A pod in a sandbox its host can't read: the guest's init, the host's session service and router, and what builds the image |
 | `mcp/` | An MCP server over a journal's files |
+| `docs/` | The design notes: `architecture.md` (overview and the rules that hold everywhere), `areas/` (one file per area: how it works and why), `decisions.md`, `use-cases.md`, `epics/` (the stories behind what was built; finished ones in `epics/done/`) |
 
 ## Commands
 

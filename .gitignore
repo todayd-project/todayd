@@ -34,10 +34,6 @@ dist-ssr
 # Rust build output for the workspace (core, src-tauri).
 /target/
 
-# The project's working notes are not in this repository: a link to where
-# they are, for whoever has them.
-/docs
-
 
 # What names this computer's setup (the pod's name): never committed.
 CLAUDE.local.md
