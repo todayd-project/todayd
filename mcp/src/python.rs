@@ -21,11 +21,11 @@
 //!
 //! **Linux**: `bwrap` (bubblewrap), every namespace unshared (`sandbox`,
 //! below, has each argument's reason). **macOS**: `sandbox-exec` with a
-//! profile that denies by default (`profile`); written from Apple's
-//! profile language as documented and NOT YET TRIED on a Mac: until it is,
-//! the check before the tool is offered (`unavailable` runs a program in
-//! the sandbox) is what keeps a wrong profile from mattering, since a
-//! profile too tight starts nothing and the tool stays away.
+//! profile that denies by default (`profile`), tried on macOS 26 with
+//! the Command Line Tools' Python (2026-12-24; the tests at the end run
+//! there). The check before the tool is offered (`unavailable` runs a
+//! program in the sandbox) keeps a profile too tight for some other Mac
+//! from mattering: it starts nothing and the tool stays away.
 //!
 //! Data goes in only as what the agent writes in the code. A chart
 //! (an SVG or PNG left in `output/`) is the one thing that comes out
@@ -353,9 +353,8 @@ fn bwrap_args(python: &Path, run: &Path) -> Vec<std::ffi::OsString> {
 
 // ---------------------------------------------------------------- macOS
 //
-// NOT YET TRIED ON A MAC (written 2026-12-24 on Linux): see the module's
-// first lines. If Python doesn't start under it, `unavailable` says so
-// with Python's own first line of error, and nothing runs.
+// If Python doesn't start under it, `unavailable` says so with Python's
+// own first line of error, and nothing runs.
 
 #[cfg(target_os = "macos")]
 const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
@@ -439,6 +438,9 @@ fn profile(run: &str) -> String {
          (allow file-read* (literal \"/private/etc/localtime\") (literal \"/dev/null\") (literal \"/dev/urandom\") (literal \"/dev/random\"))\n\
          (allow file-write-data (literal \"/dev/null\"))\n\
          (allow file-read-metadata{above})\n\
+         ; The root folder itself, read as a folder: the names in it and no more. Without it Python is\n\
+         ; aborted as it starts, with no word of error (macOS 26).\n\
+         (allow file-read-data (literal \"/\"))\n\
          ; The one folder it can write in.\n\
          (allow file-read* file-write* (subpath \"{run}\"))\n"
     )
@@ -670,5 +672,124 @@ mod tests {
         let said = run(&journal, "2026-03-04", &format!("import os\nos.symlink({:?}, 'output/portrait.svg')\nprint('linked')", mine.join("portrait.svg").to_str().unwrap())).unwrap();
         assert!(said.contains("output/portrait.svg isn't kept: it isn't a file.\n"), "{said}");
         assert!(!journal.root().join("attachments").exists() && mine.join("portrait.svg").exists());
+    }
+}
+
+/// The Mac's sandbox as it is on this computer: these start Apple's
+/// `sandbox-exec` and a Python, and say so and pass where there is none.
+#[cfg(all(test, target_os = "macos"))]
+mod mac_tests {
+    use super::*;
+
+    fn here() -> bool {
+        match unavailable() {
+            None => true,
+            Some(why) => {
+                eprintln!("skipped, no sandbox here: {why}");
+                false
+            }
+        }
+    }
+
+    /// What a program tries, each answered `true` or the error's name.
+    const CAN: &str = "import json, os, socket, subprocess, sys\ndef can(f):\n    try:\n        f()\n        return True\n    except Exception as e:\n        return type(e).__name__\n";
+
+    fn seen(code: &str) -> serde_json::Value {
+        let ran = sandboxed(&format!("{CAN}{code}"), python::TIME_LIMIT, &mut |_| {}).unwrap();
+        serde_json::from_str(ran.out.trim()).unwrap_or_else(|_| panic!("{ran:?}"))
+    }
+
+    /// A journal under my real home folder, where a real one is.
+    fn journal() -> (tempfile::TempDir, Journal) {
+        let home = std::env::var_os("HOME").map(PathBuf::from).filter(|home| home.is_dir());
+        let dir = home.and_then(|home| tempfile::Builder::new().prefix(".todayd-test-").tempdir_in(home).ok()).unwrap_or_else(|| tempfile::tempdir().unwrap());
+        std::fs::create_dir(dir.path().join("journal")).unwrap();
+        let journal = Journal::open(&dir.path().join("journal")).unwrap();
+        (dir, journal)
+    }
+
+    #[test]
+    fn the_profile_refuses_all_but_what_it_names() {
+        let profile = profile("/private/var/folders/x/T/todayd-python-0/run");
+        assert!(profile.starts_with("(version 1)\n(deny default)\n"), "{profile}");
+        assert!(profile.contains("(allow file-read* file-write* (subpath \"/private/var/folders/x/T/todayd-python-0/run\"))\n"));
+        // No rule for the network, and nothing of mine by name: the one folder it reads whole outside the system's is its own.
+        assert!(!profile.contains("network") && !profile.contains("/Users") && !profile.contains("(allow default)"), "{profile}");
+        assert!(profile.contains("(allow file-read-data (literal \"/\"))\n"));
+    }
+
+    #[test]
+    fn a_program_runs_in_a_folder_of_its_own_with_no_input() {
+        if !here() {
+            return;
+        }
+        let (_dir, journal) = journal();
+        let said = run(&journal, "2026-03-04", "import statistics\nprint('mean:', statistics.mean([2, 4, 9]))\nprint('한글')").unwrap();
+        assert_eq!(said, "It ran to the end.\n<output>\nmean: 5\n한글\n</output>\n");
+        assert_eq!(std::fs::read_dir(journal.root()).unwrap().count(), 0);
+        let seen = seen("print(json.dumps({'cwd': os.getcwd(), 'home': os.environ.get('HOME'), 'env': sorted(os.environ), 'files': sorted(os.listdir('.')), 'stdin': sys.stdin.read(), 'sh': can(lambda: subprocess.run(['/bin/sh', '-c', 'true'], check=True))}))");
+        let cwd = seen["cwd"].as_str().unwrap();
+        assert!(cwd.ends_with("/run") && cwd.contains("/todayd-python-") && seen["home"] == cwd, "{seen}");
+        assert_eq!(seen["files"], serde_json::json!(["main.py", "output"]));
+        assert!(seen["env"].as_array().unwrap().iter().all(|key| ["HOME", "LANG", "LC_CTYPE", "PATH", "PWD", "PYTHONIOENCODING", "__CF_USER_TEXT_ENCODING"].contains(&key.as_str().unwrap())), "{seen}");
+        // No input, and no shell to start.
+        assert_eq!((seen["stdin"].as_str(), seen["sh"].as_str()), (Some(""), Some("PermissionError")));
+    }
+
+    #[test]
+    fn it_has_no_network() {
+        if !here() {
+            return;
+        }
+        // A port of this computer's own that answers, and an address outside it.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let seen = seen(&format!("print(json.dumps({{'local': can(lambda: socket.create_connection(('127.0.0.1', {port}), 3)), 'outside': can(lambda: socket.create_connection(('192.0.2.1', 443), 3)), 'name': can(lambda: socket.getaddrinfo('example.com', 443)), 'listen': can(lambda: socket.socket().bind(('127.0.0.1', 0))), 'curl': can(lambda: subprocess.run(['/usr/bin/curl', '-s', 'http://127.0.0.1:{port}/'], check=True))}}))"));
+        for what in ["local", "outside", "name", "listen", "curl"] {
+            assert!(seen[what] != true, "{what}: {seen}");
+        }
+    }
+
+    #[test]
+    fn it_reads_nothing_of_my_home_folder_or_the_journal_and_writes_nowhere_but_its_folder() {
+        if !here() {
+            return;
+        }
+        let (dir, journal) = journal();
+        let day = journal.root().join("2026-03-04.md");
+        std::fs::write(&day, "<!-- entry 09:00 -->\nThe kiln is booked for Friday.\n").unwrap();
+        let home = std::env::var("HOME").unwrap();
+        let outside = dir.path().join("written.txt");
+        let tried = serde_json::json!({ "home": home, "journal": journal.root(), "day": day, "above": dir.path().parent(), "places": [outside, journal.root().join("2026-03-05.md"), "/written.txt", "/tmp/todayd-test-written.txt", "/usr/local/todayd-test-written.txt", "../written.txt"] });
+        let seen = seen(&format!("p = json.loads({:?})\nprint(json.dumps({{'home': can(lambda: os.listdir(p['home'])), 'journal': can(lambda: os.listdir(p['journal'])), 'day': can(lambda: open(p['day']).read()), 'known': can(lambda: os.stat(p['day'])), 'above': can(lambda: os.listdir('..')), 'users': can(lambda: os.listdir('/Users')), 'tmp': can(lambda: os.listdir('/tmp')), 'passwd': can(lambda: open('/etc/passwd').read()), 'wrote': [can(lambda: open(place, 'w').write('x')) for place in p['places']], 'inside': can(lambda: open('more.txt', 'w').write('x')), 'output': can(lambda: open('output/more.txt', 'w').write('x'))}}))", tried.to_string()));
+        for what in ["home", "journal", "day", "known", "above", "users", "tmp", "passwd"] {
+            assert_eq!(seen[what], "PermissionError", "{what}: {seen}");
+        }
+        assert!(seen["wrote"].as_array().unwrap().iter().all(|wrote| wrote != true), "{seen}");
+        assert_eq!((&seen["inside"], &seen["output"]), (&serde_json::json!(true), &serde_json::json!(true)));
+        assert!(!outside.exists() && std::fs::read_dir(journal.root()).unwrap().count() == 1 && !Path::new("/tmp/todayd-test-written.txt").exists());
+    }
+
+    /// Whether a process whose command line holds `mark` is running.
+    fn running(mark: &str) -> bool {
+        Command::new("/usr/bin/pgrep").args(["-f", mark]).output().is_ok_and(|found| found.status.success())
+    }
+
+    #[test]
+    fn a_program_past_its_limit_is_killed_with_what_it_started() {
+        if !here() {
+            return;
+        }
+        let start = Instant::now();
+        let code = "import subprocess, sys, time\nsubprocess.Popen([sys.executable, '-c', 'import time; time.sleep(600) # todayd-test-python-mac-child'])\nprint('started', flush=True)\ntime.sleep(600) # todayd-test-python-mac-late";
+        let ran = sandboxed(code, Duration::from_millis(1500), &mut |_| {}).unwrap();
+        assert!(ran.timed_out && ran.code.is_none() && ran.out == "started\n" && start.elapsed() < Duration::from_secs(8), "{ran:?}");
+        // What it started is no child of ours to wait for: the system takes a moment to end it.
+        let gone = || !running("todayd-test-python-mac-late") && !running("todayd-test-python-mac-child");
+        let waited = Instant::now();
+        while !gone() && waited.elapsed() < Duration::from_secs(3) {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert!(gone(), "left running after {:?}", waited.elapsed());
     }
 }

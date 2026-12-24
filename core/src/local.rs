@@ -1197,7 +1197,8 @@ mod tests {
 
     fn stand_in_named(dir: &Path, name: &str, body: &str) -> PathBuf {
         let file = dir.join(name);
-        std::fs::write(&file, format!("#!/bin/sh\nprintf '%s\\n' \"$@\" > args\ncat > asked\n{body}\n")).unwrap();
+        // `echo` as `printf` has it: a Mac's `sh` makes a new line of the `\n` in what a body echoes, which broke its JSON.
+        std::fs::write(&file, format!("#!/bin/sh\necho() {{ printf '%s\\n' \"$*\"; }}\nprintf '%s\\n' \"$@\" > args\ncat > asked\n{body}\n")).unwrap();
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
         file
     }
