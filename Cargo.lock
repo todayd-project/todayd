@@ -6372,7 +6372,7 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 
 [[package]]
 name = "todayd"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "arboard",
  "base64 0.22.1",
@@ -6406,7 +6406,7 @@ dependencies = [
 
 [[package]]
 name = "todayd-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "argon2",
  "async-trait",
@@ -6446,7 +6446,7 @@ dependencies = [
 
 [[package]]
 name = "todayd-mcp"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -6461,7 +6461,7 @@ dependencies = [
 
 [[package]]
 name = "todayd-nitro-init"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "libc",
  "serde",
@@ -6470,7 +6470,7 @@ dependencies = [
 
 [[package]]
 name = "todayd-nitro-route"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "tempfile",
  "tokio",
@@ -6478,7 +6478,7 @@ dependencies = [
 
 [[package]]
 name = "todayd-nitro-session"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "axum",
@@ -6491,7 +6491,7 @@ dependencies = [
 
 [[package]]
 name = "todayd-pod"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "aws-lc-rs",
