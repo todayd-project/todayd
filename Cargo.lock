@@ -6377,15 +6377,19 @@ dependencies = [
  "arboard",
  "base64 0.22.1",
  "chrono",
+ "flate2",
  "image",
  "jni 0.22.4",
  "keyring",
  "pulldown-cmark",
  "qrcode",
+ "reqwest",
  "rustls-platform-verifier",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "spellbook",
+ "tar",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
@@ -6443,12 +6447,14 @@ dependencies = [
 name = "todayd-mcp"
 version = "0.2.0"
 dependencies = [
+ "async-trait",
  "base64 0.22.1",
  "chrono",
  "image",
  "serde_json",
  "tempfile",
  "todayd-core",
+ "tokio",
 ]
 
 [[package]]

@@ -37,7 +37,7 @@ use todayd_core::{
 };
 use tokio::sync::Notify;
 
-use crate::{AppState, config_dir, pod, prefs};
+use crate::{AppState, config_dir, meaning, pod, prefs};
 
 /// The program that answers in this computer's local journals: its id
 /// (`claude`), or nothing for none.
@@ -221,6 +221,10 @@ async fn answer(app: &AppHandle, journal: &Journal, date: &str, program: Program
             // The thread's day in outline, or its note, as the pod's agent is given them with every reply: whole to a new session, what changed to one that goes on.
             let note = notes::threads_of(date).is_some();
             day = given(journal, date, &asked.created);
+            // Search by meaning, if it is on for this journal: the model is up before the program starts and
+            // isn't stopped for being idle while this is held, to the run's end (meaning.rs).
+            let embedding = meaning::for_run(app, journal.root()).await;
+            let meant = embedding.as_ref().map(|model| (model.url.as_str(), model.vectors.as_path()));
             let mut tools: Vec<String> = Vec::new();
             let mut progress = |step| match step {
                 // What it does now, once while it goes on doing it.
@@ -236,7 +240,7 @@ async fn answer(app: &AppHandle, journal: &Journal, date: &str, program: Program
             if let Some((kept, more)) = more {
                 let since = kept.since(&day, &asked.created);
                 let prompt = if note { local::prompt_more_note(&today, &weekday, &since, more) } else { local::prompt_more(&today, &weekday, &since, more) };
-                let ask = Ask { program: &file, mcp: &mcp, journal: journal.root(), folder: &folder, name, prompt: &prompt, model: model.as_deref(), effort, resume: Some(&kept.id) };
+                let ask = Ask { program: &file, mcp: &mcp, journal: journal.root(), folder: &folder, name, prompt: &prompt, model: model.as_deref(), effort, resume: Some(&kept.id), meaning: meant };
                 // A session that is gone, or refused, is no failure of the ask: the thread is sent whole to a new one.
                 result = Some(local::run(program, &ask, &mut progress, stop).await).filter(|result| !matches!(result, Err(Failure::Other(_) | Failure::Empty)));
             }
@@ -244,7 +248,7 @@ async fn answer(app: &AppHandle, journal: &Journal, date: &str, program: Program
                 Some(result) => result,
                 None => {
                     let prompt = if note { local::prompt_note(&today, &weekday, &day, &asked.thread) } else { local::prompt(&today, &weekday, date, &day, &asked.thread) };
-                    let ask = Ask { program: &file, mcp: &mcp, journal: journal.root(), folder: &folder, name, prompt: &prompt, model: model.as_deref(), effort, resume: None };
+                    let ask = Ask { program: &file, mcp: &mcp, journal: journal.root(), folder: &folder, name, prompt: &prompt, model: model.as_deref(), effort, resume: None, meaning: meant };
                     local::run(program, &ask, &mut progress, stop).await
                 }
             }

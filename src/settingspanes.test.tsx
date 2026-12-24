@@ -46,6 +46,7 @@ vi.mock("./api", () => ({
   isApiError: () => false,
   onPodSynced: () => Promise.resolve(() => {}),
   onPodWork: () => Promise.resolve(() => {}),
+  onMeaningStatus: () => Promise.resolve(() => {}),
 }));
 const { Settings } = await import("./Settings");
 

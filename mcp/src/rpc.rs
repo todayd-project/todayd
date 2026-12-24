@@ -22,6 +22,9 @@ pub struct Server {
     /// change goes the same way (`template::propose`), and the name is
     /// whose an addendum and a suggestion for a day are.
     pub drafts: Option<String>,
+    /// Search by meaning, when the app runs its model for this journal
+    /// (`--meaning`, `--vectors`); `None` searches by words only.
+    pub meaning: Option<read::Meaning>,
 }
 
 /// The most results a search gives of each kind, and how many when the
@@ -174,7 +177,7 @@ fn propose_delete(server: &Server, args: &Value) -> Result<String, String> {
 fn search(server: &Server, args: &Value) -> Result<String, String> {
     let query = text(args, "query").ok_or("`query` is missing.")?;
     let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(SEARCH_USUAL).clamp(1, SEARCH_MOST);
-    read::search(&server.journal, &server.cache, query, limit as usize)
+    read::search(&server.journal, &server.cache, server.meaning.as_ref(), query, limit as usize)
 }
 
 fn edit_note(server: &Server, args: &Value) -> Result<String, String> {
@@ -259,7 +262,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("journal");
         fs::create_dir(&root).unwrap();
-        let server = Server { journal: Journal::open(&root).unwrap(), cache: dir.path().join("cache"), drafts: None };
+        let server = Server { journal: Journal::open(&root).unwrap(), cache: dir.path().join("cache"), drafts: None, meaning: None };
         (dir, server)
     }
 
@@ -492,6 +495,30 @@ mod tests {
         assert!(call("propose_template_change", json!({ "text": "<!-- section today -->\n## This day\n" })).starts_with("Drafted."));
         assert_eq!(fs::read_to_string(root.join(todayd_core::template::DIR).join("daily.md")).unwrap(), template);
         assert_eq!(todayd_core::merge::pending(&root, ".todayd/templates/daily.md").unwrap().len(), 1);
+    }
+
+    /// A local journal's run, with the app's model up: the tool's answer
+    /// holds what was found by meaning, and without the model the words'.
+    #[test]
+    fn a_search_call_finds_by_meaning_when_the_server_is_given_the_model() {
+        use std::sync::Arc;
+        let (dir, mut server) = server();
+        let root = server.journal.root().to_owned();
+        fs::write(root.join("2026-11-18.md"), "<!-- entry 08:00 -->\notis stayed at the vet again\n\n<!-- entry 09:00 -->\ncoffee and code in the morning\n").unwrap();
+        let vectors = dir.path().join("vectors");
+        let fake = Arc::new(read::fake::Fake::default());
+        assert_eq!(read::fake::index(&fake, &root, &vectors), 1);
+        let search = |server: &Server| {
+            let answer = ask(server, json!({ "jsonrpc": "2.0", "id": 11, "method": "tools/call", "params": { "name": "search", "arguments": { "query": "dog veterinarian" } } }));
+            assert_eq!(answer["result"]["isError"], false, "{answer}");
+            answer["result"]["content"][0]["text"].as_str().unwrap().to_owned()
+        };
+        assert_eq!(search(&server), "Nothing found.\n(By words only.)");
+        server.meaning = Some(read::Meaning::new(fake.clone(), vectors).unwrap());
+        assert_eq!(search(&server), "In the days (read one with `read_day`):\n- 2026-11-18, entry 08:00 (related: found by meaning, with none of the words): otis stayed at the vet again\n");
+        // The model gone in the middle of a run: the words, and no error.
+        fake.down.store(true, std::sync::atomic::Ordering::SeqCst);
+        assert_eq!(search(&server), "Nothing found.\n(By words only: search by meaning didn't answer.)");
     }
 
     #[test]

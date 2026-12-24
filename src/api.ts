@@ -1444,6 +1444,10 @@ export const api = {
   localAgentSettings: () => invoke<LocalAgentSettings>("local_agent_settings"),
   /** What that agent can do in a local journal, and the titles of what needs a pod (the words are Rust's). */
   localAgentAbilities: () => invoke<LocalAbilities>("local_agent_abilities"),
+  /** Search by meaning in a local journal, on this computer: the switch and how far its download is (meaning.rs). */
+  meaningSettings: () => invoke<MeaningSettings>("meaning_settings"),
+  /** Turns it on or off. On, the model is downloaded and run only while a local journal is open. */
+  meaningSet: (on: boolean) => invoke<MeaningSettings>("meaning_set", { on }),
   /** Picks the program (`null`: none) and names the agent. */
   localAgentSet: (program: string | null, name: string, more?: { model?: string; effort?: string }) => invoke<LocalAgentSettings>("local_agent_set", { program, name, ...more }),
   /** Starts the picked program on each request of the day `date` that was sent. Nothing for a pod's journal. */
@@ -1583,6 +1587,8 @@ export type Joined = { pod: string; address: string; opened: boolean; why: strin
 /** One thing a local journal's agent can do: what it is for, how it is done there, and the part that needs a pod. */
 export type LocalAbility = { title: string; short: string; here: string; pod_only: string };
 export type LocalAbilities = { works: LocalAbility[]; pod: string[] };
+/** Search by meaning on this computer: whether it can run here, the switch, and a line on how far it is (`failed`: on what went wrong). */
+export type MeaningSettings = { offered: boolean; on: boolean; line: string; failed: boolean };
 
 export type DevicePod = { address: string; name: string; device: string; private: boolean; hosted?: boolean; insecure: boolean; journals: number };
 
@@ -1659,6 +1665,11 @@ export type UpdateStatus = {
   /** The newer version found. */
   version: string | null;
 };
+
+/** Calls `onStatus` each time search by meaning on this computer moves on (a download's progress, ready, failed), until the returned promise's function is called. */
+export function onMeaningStatus(onStatus: (status: MeaningSettings) => void): Promise<() => void> {
+  return listen<MeaningSettings>("meaning-status", ({ payload }) => onStatus(payload));
+}
 
 /** Calls `onStatus` each time the app's update moves on (`update`), until the returned promise's function is called. */
 export function onUpdate(onStatus: (status: UpdateStatus) => void): Promise<() => void> {

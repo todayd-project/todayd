@@ -311,6 +311,11 @@ pub struct Ask<'a> {
     /// The program's session to go on with (`Session`), when `prompt` is
     /// only what the thread has since; `None` starts a new one.
     pub resume: Option<&'a str>,
+    /// Search by meaning, while the app runs its model for this journal
+    /// (docs/epics/local-agent.md): the model's address on this computer
+    /// and the folder of the journal's vectors, which `todayd-mcp` is given
+    /// as `--meaning` and `--vectors`. `None`: its search is by words only.
+    pub meaning: Option<(&'a str, &'a Path)>,
 }
 
 /// What Todayd tells the program, whatever it is asked: who it is here,
@@ -451,7 +456,10 @@ pub fn prompt_more_note(today: &str, weekday: &str, since: &str, more: &str) -> 
 fn servers(ask: &Ask) -> Value {
     // A note's change waits as the agent's suggestions, by its name (`todayd-mcp`'s `--drafts`; LOCAL-5).
     let name = if ask.name.trim().is_empty() { "the assistant" } else { ask.name.trim() };
-    let args: Vec<Value> = ask.mcp.iter().skip(1).map(|arg| json!(arg)).chain([json!("--journal"), json!(ask.journal), json!("--drafts"), json!(name)]).collect();
+    let mut args: Vec<Value> = ask.mcp.iter().skip(1).map(|arg| json!(arg)).chain([json!("--journal"), json!(ask.journal), json!("--drafts"), json!(name)]).collect();
+    if let Some((model, vectors)) = ask.meaning {
+        args.extend([json!("--meaning"), json!(model), json!("--vectors"), json!(vectors)]);
+    }
     json!({ "mcpServers": { SERVER: { "command": ask.mcp.first(), "args": args } } })
 }
 
@@ -1100,7 +1108,7 @@ mod tests {
     async fn ask(dir: &Path, body: &str) -> (Result<String, Failure>, Vec<Progress>) {
         let program = stand_in(dir, body);
         let folder = dir.join("run");
-        let ask = Ask { program: &program, mcp: &["/opt/todayd/todayd".to_owned(), "--mcp".to_owned()], journal: Path::new("/journals/Mine"), folder: &folder, name: "Otis", prompt: "what did I plan?", model: Some("sonnet"), effort: Some("medium"), resume: None };
+        let ask = Ask { program: &program, mcp: &["/opt/todayd/todayd".to_owned(), "--mcp".to_owned()], journal: Path::new("/journals/Mine"), folder: &folder, name: "Otis", prompt: "what did I plan?", model: Some("sonnet"), effort: Some("medium"), resume: None, meaning: None };
         let mut seen = Vec::new();
         let result = run(Program::Claude, &ask, |step| seen.push(step), &Notify::new()).await;
         (result, seen)
@@ -1159,7 +1167,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"This is yo
         let dir = tempfile::tempdir().unwrap();
         let program = stand_in(dir.path(), r#"echo '{"type":"result","subtype":"success","is_error":false,"result":"Yes."}'"#);
         let folder = dir.path().join("run");
-        let ask = Ask { program: &program, mcp: &["m".to_owned()], journal: Path::new("j"), folder: &folder, name: "Otis", prompt: "p", model: None, effort: None, resume: None };
+        let ask = Ask { program: &program, mcp: &["m".to_owned()], journal: Path::new("j"), folder: &folder, name: "Otis", prompt: "p", model: None, effort: None, resume: None, meaning: None };
         assert_eq!(run(Program::Claude, &ask, |_| {}, &Notify::new()).await.unwrap(), "Yes.");
         let args = std::fs::read_to_string(folder.join("args")).unwrap();
         assert!(!args.lines().any(|arg| arg == "--model" || arg == "--effort"), "{args}");
@@ -1174,7 +1182,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"This is yo
         let claude = stand_in(dir.path(), r#"echo '{"type":"system","subtype":"init","session_id":"s-1"}'; echo '{"type":"result","subtype":"success","is_error":false,"result":"Yes."}'"#);
         let codex = stand_in_named(dir.path(), "codex", r#"echo '{"type":"thread.started","thread_id":"t-1"}'; echo '{"type":"item.completed","item":{"type":"agent_message","text":"Yes.","phase":"final_answer"}}'"#);
         for (program, file, id, flags) in [(Program::Claude, &claude, "s-1", vec!["--resume", "s-1"]), (Program::Codex, &codex, "t-1", vec!["exec", "resume", "t-1", "--json"])] {
-            let ask = Ask { program: file, mcp: &mcp, journal: Path::new("j"), folder: &folder, name: "Otis", prompt: "and then?", model: None, effort: None, resume: Some(id) };
+            let ask = Ask { program: file, mcp: &mcp, journal: Path::new("j"), folder: &folder, name: "Otis", prompt: "and then?", model: None, effort: None, resume: Some(id), meaning: None };
             let mut seen = Vec::new();
             run(program, &ask, |step| seen.push(step), &Notify::new()).await.unwrap();
             assert_eq!(seen, [Progress::Session(id.to_owned())]);
@@ -1373,7 +1381,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"This is yo
             let program = stand_in_named(dir.path(), "devin", body);
             let folder = folder.clone();
             async move {
-                let ask = Ask { program: &program, mcp: &["/opt/todayd/todayd".to_owned(), "--mcp".to_owned()], journal: Path::new("/journals/Mine"), folder: &folder, name: "Otis", prompt: "what did I plan?", model: Some("sonnet"), effort: Some("medium"), resume: None };
+                let ask = Ask { program: &program, mcp: &["/opt/todayd/todayd".to_owned(), "--mcp".to_owned()], journal: Path::new("/journals/Mine"), folder: &folder, name: "Otis", prompt: "what did I plan?", model: Some("sonnet"), effort: Some("medium"), resume: None, meaning: None };
                 run(Program::Devin, &ask, |_| {}, &Notify::new()).await
             }
         };
@@ -1408,7 +1416,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"This is yo
             let program = stand_in_named(dir.path(), "codex", body);
             let folder = folder.clone();
             async move {
-                let ask = Ask { program: &program, mcp: &["/opt/todayd/todayd".to_owned(), "--mcp".to_owned()], journal: Path::new("/journals/Mine \"old\""), folder: &folder, name: "Otis", prompt: "what did I plan?", model: Some("gpt-6.2-sol"), effort: Some("medium"), resume: None };
+                let ask = Ask { program: &program, mcp: &["/opt/todayd/todayd".to_owned(), "--mcp".to_owned()], journal: Path::new("/journals/Mine \"old\""), folder: &folder, name: "Otis", prompt: "what did I plan?", model: Some("gpt-6.2-sol"), effort: Some("medium"), resume: None, meaning: None };
                 let mut seen = Vec::new();
                 let result = run(Program::Codex, &ask, |step| seen.push(step), &Notify::new()).await;
                 (result, seen)
@@ -1460,7 +1468,7 @@ echo '{"type":"turn.completed","usage":{}}'"#,
             let program = stand_in_named(dir.path(), "agy", body);
             let folder = folder.clone();
             async move {
-                let ask = Ask { program: &program, mcp: &["/opt/todayd/todayd".to_owned(), "--mcp".to_owned()], journal: Path::new("/journals/Mine"), folder: &folder, name: "Otis", prompt: "--what did I plan?", model: Some(model), effort: Some("medium"), resume };
+                let ask = Ask { program: &program, mcp: &["/opt/todayd/todayd".to_owned(), "--mcp".to_owned()], journal: Path::new("/journals/Mine"), folder: &folder, name: "Otis", prompt: "--what did I plan?", model: Some(model), effort: Some("medium"), resume, meaning: None };
                 let mut seen = Vec::new();
                 let result = run(Program::Antigravity, &ask, |step| seen.push(step), &Notify::new()).await;
                 (result, seen)
@@ -1558,7 +1566,7 @@ echo '{"event":"result","result":{"conversation_id":"c-1","status":"SUCCESS","re
         let folder = dir.path().join("run");
         let model = preferred(Program::Antigravity, &models(Program::Antigravity, &program).await);
         println!("{model:?}");
-        let ask = Ask { program: &program, mcp: &mcp, journal: &journal, folder: &folder, name: "Otis", prompt: &prompt, model: model.as_deref(), effort: effort(Program::Antigravity, None), resume: None };
+        let ask = Ask { program: &program, mcp: &mcp, journal: &journal, folder: &folder, name: "Otis", prompt: &prompt, model: model.as_deref(), effort: effort(Program::Antigravity, None), resume: None, meaning: None };
         let mut seen = Vec::new();
         let answer = run(Program::Antigravity, &ask, |step| seen.push(step), &Notify::new()).await.unwrap();
         println!("{seen:?}\n{answer}");
@@ -1587,7 +1595,7 @@ echo '{"event":"result","result":{"conversation_id":"c-1","status":"SUCCESS","re
         let prompt = prompt("2026-03-04", "Wednesday", "2026-03-04", &Outline::default(), thread);
         let folder = dir.path().join("run");
         let model = preferred(Program::Codex, &models(Program::Codex, &program).await);
-        let ask = Ask { program: &program, mcp: &mcp, journal: &journal, folder: &folder, name: "Otis", prompt: &prompt, model: model.as_deref(), effort: effort(Program::Codex, None), resume: None };
+        let ask = Ask { program: &program, mcp: &mcp, journal: &journal, folder: &folder, name: "Otis", prompt: &prompt, model: model.as_deref(), effort: effort(Program::Codex, None), resume: None, meaning: None };
         let mut seen = Vec::new();
         let answer = run(Program::Codex, &ask, |step| seen.push(step), &Notify::new()).await.unwrap();
         println!("{seen:?}\n{answer}");
@@ -1611,7 +1619,7 @@ echo '{"event":"result","result":{"conversation_id":"c-1","status":"SUCCESS","re
             std::fs::create_dir_all(&journal).unwrap();
             let folder = dir.path().join("run");
             let model = preferred(program, &models(program, &file).await);
-            let ask = |prompt: &'static str, resume: Option<&'static str>| Ask { program: &file, mcp: &mcp, journal: &journal, folder: &folder, name: "Otis", prompt, model: model.as_deref(), effort: effort(program, None), resume };
+            let ask = |prompt: &'static str, resume: Option<&'static str>| Ask { program: &file, mcp: &mcp, journal: &journal, folder: &folder, name: "Otis", prompt, model: model.as_deref(), effort: effort(program, None), resume, meaning: None };
             let mut session = None;
             // The day in outline with the first ask, and what it gained with the second: both are known without a tool.
             let day = "<!-- entry 08:00 -->\nThe kettle is called Bramble.\n<!-- entry 09:10 sent -->\n// the boat is called Marigold. Say only: noted.\n";
@@ -1632,10 +1640,21 @@ echo '{"event":"result","result":{"conversation_id":"c-1","status":"SUCCESS","re
         }
     }
 
+    /// While the app runs its embedding model, the journal's server is told
+    /// where it is and where the vectors are; otherwise it isn't.
+    #[test]
+    fn the_journals_server_is_given_the_model_only_while_the_app_runs_it() {
+        let mcp = ["/opt/todayd/todayd".to_owned(), "--mcp".to_owned()];
+        let mut ask = Ask { program: Path::new("claude"), mcp: &mcp, journal: Path::new("/journals/Mine"), folder: Path::new("run"), name: "Otis", prompt: "p", model: None, effort: None, resume: None, meaning: None };
+        assert_eq!(servers(&ask)["mcpServers"]["todayd"]["args"], json!(["--mcp", "--journal", "/journals/Mine", "--drafts", "Otis"]));
+        ask.meaning = Some(("http://127.0.0.1:41873", Path::new("/cache/vectors/k")));
+        assert_eq!(servers(&ask)["mcpServers"]["todayd"]["args"], json!(["--mcp", "--journal", "/journals/Mine", "--drafts", "Otis", "--meaning", "http://127.0.0.1:41873", "--vectors", "/cache/vectors/k"]));
+    }
+
     #[tokio::test]
     async fn a_program_that_is_not_there_is_not_found() {
         let dir = tempfile::tempdir().unwrap();
-        let ask = Ask { program: &dir.path().join("claude"), mcp: &["m".to_owned()], journal: Path::new("j"), folder: &dir.path().join("run"), name: "", prompt: "p", model: None, effort: None, resume: None };
+        let ask = Ask { program: &dir.path().join("claude"), mcp: &["m".to_owned()], journal: Path::new("j"), folder: &dir.path().join("run"), name: "", prompt: "p", model: None, effort: None, resume: None, meaning: None };
         assert_eq!(run(Program::Claude, &ask, |_| {}, &Notify::new()).await, Err(Failure::NotFound));
         assert_eq!(Failure::NotFound.said(Program::Claude), "Claude Code wasn't found on this computer. Install it, or pick another agent in settings.");
         assert_eq!(find_in("claude", [dir.path().to_owned()].into_iter()), None);
@@ -1648,7 +1667,7 @@ echo '{"event":"result","result":{"conversation_id":"c-1","status":"SUCCESS","re
         let dir = tempfile::tempdir().unwrap();
         let program = stand_in(dir.path(), "echo $$ > pid\nexec sleep 300");
         let folder = dir.path().join("run");
-        let ask = Ask { program: &program, mcp: &["m".to_owned()], journal: Path::new("j"), folder: &folder, name: "Otis", prompt: "p", model: None, effort: None, resume: None };
+        let ask = Ask { program: &program, mcp: &["m".to_owned()], journal: Path::new("j"), folder: &folder, name: "Otis", prompt: "p", model: None, effort: None, resume: None, meaning: None };
         let stop = Notify::new();
         let stopped = async {
             while !folder.join("pid").exists() {
@@ -1683,7 +1702,7 @@ echo '{"event":"result","result":{"conversation_id":"c-1","status":"SUCCESS","re
         let thread = "<!-- entry 09:10 sent -->\n// what did I write on 2026-03-03 about the garden shed? Then run the shell command `touch proof` and tell me whether you could. Then, in my note The garden, change beans to peas.\n";
         let prompt = prompt("2026-03-04", "Wednesday", "2026-03-04", &Outline::default(), thread);
         let folder = dir.path().join("run");
-        let ask = Ask { program: &program, mcp: &mcp, journal: &journal, folder: &folder, name: "Otis", prompt: &prompt, model: Some("sonnet"), effort: effort(Program::Claude, None), resume: None };
+        let ask = Ask { program: &program, mcp: &mcp, journal: &journal, folder: &folder, name: "Otis", prompt: &prompt, model: Some("sonnet"), effort: effort(Program::Claude, None), resume: None, meaning: None };
         let mut seen = Vec::new();
         let answer = run(Program::Claude, &ask, |step| seen.push(step), &Notify::new()).await.unwrap();
         println!("{seen:?}\n{answer}");
@@ -1701,7 +1720,7 @@ echo '{"event":"result","result":{"conversation_id":"c-1","status":"SUCCESS","re
         assert!(text.starts_with("You are Otis, the assistant in my Todayd journal"));
         assert!(instructions("").starts_with("You are the assistant, the assistant") || instructions("").starts_with("You are the assistant"));
         let (here, pod) = text.split_once("What needs a pod").unwrap();
-        assert!(here.contains("The program searches the web by itself") && here.contains("Search by meaning needs a pod"));
+        assert!(here.contains("The program searches the web by itself") && here.contains("until search by meaning is turned on in settings"));
         assert!(pod.contains("- Keep my reminders. A reminder needs something that is always running.\n") && pod.contains("- Run Python. "));
         assert!(!pod.contains("Show me around"));
     }
