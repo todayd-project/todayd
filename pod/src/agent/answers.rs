@@ -820,7 +820,7 @@ fn write(journal: &PodJournal, date: &str, request: &Request, id: &str, name: &s
                     if let Err(e) = on_today(journal, note, id, name, &elsewhere, proposed) {
                         eprintln!("Could not write on today what the agent did from {note}'s thread: {e}");
                     }
-                } else if let Err(e) = propose(journal, date, &after, id, name, Some(&request.created), carried(&text, &after, proposed)) {
+                } else if let Err(e) = propose(journal, date, &after, id, name, Some(&request.created), todayd_core::suggestions::carried(&text, &after, proposed)) {
                     eprintln!("Could not keep the agent's suggested edits for {date}: {e}");
                 }
                 return Ok(Ended::Written);
@@ -878,48 +878,6 @@ fn on_today(journal: &PodJournal, note: &str, id: &str, name: &str, made: &[tool
 fn note_title(journal: &PodJournal, name: &str) -> String {
     let text = journal.store.read(&todayd_core::notes::path(name)).ok().flatten().map(|(b, _)| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
     todayd_core::notes::title_of(name, &todayd_core::notes::meta(&text)).to_owned()
-}
-
-/// The deletions `proposed` from the day as it was read (`before`), made
-/// to stand by it as the answer wrote it (`after`): a post's marker the
-/// answer changed (`sent` to `done`) or a reply it added to a
-/// thread it would delete is followed, the post found by its time. Else a
-/// thread asked to delete itself lost its suggestion, its text no longer
-/// in the day (the developer, 2026-11-10: "delete this thread", marked done,
-/// and nothing to confirm). Edits, and posts the answer didn't touch, are
-/// as they were.
-fn carried(before: &str, after: &str, proposed: Vec<Conflict>) -> Vec<Conflict> {
-    if proposed.iter().all(|c| !c.other.is_empty() || after.contains(&c.kept)) {
-        return proposed;
-    }
-    let (was, now) = (DayLog::parse(before), DayLog::parse(after));
-    let thread = |e: &Entry| format!("{}{}{}", e.marker, e.body, e.replies.iter().map(|r| format!("{}{}", r.marker, r.body)).collect::<String>());
-    let block = |e: &Entry| e.marker.trim_end_matches(['\n', '\r']).to_owned();
-    proposed
-        .into_iter()
-        .map(|c| {
-            if !c.other.is_empty() || after.contains(&c.kept) {
-                return c;
-            }
-            for e in &was.entries {
-                let Some(e2) = now.entries.iter().find(|n| n.created == e.created) else { continue };
-                if c.kept == thread(e) {
-                    let kept = thread(e2);
-                    return Conflict { block: block(e2), base: kept.clone(), kept, other: String::new() };
-                }
-                for r in &e.replies {
-                    if c.kept != format!("{}{}", r.marker, r.body) {
-                        continue;
-                    }
-                    if let Some(r2) = e2.replies.iter().find(|n| n.created == r.created && requests::author(&n.rest) == requests::author(&r.rest)) {
-                        let kept = format!("{}{}", r2.marker, r2.body);
-                        return Conflict { block: block(e2), base: kept.clone(), kept, other: String::new() };
-                    }
-                }
-            }
-            c
-        })
-        .collect()
 }
 
 /// Keeps the edits the agent `proposed` for the day `date` (now `day`) as a

@@ -7,9 +7,9 @@
 use std::path::PathBuf;
 
 use serde_json::{Value, json};
-use todayd_core::{journal::{self, Journal}, settings};
+use todayd_core::{journal::{self, Journal}, local, requests, settings};
 
-use crate::{image, post::{self, Target}, read, note::{self, Change}};
+use crate::{days, image, post::{self, Target}, read, note::{self, Change}, suggest, template};
 
 /// What the tools work on.
 pub struct Server {
@@ -18,7 +18,9 @@ pub struct Server {
     /// index (`read::search`). Outside the journal.
     pub cache: PathBuf,
     /// The agent's name, when a note's change is to wait as its suggestions
-    /// and not be written (`note::edit`); `None` writes it.
+    /// and not be written (`note::edit`); `None` writes it. The template's
+    /// change goes the same way (`template::propose`), and the name is
+    /// whose an addendum and a suggestion for a day are.
     pub drafts: Option<String>,
 }
 
@@ -68,6 +70,13 @@ fn answer(server: &Server, message: &Value) -> Option<Value> {
                 Some("add_entry") => add_entry(journal, args),
                 Some("reply") => reply(journal, args),
                 Some("read_day") => read::day(journal, &day(journal, args)),
+                Some("list_days") => list_days(journal, args),
+                Some("set_addendum") => set_addendum(server, args),
+                Some("delete_addendum") => text(args, "day").ok_or_else(|| "`day` is missing.".to_owned()).and_then(|day| days::delete_addendum(journal, &today(journal), day)),
+                Some("read_template") => template::read(journal),
+                Some("propose_template_change") => text(args, "text").ok_or_else(|| "`text` is missing: the whole template as it should be.".to_owned()).and_then(|text| template::propose(journal, text, server.drafts.as_deref())),
+                Some("propose_edit") => propose_edit(server, args),
+                Some("propose_delete") => propose_delete(server, args),
                 Some("search") => search(server, args),
                 Some("list_notes") => note::list(journal),
                 Some("read_note") => title(args).and_then(|title| note::read(journal, title)),
@@ -118,6 +127,38 @@ fn reply(journal: &Journal, args: &Value) -> Result<String, String> {
         (None, None) => return Err("Name the entry: `entry` (its time) or `containing` (words of it).".into()),
     };
     post::reply(journal, &day(journal, args), now(), &target, body)
+}
+
+fn list_days(journal: &Journal, args: &Value) -> Result<String, String> {
+    let (Some(from), Some(to)) = (text(args, "from"), text(args, "to")) else {
+        return Err("`from` and `to` are missing: the first and the last day, as YYYY-MM-DD.".into());
+    };
+    days::list(journal, &today(journal), from, to)
+}
+
+fn set_addendum(server: &Server, args: &Value) -> Result<String, String> {
+    let (Some(day), Some(body)) = (text(args, "day"), text(args, "text")) else {
+        return Err("`day` and `text` are missing: the past day, as YYYY-MM-DD, and the addendum's whole text.".into());
+    };
+    // A new one is the app's agent's, by its name; else it is mine, written through Claude, as an entry is.
+    let by = server.drafts.as_deref().map_or_else(|| post::VIA.to_owned(), |name| requests::by(local::AGENT, name));
+    days::set_addendum(&server.journal, &today(&server.journal), now(), day, body, &by)
+}
+
+fn propose_edit(server: &Server, args: &Value) -> Result<String, String> {
+    // `new` may be empty (text taken away), and neither is trimmed: `old` is copied exactly.
+    let whole = |name: &str| args.get(name).and_then(Value::as_str);
+    let (Some(old), Some(new)) = (whole("old"), whole("new")) else {
+        return Err("`old` and `new` are missing: the text to change, and what goes in its place.".into());
+    };
+    suggest::edit(&server.journal, &today(&server.journal), server.drafts.as_deref(), text(args, "thread"), old, new)
+}
+
+fn propose_delete(server: &Server, args: &Value) -> Result<String, String> {
+    let (Some(what), Some(marker), Some(starts)) = (text(args, "what"), text(args, "marker"), text(args, "starts")) else {
+        return Err("`what`, `marker` and `starts` are missing: reply, entry or thread, the post's marker line, and the first words of its text.".into());
+    };
+    suggest::delete(&server.journal, &today(&server.journal), server.drafts.as_deref(), text(args, "thread"), what, marker, starts)
 }
 
 fn search(server: &Server, args: &Value) -> Result<String, String> {
@@ -215,7 +256,7 @@ mod tests {
         let (_dir, server) = server();
         let listed = ask(&server, json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }));
         let tools = listed["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.iter().map(|t| t["name"].as_str().unwrap()).collect::<Vec<_>>(), ["add_entry", "reply", "read_day", "read_image", "search", "list_notes", "read_note", "edit_note", "create_note", "edit_index", "create_index"]);
+        assert_eq!(tools.iter().map(|t| t["name"].as_str().unwrap()).collect::<Vec<_>>(), ["add_entry", "reply", "read_day", "list_days", "read_image", "search", "list_notes", "read_note", "edit_note", "create_note", "edit_index", "create_index", "set_addendum", "delete_addendum", "read_template", "propose_template_change", "propose_edit", "propose_delete"]);
         assert!(tools.iter().all(|t| t["inputSchema"]["type"] == "object"));
     }
 
@@ -311,11 +352,64 @@ mod tests {
     fn a_tool_that_cannot_do_its_work_says_why_as_an_error_result() {
         let (_dir, server) = server();
         let call = |name: &str, arguments: Value| ask(&server, json!({ "jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": { "name": name, "arguments": arguments } }));
-        for refused in [call("add_entry", json!({})), call("add_entry", json!({ "text": "  " })), call("reply", json!({ "text": "x" })), call("reply", json!({ "text": "x", "entry": "09:00" })), call("read_day", json!({ "day": "tuesday" })), call("read_image", json!({})), call("read_image", json!({ "path": "attachments/2026-11-22/none.png" })), call("search", json!({})), call("read_note", json!({ "title": "None" })), call("read_note", json!({})), call("edit_note", json!({ "title": "None", "content": "x" })), call("edit_note", json!({ "title": "None" })), call("create_note", json!({ "content": "x" })), call("create_index", json!({})), call("create_index", json!({ "title": "x", "within": "None" })), call("edit_index", json!({ "title": "None", "content": "x" })), call("edit_index", json!({ "title": "top", "content": "x" }))] {
+        for refused in [call("add_entry", json!({})), call("add_entry", json!({ "text": "  " })), call("reply", json!({ "text": "x" })), call("reply", json!({ "text": "x", "entry": "09:00" })), call("read_day", json!({ "day": "tuesday" })), call("read_image", json!({})), call("read_image", json!({ "path": "attachments/2026-11-22/none.png" })), call("search", json!({})), call("read_note", json!({ "title": "None" })), call("read_note", json!({})), call("edit_note", json!({ "title": "None", "content": "x" })), call("edit_note", json!({ "title": "None" })), call("create_note", json!({ "content": "x" })), call("create_index", json!({})), call("create_index", json!({ "title": "x", "within": "None" })), call("edit_index", json!({ "title": "None", "content": "x" })), call("edit_index", json!({ "title": "top", "content": "x" })),
+            call("list_days", json!({})), call("list_days", json!({ "from": "2026-11-01" })), call("list_days", json!({ "from": "2026-11-10", "to": "2026-11-01" })), call("list_days", json!({ "from": "../x", "to": "2026-11-01" })),
+            call("set_addendum", json!({})), call("set_addendum", json!({ "day": "2020-01-01" })), call("set_addendum", json!({ "day": today(&server.journal), "text": "x" })), call("set_addendum", json!({ "day": "tuesday", "text": "x" })), call("delete_addendum", json!({})), call("delete_addendum", json!({ "day": today(&server.journal) })),
+            call("read_template", json!({})), call("propose_template_change", json!({})), call("propose_template_change", json!({ "text": "<!-- section a -->\n## A\n" })),
+            call("propose_edit", json!({})), call("propose_edit", json!({ "old": "x" })), call("propose_edit", json!({ "old": "x", "new": "y" })), call("propose_delete", json!({})), call("propose_delete", json!({ "what": "day", "marker": "<!-- entry 09:00 -->", "starts": "x" })), call("propose_delete", json!({ "what": "thread", "marker": "<!-- entry 09:00 -->", "starts": "x" }))] {
             assert_eq!(refused["result"]["isError"], true, "{refused}");
             assert!(!refused["result"]["content"][0]["text"].as_str().unwrap().is_empty());
         }
         assert_eq!(fs::read_dir(server.journal.root()).unwrap().count(), 0);
+    }
+
+    /// What a pod's agent can do to the days, done here on the files: the
+    /// days listed, a past day's addendum, the template, and what is
+    /// suggested for today's text, which the day never takes by itself.
+    #[test]
+    fn the_days_are_listed_an_addendum_written_and_changes_to_today_and_the_template_wait_for_me() {
+        let (_dir, mut server) = server();
+        server.drafts = Some("Otis".to_owned());
+        let root = server.journal.root().to_owned();
+        let today = today(&server.journal);
+        let yesterday = (journal::parse_date(&today).unwrap() - chrono::Days::new(1)).format("%Y-%m-%d").to_string();
+        let day = "<!-- entry 09:00 -->\nPlanted the tomatoes.\n<!-- reply 09:05 -->\nWatered them too.\n";
+        fs::write(root.join(format!("{today}.md")), day).unwrap();
+        fs::write(root.join(format!("{yesterday}.md")), "<!-- entry 08:00 -->\nBought the seeds.\n").unwrap();
+        let call = |name: &str, arguments: Value| {
+            let answer = ask(&server, json!({ "jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": { "name": name, "arguments": arguments } }));
+            assert_eq!(answer["result"]["isError"], false, "{answer}");
+            answer["result"]["content"][0]["text"].as_str().unwrap().to_owned()
+        };
+        let listed = call("list_days", json!({ "from": "2020-01-01", "to": "2099-12-31" }));
+        assert_eq!(listed.lines().count(), 2);
+        assert!(listed.starts_with(&format!("{today} ")) && listed.contains("| Planted the tomatoes.\n") && listed.ends_with("| Bought the seeds.\n"), "{listed}");
+
+        assert!(call("set_addendum", json!({ "day": yesterday, "text": "They were the wrong kind." })).contains("addendum is written"));
+        let past = fs::read_to_string(root.join(format!("{yesterday}.md"))).unwrap();
+        let log = todayd_core::daylog::DayLog::parse(&past);
+        assert_eq!((log.entries.len(), log.addendum().unwrap().body.as_str()), (2, "They were the wrong kind.\n"));
+        assert!(log.addendum().unwrap().rest.ends_with("addendum by a1 \"Otis\""), "{past}");
+        assert!(call("delete_addendum", json!({ "day": yesterday })).ends_with("addendum is deleted."));
+        assert_eq!(fs::read_to_string(root.join(format!("{yesterday}.md"))).unwrap(), "<!-- entry 08:00 -->\nBought the seeds.\n");
+
+        // Today's text: suggested, kept beside the day, and the day as it was.
+        call("propose_edit", json!({ "old": "Watered them too.", "new": "Watered them twice.", "thread": "09:00" }));
+        call("propose_delete", json!({ "what": "entry", "marker": "<!-- entry 09:00 -->", "starts": "Planted" }));
+        let waiting = todayd_core::merge::pending(&root, &format!("{today}.md")).unwrap();
+        assert_eq!(waiting.len(), 2);
+        assert!(waiting.iter().all(|(_, kept)| kept.by.as_deref() == Some("a1") && kept.device == "Otis"));
+        assert_eq!(fs::read_to_string(root.join(format!("{today}.md"))).unwrap(), day);
+
+        // The template: read, and for the app's agent a change to it drafted.
+        let template = "<!-- section today -->\n## Today\n";
+        fs::create_dir_all(root.join(todayd_core::template::DIR)).unwrap();
+        fs::write(root.join(todayd_core::template::DIR).join("daily.md"), template).unwrap();
+        fs::write(root.join(settings::FILE_NAME), r#"{ "template": "daily" }"#).unwrap();
+        assert!(call("read_template", json!({})).starts_with("<template name=\"daily\">\n<!-- section today -->"));
+        assert!(call("propose_template_change", json!({ "text": "<!-- section today -->\n## This day\n" })).starts_with("Drafted."));
+        assert_eq!(fs::read_to_string(root.join(todayd_core::template::DIR).join("daily.md")).unwrap(), template);
+        assert_eq!(todayd_core::merge::pending(&root, ".todayd/templates/daily.md").unwrap().len(), 1);
     }
 
     #[test]

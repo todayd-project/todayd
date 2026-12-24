@@ -1130,7 +1130,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"  You plan
         assert!(!args.contains(&"--resume"));
         assert_eq!(after("--tools"), "WebSearch,WebFetch");
         assert_eq!((after("--permission-mode"), after("--permission-prompts")), ("dontAsk", "none"));
-        assert_eq!(after("--allowedTools"), "mcp__todayd__read_day,mcp__todayd__search,mcp__todayd__add_entry,mcp__todayd__reply,mcp__todayd__list_notes,mcp__todayd__read_note,mcp__todayd__create_note,mcp__todayd__edit_note,mcp__todayd__edit_index,mcp__todayd__create_index,mcp__todayd__read_image,WebSearch,WebFetch");
+        assert_eq!(after("--allowedTools"), "mcp__todayd__read_day,mcp__todayd__list_days,mcp__todayd__search,mcp__todayd__propose_edit,mcp__todayd__add_entry,mcp__todayd__reply,mcp__todayd__list_notes,mcp__todayd__read_note,mcp__todayd__create_note,mcp__todayd__edit_note,mcp__todayd__edit_index,mcp__todayd__create_index,mcp__todayd__read_template,mcp__todayd__propose_template_change,mcp__todayd__propose_delete,mcp__todayd__read_image,mcp__todayd__set_addendum,mcp__todayd__delete_addendum,WebSearch,WebFetch");
         let servers: Value = serde_json::from_str(after("--mcp-config")).unwrap();
         assert_eq!(servers, json!({ "mcpServers": { "todayd": { "command": "/opt/todayd/todayd", "args": ["--mcp", "--journal", "/journals/Mine", "--drafts", "Otis"] } } }));
         assert!(after("--append-system-prompt").starts_with("You are Otis, the assistant in my Todayd journal"));

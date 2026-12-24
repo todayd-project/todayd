@@ -348,10 +348,122 @@ fn parse(text: &str) -> Result<Template, String> {
     Ok(Template { sections })
 }
 
+/// The link an agent gives to the template's editor (the app's
+/// `TEMPLATE_LINK`).
+pub const LINK: &str = "[my template](todayd:template)";
+
+/// The most text a template an agent drafts may be.
+pub const MAX_DRAFT: usize = 16_000;
+
+/// What an agent is told when the journal has no active template.
+pub const NONE_ACTIVE: &str = "No template is active in this journal: I pick one in settings, under Day, and then you can change it.";
+
+/// What a section can name, with its inputs, for an agent that drafts a
+/// change to my template: a line for each tool, and for each built-in
+/// skill when `skills`.
+pub fn names_listed(skills: bool) -> String {
+    let mut listed = String::new();
+    for (name, title, skill) in tools::names() {
+        if skill && !skills {
+            continue;
+        }
+        let Some(tool) = tools::find(name) else { continue };
+        let takes: Vec<String> = tools::inputs::of(&*tool).iter().map(|i| format!("{} ({})", i.key, i.help)).collect();
+        let what = if skill {
+            let when = crate::skills::skill(name).map_or("", |s| s.description.as_str());
+            format!("skill, written by you each day: {when} The text under the section's heading is what it is asked")
+        } else {
+            "tool, no model".to_owned()
+        };
+        listed.push_str(&format!("- {name} (\"{title}\"; {what}). Inputs: {}\n", takes.join("; ")));
+    }
+    listed
+}
+
+/// The active template `name`, whose file holds `text`, as an agent reads
+/// it before drafting a change: the file, whether a draft of its own
+/// `waits` for me, and what a section can name. `pod` says whether the
+/// journal has a pod, whose agent writes a skill's section each morning:
+/// without one a skill is no name to give a section.
+pub fn read_as(name: &str, text: &str, waits: bool, pod: bool) -> String {
+    let waiting = if waits { "\nA change you drafted waits for my approval there: a new draft takes its place.\n" } else { "" };
+    let skills = if pod {
+        String::new()
+    } else {
+        let named: Vec<&str> = tools::names().into_iter().filter(|(_, _, skill)| *skill).map(|(name, _, _)| name).collect();
+        format!("- a skill ({}): written each morning by a pod's agent, which this journal doesn't have. Leave a section that names one as it is, and don't add one.\n", named.join(", "))
+    };
+    format!(
+        "<template name=\"{name}\">\n{text}</template>\n{waiting}\nWhat a section can name, as plugin=<name> on its marker, its inputs right after as key=value with no spaces:\n{}- nothing: a heading I write under, with the text below it as the day's starting text.\n{skills}\nAt most {} sections. Each id is its own, lowercase letters, digits and hyphens; keep a section's id when you rename or move it, as the id carries its content from day to day. Colours: {}.",
+        names_listed(pod),
+        MAX_SECTIONS,
+        COLORS.join(", "),
+    )
+}
+
+/// The whole template an agent drafts, `wanted`, as it is kept: its line
+/// endings `\n` and its last line ended; or why it can't be one.
+pub fn draft_text(wanted: &str) -> Result<String, String> {
+    if wanted.trim().is_empty() {
+        return Err("text is the whole template as it should be: it can't be empty".into());
+    }
+    if wanted.len() > MAX_DRAFT {
+        return Err(format!("A template is short: at most {MAX_DRAFT} characters"));
+    }
+    let mut text = wanted.replace("\r\n", "\n");
+    if !text.ends_with('\n') {
+        text.push('\n');
+    }
+    Ok(text)
+}
+
+/// Why a draft isn't kept, for the agent to correct: it is the template
+/// as it is (`now`), or has a problem the editor would refuse (`check`).
+/// `None` if it can be kept.
+pub fn draft_refused(now: &str, draft: &str) -> Option<String> {
+    if now.replace("\r\n", "\n") == draft {
+        return Some("That is the template as it is: nothing to change.".into());
+    }
+    let problems = check(draft);
+    if problems.is_empty() {
+        return None;
+    }
+    let listed: String = problems.iter().map(|p| format!("- line {}: {}\n", p.line, p.message)).collect();
+    Some(format!("The draft has problems, so it wasn't kept. Correct them and call propose_template_change again:\n{listed}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use tempfile::TempDir;
+
+    #[test]
+    fn what_a_section_can_name_is_listed_with_its_inputs_for_an_agent() {
+        let listed = names_listed(true);
+        assert!(listed.contains("- calendar (\"Calendar\"; tool, no model). Inputs: days ("), "{listed}");
+        assert!(listed.contains("- stocks (\"Markets\"; tool, no model). Inputs: symbols ("), "{listed}");
+        assert!(listed.contains("- yesterday (\"Summary of yesterday\"; skill, written by you each day"), "{listed}");
+        assert!(listed.lines().all(|l| l.contains("lines (")), "{listed}");
+        // Without a pod no skill is a name to give: the template says so in a line.
+        assert!(!names_listed(false).contains("yesterday") && names_listed(false).contains("- calendar ("));
+        let read = read_as("default", "<!-- section a -->\n## A\n", true, false);
+        assert!(read.starts_with("<template name=\"default\">\n<!-- section a -->\n## A\n</template>\n\nA change you drafted waits"), "{read}");
+        assert!(read.contains("- a skill (research, yesterday): written each morning by a pod's agent") && !read.contains("written by you each day"), "{read}");
+        let read = read_as("default", "<!-- section a -->\n## A\n", false, true);
+        assert!(!read.contains("waits for my approval") && read.contains("written by you each day") && !read.contains("- a skill ("), "{read}");
+    }
+
+    #[test]
+    fn a_draft_is_the_whole_template_and_one_the_editor_would_take() {
+        assert_eq!(draft_text("<!-- section a -->\r\n## A").unwrap(), "<!-- section a -->\n## A\n");
+        assert!(draft_text("  ").unwrap_err().contains("can't be empty"));
+        assert!(draft_text(&"x".repeat(MAX_DRAFT + 1)).unwrap_err().contains("at most"));
+        let now = "<!-- section a -->\r\n## A\r\n";
+        assert!(draft_refused(now, "<!-- section a -->\n## A\n").unwrap().contains("as it is"));
+        assert_eq!(draft_refused(now, "<!-- section a -->\n## A\n\n<!-- section b -->\n## B\n"), None);
+        let twice = draft_refused(now, "<!-- section a -->\n## A\n\n<!-- section a -->\n## B\n").unwrap();
+        assert!(twice.starts_with("The draft has problems") && twice.contains("- line 4: "), "{twice}");
+    }
 
     fn journal_with(templates: &[(&str, &str)]) -> TempDir {
         let dir = TempDir::new().unwrap();

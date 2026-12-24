@@ -4,7 +4,7 @@ title: Delete from my day
 description: Suggest deleting a reply, an entry's text or a whole thread on today, which I confirm. Only when I ask to delete or remove something.
 short: Suggest deleting a reply, an entry or a thread on today, only when I ask.
 tools: [propose_delete]
-pod_only: Suggesting a deletion has no tool here yet.
+local: [propose_delete]
 ---
 
 `propose_delete` suggests a deletion; I confirm it or keep the text, and nothing is deleted until I confirm. Any entry or reply on today is in reach, yours included.

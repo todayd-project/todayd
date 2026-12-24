@@ -251,6 +251,8 @@ async fn answer(app: &AppHandle, journal: &Journal, date: &str, program: Program
         }
     };
     let rest = local::rest(name, program);
+    // The day as the run left it: what it suggested deleting there is found by this text (below).
+    let before = notes::threads_of(date).is_none().then(|| read(journal, date).ok()).flatten().map(|day| day.content);
     let outcome = match result {
         Ok(text) => {
             let now = Local::now().naive_local();
@@ -278,6 +280,12 @@ async fn answer(app: &AppHandle, journal: &Journal, date: &str, program: Program
             }
         }
     };
+    // A deletion the program suggested on the day is kept as it ran, by the day's text then (`todayd-mcp`'s `propose_delete`):
+    // the request's marker changed since, and an answer joined its thread, so it is made to stand by the day as it is now,
+    // as the pod does for its agent's (`suggestions::carried`). Else "delete this thread" left nothing to confirm.
+    if let (Some(before), Ok(now)) = (before, read(journal, date)) {
+        let _ = todayd_core::suggestions::carry(journal.root(), &format!("{date}.md"), local::AGENT, &before, &now.content);
+    }
     // And what the program wrote through the journal's server, another process: a note, a change drafted to one.
     let mut paths = local::written_since(journal.root(), started);
     paths.retain(|path| *path != format!("{date}.md"));

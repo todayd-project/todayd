@@ -261,6 +261,12 @@ impl Journal {
         }).collect())
     }
 
+    /// The days from `from` to `to` that have a file, newest first, by
+    /// their `YYYY-MM-DD`; none is read.
+    pub fn days_between(&self, from: NaiveDate, to: NaiveDate) -> Result<Vec<String>> {
+        Ok(self.day_files()?.into_iter().filter(|(_, date, _)| (from..=to).contains(date)).map(|(stem, _, _)| stem).collect())
+    }
+
     /// The day files by their names, newest first, none read: each day's
     /// `YYYY-MM-DD`, its date and its path.
     fn day_files(&self) -> Result<Vec<(String, NaiveDate, PathBuf)>> {
@@ -1187,6 +1193,21 @@ pub fn subtitle(log: &DayLog) -> String {
 /// first two lines (after its subtitle, if any).
 pub fn summary(log: &DayLog) -> String {
     log.preamble.lines().take(2).find_map(summary_in).unwrap_or_default().to_owned()
+}
+
+/// A day as one line of a list of days for an agent (`list_days`): its
+/// date and weekday, its subtitle when it has one, and what says the day
+/// best, its summary, or the start of its first entry where it has none.
+pub fn day_line(date: NaiveDate, text: &str) -> String {
+    let log = DayLog::parse(text);
+    let (subtitle, summary) = (subtitle(&log), summary(&log));
+    let about = if summary.is_empty() { preview(&log) } else { summary };
+    let mut line = date.format("%Y-%m-%d %a").to_string();
+    for part in [subtitle, about].iter().filter(|p| !p.is_empty()) {
+        line.push_str(" | ");
+        line.push_str(part);
+    }
+    line
 }
 
 fn mtime_ms(meta: &Metadata) -> Result<u64> {

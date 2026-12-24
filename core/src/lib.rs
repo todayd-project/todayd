@@ -27,6 +27,7 @@ pub mod secrets;
 pub mod settings;
 pub mod share;
 pub mod skills;
+pub mod suggestions;
 pub mod sync;
 pub mod template;
 pub mod textdiff;

@@ -450,7 +450,7 @@ mod tests {
     fn settings_says_what_a_local_agent_can_do_and_what_needs_a_pod() {
         let said = super::local_abilities();
         let titles: Vec<&str> = said.works.iter().map(|a| a.title.as_str()).collect();
-        assert_eq!(titles, ["Earlier days", "Search my notes", "Post in my log", "Know my notes", "Look at my photos", "Search the web"]);
+        assert_eq!(titles, ["Earlier days", "Search my notes", "Edit my text", "Post in my log", "Know my notes", "My daily template", "Delete from my day", "Look at my photos", "Addenda on past days", "Search the web"]);
         let web = said.works.iter().find(|a| a.title == "Search the web").unwrap();
         assert!(web.here.starts_with("The program searches the web by itself") && web.pod_only.contains("article"));
         let notes = said.works.iter().find(|a| a.title == "Know my notes").unwrap();
@@ -500,8 +500,8 @@ mod tests {
     #[test]
     fn every_guide_and_skill_says_where_it_works() {
         let of = |mode| all().iter().filter(|s| s.mode() == mode).map(|s| s.name.as_str()).collect::<Vec<_>>();
-        assert_eq!(of(Mode::Both), ["earlier-days", "search-notes", "post", "notes", "photos", "web"]);
-        assert_eq!(of(Mode::Pod), ["calendar", "markets", "mail", "edit-text", "reminders", "jobs", "memory", "templates", "skills", "delete-posts", "files", "day-subtitle", "addendum", "python", "workflows", "tour", "research", "yesterday"]);
+        assert_eq!(of(Mode::Both), ["earlier-days", "search-notes", "edit-text", "post", "notes", "templates", "delete-posts", "photos", "addendum", "web"]);
+        assert_eq!(of(Mode::Pod), ["calendar", "markets", "mail", "reminders", "jobs", "memory", "skills", "files", "day-subtitle", "python", "workflows", "tour", "research", "yesterday"]);
         for skill in all() {
             match skill.mode() {
                 // Work with no tool of ours is said in words: the web's, which the program does itself.
@@ -509,7 +509,7 @@ mod tests {
                 Mode::Pod => assert!(!skill.pod_only.is_empty() && skill.here.is_empty(), "{} says why it needs a pod", skill.name),
             }
         }
-        assert_eq!(local_tools(), ["read_day", "search", "add_entry", "reply", "list_notes", "read_note", "create_note", "edit_note", "edit_index", "create_index", "read_image"]);
+        assert_eq!(local_tools(), ["read_day", "list_days", "search", "propose_edit", "add_entry", "reply", "list_notes", "read_note", "create_note", "edit_note", "edit_index", "create_index", "read_template", "propose_template_change", "propose_delete", "read_image", "set_addendum", "delete_addendum"]);
         let web = find("web").unwrap();
         assert_eq!((web.local.as_deref(), web.pod_only.as_str()), (Some(&[][..]), "Keeping a page as an article needs a pod."));
         assert!(web.here.starts_with("The program searches the web by itself"));

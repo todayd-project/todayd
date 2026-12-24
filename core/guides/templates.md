@@ -4,7 +4,8 @@ title: My daily template
 description: Read my daily template, the sections at the top of each new day, and draft a change to it, which I approve: add, remove, reorder or rename a section, or change what fills one ("add the week ahead under my calendar", "every morning, tell me what changed in Rust").
 short: Read my daily template and draft a change to it.
 tools: [read_template, propose_template_change]
-pod_only: Drafting a change to the daily template has no tool here yet.
+local: [read_template, propose_template_change]
+pod_only: A section a skill writes each morning needs a pod.
 ---
 
 My daily template is a short markdown file: the sections each new day starts with, in order. A section is a marker line, a heading (its title on the day), and optionally text.

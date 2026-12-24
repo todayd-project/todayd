@@ -14,19 +14,12 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use todayd_core::{daylog::DayLog, merge::Conflict};
+use todayd_core::{merge::Conflict, suggestions::{self, What}};
 
 use super::{Lands, Bounds, Checked, Tool, ThreadScope, fields, object, text};
 use crate::server::PodJournal;
 
 pub struct ProposeDelete;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum What {
-    Reply,
-    Entry,
-    Thread,
-}
 
 #[derive(Debug)]
 pub struct DeleteCall {
@@ -67,12 +60,7 @@ impl Tool for ProposeDelete {
     fn check(&self, input: &Value, bounds: &Bounds) -> Result<Box<dyn Checked>, String> {
         let thread = bounds.thread.clone().ok_or("propose_delete works only in a thread I asked in")?;
         let fields = fields(input, &["what", "marker", "starts"], self.name())?;
-        let what = match text(fields, "what") {
-            Some("reply") => What::Reply,
-            Some("entry") => What::Entry,
-            Some("thread") => What::Thread,
-            _ => return Err("what is reply, entry or thread".into()),
-        };
+        let what = text(fields, "what").and_then(What::named).ok_or("what is reply, entry or thread")?;
         let (Some(marker), Some(starts)) = (text(fields, "marker"), text(fields, "starts")) else {
             return Err("propose_delete takes the post's marker line and the first words of its text".into());
         };
@@ -84,44 +72,10 @@ impl Tool for ProposeDelete {
     }
 }
 
-/// What deleting means in `day`: the suggestion, or why there is none.
+/// What deleting means in `day`: the suggestion, or why there is none
+/// (`suggestions::deletion`).
 fn proposal(day: &str, what: What, marker: &str, starts: &str) -> Result<Conflict, String> {
-    let log = DayLog::parse(day);
-    let fits = |m: &str, body: &str| m.trim() == marker && body.trim_start().starts_with(starts);
-    // Each candidate: the entry's marker (the block), and the text deleting it takes.
-    let mut found: Vec<(String, String, String)> = Vec::new();
-    for entry in &log.entries {
-        let block = entry.marker.trim_end_matches(['\n', '\r']).to_owned();
-        match what {
-            What::Reply => {
-                for reply in entry.replies.iter().filter(|r| fits(&r.marker, &r.body)) {
-                    found.push((block.clone(), format!("{}{}", reply.marker, reply.body), String::new()));
-                }
-            }
-            What::Entry | What::Thread if fits(&entry.marker, &entry.body) => {
-                let whole = format!("{}{}{}", entry.marker, entry.body, entry.replies.iter().map(|r| format!("{}{}", r.marker, r.body)).collect::<String>());
-                if what == What::Entry && !entry.replies.is_empty() {
-                    if entry.body.trim().is_empty() {
-                        return Err("That entry's own text is already empty: to delete its replies too, use thread".into());
-                    }
-                    found.push((block.clone(), entry.body.clone(), String::new()));
-                } else {
-                    // An entry with no replies is deleted whole.
-                    found.push((block.clone(), whole, String::new()));
-                }
-            }
-            _ => {}
-        }
-    }
-    let (block, kept, other) = match found.len() {
-        0 => return Err(format!("There is no {} on today with that marker and start: copy both exactly from the day", if what == What::Reply { "reply" } else { "entry" })),
-        1 => found.remove(0),
-        _ => return Err("More than one post has that marker and start: give more of its first words".into()),
-    };
-    if day.matches(&kept).count() != 1 {
-        return Err("That text is in the day more than once: give more of its first words".into());
-    }
-    Ok(Conflict { block, base: kept.clone(), kept, other })
+    suggestions::deletion(day, what, marker, starts)
 }
 
 impl Checked for DeleteCall {

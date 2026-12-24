@@ -44,6 +44,18 @@ pub fn tools() -> Value {
             },
         },
         {
+            "name": "list_days",
+            "description": "List the days the user wrote in their Todayd journal between two dates, latest first, a line each: its date and weekday, its subtitle (a few words about the day, when it has one) and its summary or the start of its first entry. To find a day the user describes rather than dates, or to see a stretch of days at once; read one whole with `read_day`. At most 120 days, the latest of the stretch.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "from": { "type": "string", "description": "The first day, YYYY-MM-DD." },
+                    "to": { "type": "string", "description": "The last day, YYYY-MM-DD. A day after today is taken as today." },
+                },
+                "required": ["from", "to"],
+            },
+        },
+        {
             "name": "read_image",
             "description": "See an image of the user's Todayd journal: a photo or screenshot an entry or a note links to, as `![name](attachments/2026-11-22/name.jpg)`. Answers with the image; a large one is scaled down to 1568 pixels on its longest edge.",
             "inputSchema": {
@@ -133,6 +145,72 @@ pub fn tools() -> Value {
                     "within": { "type": "string", "description": "The title of the index to put it in, as `list_notes` gives it. Left out, the top index." },
                 },
                 "required": ["title"],
+            },
+        },
+        {
+            "name": "set_addendum",
+            "description": "Write a past day's addendum in the user's Todayd journal: a note looking back on the whole day, the one thread at its end that stays open. Starts it if the day has none, or replaces the text of the one it has, the user's own included (its replies stay). A day before today, and only when the user asks for one: today's log is still open, so write there instead. Read the day first.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "day": { "type": "string", "description": "The day, YYYY-MM-DD; before today." },
+                    "text": { "type": "string", "description": "The addendum's text, in markdown: its whole text, in place of what it had." },
+                },
+                "required": ["day", "text"],
+            },
+        },
+        {
+            "name": "delete_addendum",
+            "description": "Delete a past day's addendum in the user's Todayd journal: its whole thread, with the user's replies in it. Only when the user asks for it to go.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "day": { "type": "string", "description": "The day, YYYY-MM-DD; before today." },
+                },
+                "required": ["day"],
+            },
+        },
+        {
+            "name": "read_template",
+            "description": "Read the active daily template of the user's Todayd journal, the sections at the top of each new day, as its markdown file, with what a section can name (each tool, with its inputs). Read it before `propose_template_change`; never write a section's marker from memory.",
+            "inputSchema": { "type": "object", "properties": {} },
+        },
+        {
+            "name": "propose_template_change",
+            "description": "Change the active daily template of the user's Todayd journal: give the whole template as it should be, with only what was asked changed. It is checked first, and a draft with a problem comes back to correct. For the app's own agent the change is a draft: nothing changes until the user approves it in the template's editor, and a new draft takes an earlier one's place; the answer says which happened. Read the template first with `read_template`.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "text": { "type": "string", "description": "The whole template's markdown as it should be, every section, changed and unchanged." },
+                },
+                "required": ["text"],
+            },
+        },
+        {
+            "name": "propose_edit",
+            "description": "Suggest a change to the user's own text on today in their Todayd journal (an entry or reply of theirs, or a section they write, such as this week's todos), shown to them as a diff to approve or reject; nothing changes until they approve, and a day's text is never changed any other way. Only when the user asks for a change to their text. `old` is text copied exactly from theirs, found once (in the thread named by `thread` first, then anywhere on today); the change covers the whole lines it is in. `new` takes its place. Not an agent's posts, not a section a tool fills, and not another day.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "old": { "type": "string", "description": "The exact text to change, copied from the user's text on today as `read_day` gives it." },
+                    "new": { "type": "string", "description": "What goes in its place. To add a line to a list, give its last line as `old` and that line with the new one as `new`." },
+                    "thread": { "type": "string", "description": "The time of the entry whose thread the user asked in, HH:MM as its header shows it (\"14:30\"), when they asked from a thread of today: `old` is looked for there first, and the app points from that thread to the suggestion." },
+                },
+                "required": ["old", "new"],
+            },
+        },
+        {
+            "name": "propose_delete",
+            "description": "Suggest deleting something on today in the user's Todayd journal, which they confirm or keep; nothing is deleted until they confirm. Only when the user asks to delete or remove it. `what` is `reply` (one reply), `entry` (an entry's own text; its replies stay) or `thread` (an entry with all its replies). `marker` is the post's marker line copied exactly as `read_day` gives it (for a reply, the reply's; for an entry or thread, the entry's), and `starts` the first words of its text, so it is found once.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "what": { "type": "string", "enum": ["reply", "entry", "thread"] },
+                    "marker": { "type": "string", "description": "The post's marker line, exactly: <!-- reply 09:05 --> or <!-- entry 09:00 -->" },
+                    "starts": { "type": "string", "description": "The first words of the post's text, copied exactly." },
+                    "thread": { "type": "string", "description": "The time of the entry whose thread the user asked in, HH:MM (\"14:30\"), when they asked from a thread of today: the app points from that thread to the suggestion." },
+                },
+                "required": ["what", "marker", "starts"],
             },
         },
     ])

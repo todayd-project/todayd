@@ -4,6 +4,14 @@
 //! it over stdin and stdout; it opens no port. A day only ever gets text
 //! added; a note's document is changed as asked.
 //!
+//! What a pod's agent can also do to the days is here for a local
+//! journal's (docs/epics/local-agent.md): the days written in a stretch,
+//! my daily template read and changed, and a change to my text on today
+//! or a deletion there, which is never written: it waits beside the day
+//! as a suggestion I approve in the app. One thing of a day is written
+//! over at my word, as the pod's agent does it: a past day's addendum, the
+//! thread at its end, whose text is replaced or whose thread is deleted.
+//!
 //! ```text
 //! todayd-mcp --journal <folder> [--drafts <the agent's name>]
 //! ```
@@ -12,16 +20,20 @@
 //! (docs/epics/local-agent.md, LOCAL-5), a change to a note isn't written:
 //! it waits as that agent's suggestions, to approve or reject on the
 //! note's page, as a pod's agent's change does. Without it a change is
-//! written at once, as an agent in a project of mine is asked to.
+//! written at once, as an agent in a project of mine is asked to. The
+//! daily template's change goes the same two ways.
 //!
 //! The server is this library (`serve`); `main.rs` is the program of that
 //! name.
 
+mod days;
 mod image;
 mod post;
 mod read;
 mod rpc;
 mod note;
+mod suggest;
+mod template;
 
 use std::{
     io::{self, BufRead, Write},
