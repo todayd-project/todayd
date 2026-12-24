@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 use todayd_core::{journal::{self, Journal}, settings};
 
-use crate::{image, post::{self, Target}, read, note::{self, Change}};
+use crate::{image, logs, moving, post::{self, Target}, read, note::{self, Change}};
 
 /// What the tools work on.
 pub struct Server {
@@ -73,6 +73,16 @@ fn answer(server: &Server, message: &Value) -> Option<Value> {
                 Some("read_note") => title(args).and_then(|title| note::read(journal, title)),
                 Some("edit_note") => edit_note(server, args),
                 Some("create_note") => title(args).and_then(|title| note::create(journal, title, text(args, "content"), text(args, "within"))),
+                Some("set_note") => set_note(journal, args),
+                Some("add_to_note") => title(args).and_then(|title| logs::add(journal, title, text(args, "log").ok_or("`log` is missing: the log's link, as 2026-11-08.md#12:40.")?, text(args, "line"))),
+                Some("remove_from_note") => title(args).and_then(|title| logs::remove(journal, title, text(args, "log").ok_or("`log` is missing: the log's link, as 2026-11-08.md#12:40.")?)),
+                Some("merge_note") => title(args).and_then(|title| match args.get("written").and_then(Value::as_bool).unwrap_or(false) {
+                    true => logs::merged(journal, title, server.drafts.is_some()),
+                    false => logs::merge(journal, title),
+                }),
+                Some("move_content") => move_content(server, args),
+                Some("list_indexes") => note::list_indexes(journal),
+                Some("file_in_index") => file_in_index(journal, args),
                 Some("edit_index") => edit_index(journal, args),
                 Some("create_index") => title(args).and_then(|title| note::create_index(journal, title, text(args, "within"))),
                 // An image answers with content of its own: a line and the image.
@@ -134,6 +144,32 @@ fn edit_note(server: &Server, args: &Value) -> Result<String, String> {
 fn edit_index(journal: &Journal, args: &Value) -> Result<String, String> {
     let title = title(args)?;
     change(args).and_then(|change| note::edit_index(journal, title, &change))
+}
+
+fn set_note(journal: &Journal, args: &Value) -> Result<String, String> {
+    let title = title(args)?;
+    // A new title may be empty (the file's name shows again), so it isn't read with `text`.
+    let settings = note::Settings { title: args.get("new_title").and_then(Value::as_str), summary: text(args, "summary"), color: text(args, "color"), archived: args.get("archived").and_then(Value::as_bool) };
+    note::set(journal, title, &settings)
+}
+
+/// A move's two calls: without `items` the first note's items are listed,
+/// with them those are moved.
+fn move_content(server: &Server, args: &Value) -> Result<String, String> {
+    let (from, to) = (text(args, "from").ok_or("`from` is missing: the title of the note the items are in.")?, text(args, "to").ok_or("`to` is missing: the title of the note they go to.")?);
+    match args.get("items").filter(|items| !items.is_null()) {
+        None => moving::list(&server.journal, from, to),
+        Some(items) => {
+            let items: Vec<u64> = items.as_array().and_then(|all| all.iter().map(Value::as_u64).collect()).ok_or("`items` is the numbers of the items to move, as the list gave them: [2, 3].")?;
+            moving::moved(&server.journal, from, to, &items, text(args, "listed").unwrap_or_default(), server.drafts.as_deref())
+        }
+    }
+}
+
+fn file_in_index(journal: &Journal, args: &Value) -> Result<String, String> {
+    let item = text(args, "item").ok_or("`item` is missing: the note or index to file, by its title.")?;
+    let index = text(args, "index").ok_or("`index` is missing: the index's title, or `top`.")?;
+    note::file_in_index(journal, item, index, args.get("remove").and_then(Value::as_bool).unwrap_or(false))
 }
 
 /// The change an edit asks for: `old` and `new`, or `content`.
@@ -215,7 +251,7 @@ mod tests {
         let (_dir, server) = server();
         let listed = ask(&server, json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }));
         let tools = listed["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.iter().map(|t| t["name"].as_str().unwrap()).collect::<Vec<_>>(), ["add_entry", "reply", "read_day", "read_image", "search", "list_notes", "read_note", "edit_note", "create_note", "edit_index", "create_index"]);
+        assert_eq!(tools.iter().map(|t| t["name"].as_str().unwrap()).collect::<Vec<_>>(), ["add_entry", "reply", "read_day", "read_image", "search", "list_notes", "read_note", "edit_note", "create_note", "set_note", "add_to_note", "remove_from_note", "merge_note", "move_content", "list_indexes", "file_in_index", "edit_index", "create_index"]);
         assert!(tools.iter().all(|t| t["inputSchema"]["type"] == "object"));
     }
 
@@ -307,11 +343,56 @@ mod tests {
         assert!(found.contains("- Migration"), "{found}");
     }
 
+    /// What the pod's agent does to a note beyond its document, through the
+    /// protocol: its settings, its place in the indexes, the logs in its New
+    /// and their merge, and a move to another note.
+    #[test]
+    fn a_note_is_set_filed_given_logs_merged_and_split() {
+        let (_dir, server) = server();
+        let call = |name: &str, arguments: Value| {
+            let answer = ask(&server, json!({ "jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": { "name": name, "arguments": arguments } }));
+            assert_eq!(answer["result"]["isError"], false, "{answer}");
+            answer["result"]["content"][0]["text"].as_str().unwrap().to_owned()
+        };
+        let root = server.journal.root();
+        fs::write(root.join("2026-11-15.md"), "<!-- entry 09:10 -->\nThe ferry leaves at seven.\n\n<!-- entry 10:00 -->\nPack the stove.\n").unwrap();
+        call("create_note", json!({ "title": "Island trip" }));
+        call("create_index", json!({ "title": "Travel" }));
+
+        assert_eq!(call("set_note", json!({ "title": "Island trip", "new_title": "Island week", "summary": "Our week on the island: the way there and what to take.", "color": "teal" })), "Changed Island week's title, summary, color.");
+        let file = fs::read_to_string(root.join("notes/Island trip.md")).unwrap();
+        assert!(file.contains("title: Island week\n") && file.contains("color: teal\n") && file.ends_with("> Our week on the island: the way there and what to take.\n"), "{file}");
+
+        assert_eq!(call("file_in_index", json!({ "item": "Island week", "index": "travel" })), "Filed Island week in Travel. It is in Travel now.");
+        assert_eq!(call("list_indexes", json!({})), "The top of the Notes pane (index: top):\n- Travel (index)\n\nTravel (index):\n- Island week\n\nUnsorted (reached from no index):\n(nothing)");
+        assert_eq!(call("file_in_index", json!({ "item": "Island week", "index": "Travel", "remove": true })), "Took Island week out of Travel. It is in no index now: it shows under Unsorted in the Notes pane.");
+
+        assert!(call("add_to_note", json!({ "title": "Island week", "log": "2026-11-15.md#09:10", "line": "the ferry's time" })).starts_with("Added it to Island week's New"));
+        assert!(call("add_to_note", json!({ "title": "Island week", "log": "2026-11-15.md#10:00" })).starts_with("Added it to Island week's New"));
+        assert_eq!(call("remove_from_note", json!({ "title": "Island week", "log": "2026-11-15.md#10:00" })), "Took it out of Island week's New.");
+        let read = call("merge_note", json!({ "title": "Island week" }));
+        assert!(read.starts_with("1 log waits in Island week's New.") && read.contains("<log link=\"../2026-11-15.md#09:10\">\n<line>the ferry's time</line>\nMe: The ferry leaves at seven.\n</log>"), "{read}");
+        call("edit_note", json!({ "title": "Island week", "content": "> Our week on the island: the way there and what to take.\n\n## Way there\n\n- The ferry leaves at seven ([ferry](../2026-11-15.md#09:10))\n\n## Take\n\n- A stove\n" }));
+        assert!(call("merge_note", json!({ "title": "Island week", "written": true })).starts_with("Merged 1 log into Island week: it left New."));
+        assert!(!fs::read_to_string(root.join("notes/Island trip.md")).unwrap().contains("## New"));
+
+        call("create_note", json!({ "title": "Packing" }));
+        let list = call("move_content", json!({ "from": "Island week", "to": "Packing" }));
+        assert!(list.contains("<item n=\"2\" under=\"Take\">\n- A stove\n</item>"), "{list}");
+        let listed = list.rsplit_once("listed: ").unwrap().1;
+        assert!(call("move_content", json!({ "from": "Island week", "to": "Packing", "items": [2], "listed": listed })).starts_with("Moved to Packing: 1 item. They are out of Island week."));
+        assert_eq!(call("read_note", json!({ "title": "Packing" })), "## Take\n\n- A stove\n");
+        assert!(!call("read_note", json!({ "title": "Island week" })).contains("stove"));
+
+        assert!(call("set_note", json!({ "title": "Island week", "archived": true })).starts_with("Changed Island week's archiving. Archived: no more logs come in"));
+        assert!(call("list_notes", json!({})).contains("Island week (archived)"));
+    }
+
     #[test]
     fn a_tool_that_cannot_do_its_work_says_why_as_an_error_result() {
         let (_dir, server) = server();
         let call = |name: &str, arguments: Value| ask(&server, json!({ "jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": { "name": name, "arguments": arguments } }));
-        for refused in [call("add_entry", json!({})), call("add_entry", json!({ "text": "  " })), call("reply", json!({ "text": "x" })), call("reply", json!({ "text": "x", "entry": "09:00" })), call("read_day", json!({ "day": "tuesday" })), call("read_image", json!({})), call("read_image", json!({ "path": "attachments/2026-11-22/none.png" })), call("search", json!({})), call("read_note", json!({ "title": "None" })), call("read_note", json!({})), call("edit_note", json!({ "title": "None", "content": "x" })), call("edit_note", json!({ "title": "None" })), call("create_note", json!({ "content": "x" })), call("create_index", json!({})), call("create_index", json!({ "title": "x", "within": "None" })), call("edit_index", json!({ "title": "None", "content": "x" })), call("edit_index", json!({ "title": "top", "content": "x" }))] {
+        for refused in [call("add_entry", json!({})), call("add_entry", json!({ "text": "  " })), call("reply", json!({ "text": "x" })), call("reply", json!({ "text": "x", "entry": "09:00" })), call("read_day", json!({ "day": "tuesday" })), call("read_image", json!({})), call("read_image", json!({ "path": "attachments/2026-11-22/none.png" })), call("search", json!({})), call("read_note", json!({ "title": "None" })), call("read_note", json!({})), call("edit_note", json!({ "title": "None", "content": "x" })), call("edit_note", json!({ "title": "None" })), call("create_note", json!({ "content": "x" })), call("create_index", json!({})), call("create_index", json!({ "title": "x", "within": "None" })), call("edit_index", json!({ "title": "None", "content": "x" })), call("edit_index", json!({ "title": "top", "content": "x" })), call("set_note", json!({ "title": "None", "color": "teal" })), call("set_note", json!({})), call("add_to_note", json!({ "title": "None", "log": "2026-11-15.md#09:10" })), call("add_to_note", json!({ "title": "None" })), call("remove_from_note", json!({ "title": "None", "log": "2026-11-15.md#09:10" })), call("remove_from_note", json!({ "title": "None" })), call("merge_note", json!({ "title": "None" })), call("merge_note", json!({ "written": true })), call("move_content", json!({ "from": "None", "to": "Other" })), call("move_content", json!({ "from": "None" })), call("move_content", json!({ "from": "None", "to": "Other", "items": ["two"], "listed": "x" })), call("file_in_index", json!({ "item": "None", "index": "top" })), call("file_in_index", json!({ "item": "None" }))] {
             assert_eq!(refused["result"]["isError"], true, "{refused}");
             assert!(!refused["result"]["content"][0]["text"].as_str().unwrap().is_empty());
         }

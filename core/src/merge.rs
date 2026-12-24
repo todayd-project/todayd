@@ -207,6 +207,29 @@ pub fn drafted(root: &std::path::Path, file: &str, id: &str, name: &str, at: &st
     Ok((n, Some(path)))
 }
 
+/// The removal of each of `items` from a note's document `doc`, as a
+/// suggestion of its own (a move's removal, `move_content` on the pod and
+/// through `todayd-mcp`; the developer's split, 2026-11-09: a checklist's
+/// removals came as one suggestion, the list being one paragraph, so one
+/// item couldn't be kept): each takes the item and the line break before it
+/// (after it, for the document's first line). One not found in `doc` is
+/// left out.
+pub fn removals(doc: &str, items: &[crate::notes::Piece]) -> Vec<Conflict> {
+    let mut conflicts = Vec::new();
+    for item in items {
+        // Found from the heading it is under (`locate`, as the editor
+        // places it): of two copies, its own section's.
+        let block = item.heading().to_owned();
+        let Some(at) = locate(doc, &block, &item.text) else { continue };
+        let kept = if at == 0 { format!("{}\n", item.text) } else { format!("\n{}", item.text) };
+        if locate(doc, &block, &kept).is_none() {
+            continue;
+        }
+        conflicts.push(Conflict { block, base: kept.clone(), kept, other: String::new() });
+    }
+    conflicts
+}
+
 /// The conflicts waiting for the journal file `file`: each with the path
 /// of the conflicts file it is in, oldest first. Files that can't be read
 /// or parsed are left out.
@@ -1051,6 +1074,21 @@ mine, longer
         let all = hunks(pasted, "## List\n\n- One\n- Two\n- Three\n- Four\n");
         assert_eq!(all, [("One\nmemo\n\n\n\nTwo\n\n\nThree\n\n\n\nFour".to_owned(), "## List\n\n- One\n- Two\n- Three\n- Four".to_owned())]);
         assert!(pasted.contains(&all[0].0));
+    }
+
+    #[test]
+    fn a_moves_removals_are_one_an_item_each_found_under_its_heading() {
+        let doc = "- First of all\n\n## Hall\n\n- Paint it\n- A lamp\n\n## Stairs\n\n- Paint it\n";
+        let all = crate::notes::pieces(doc);
+        let made = removals(doc, &[all[0].clone(), all[3].clone()]);
+        // The document's first line with the break after it, any other with the one before.
+        assert_eq!(made.iter().map(|c| (c.block.as_str(), c.kept.as_str(), c.other.as_str())).collect::<Vec<_>>(), [("", "- First of all\n", ""), ("## Stairs", "\n- Paint it", "")]);
+        assert!(made.iter().all(|c| c.base == c.kept));
+        // Of two copies, its own section's.
+        assert_eq!(locate(doc, &made[1].block, &made[1].kept), doc.rfind("\n- Paint it"));
+        // One that isn't in the document is left out.
+        let other = crate::notes::pieces("- Not here\n");
+        assert!(removals(doc, &other).is_empty());
     }
 
     #[test]

@@ -1,6 +1,6 @@
 //! `todayd-mcp`: lets an MCP client (Claude Code) read and write a journal
 //! (docs/areas/mcp.md): read a day and its images, add an entry or a reply to it, read,
-//! change and make notes, and search. The client starts it and talks to
+//! change, make, merge and file notes, and search. The client starts it and talks to
 //! it over stdin and stdout; it opens no port. A day only ever gets text
 //! added; a note's document is changed as asked.
 //!
@@ -18,6 +18,8 @@
 //! name.
 
 mod image;
+mod logs;
+mod moving;
 mod post;
 mod read;
 mod rpc;
