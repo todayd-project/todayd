@@ -17,6 +17,10 @@ base64 = "0.22"
 # Large photos are scaled down before they are sent (src/image.rs).
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 
+# The limits a program of `run_python` is started under (src/python.rs).
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [dev-dependencies]
 tempfile.workspace = true
 # The tests' fake model is an `Embedder`.

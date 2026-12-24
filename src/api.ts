@@ -1448,6 +1448,8 @@ export const api = {
   meaningSettings: () => invoke<MeaningSettings>("meaning_settings"),
   /** Turns it on or off. On, the model is downloaded and run only while a local journal is open. */
   meaningSet: (on: boolean) => invoke<MeaningSettings>("meaning_set", { on }),
+  /** Turns Python on or off for this computer's agent: it takes with the next thing asked. */
+  localPythonSet: (on: boolean) => invoke<LocalAbilities>("local_python_set", { on }),
   /** Picks the program (`null`: none) and names the agent. */
   localAgentSet: (program: string | null, name: string, more?: { model?: string; effort?: string }) => invoke<LocalAgentSettings>("local_agent_set", { program, name, ...more }),
   /** Starts the picked program on each request of the day `date` that was sent. Nothing for a pod's journal. */
@@ -1585,8 +1587,9 @@ export type Joined = { pod: string; address: string; opened: boolean; why: strin
  */
 /** `hosted`: at the hosted service, made by an invitation; settings shows nothing that only a pod I run myself needs. */
 /** One thing a local journal's agent can do: what it is for, how it is done there, and the part that needs a pod. */
-export type LocalAbility = { title: string; short: string; here: string; pod_only: string };
-export type LocalAbilities = { works: LocalAbility[]; pod: string[] };
+export type LocalAbility = { name: string; title: string; short: string; here: string; pod_only: string };
+/** `python`: the one with a switch (`name` "python"); `unavailable` says why it can't run on this computer, when it can't. */
+export type LocalAbilities = { works: LocalAbility[]; pod: string[]; python: { on: boolean; unavailable: string | null } };
 /** Search by meaning on this computer: whether it can run here, the switch, and a line on how far it is (`failed`: on what went wrong). */
 export type MeaningSettings = { offered: boolean; on: boolean; line: string; failed: boolean };
 

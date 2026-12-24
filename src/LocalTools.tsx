@@ -3,8 +3,10 @@ import { api, type LocalAbilities } from "./api";
 
 /**
  * Settings' Tools for this computer (docs/epics/local-agent.md, LOCAL-4): what the agent program can do in a journal
- * that isn't on a pod, and in one muted line what needs a pod. Nothing to switch: the program is given the journal's
- * tools and its own web search, and nothing else. A name opens its lines under the row, as the pod's Built in does.
+ * that isn't on a pod, and in one muted line what needs a pod. One thing to switch: Run Python, off until turned on,
+ * since it runs a program on this computer (in a sandbox); where it can't run, the reason stands in the switch's
+ * place. The rest is as given: the journal's tools and the program's own web search. A name opens its lines under
+ * the row, as the pod's Built in does.
  * The words are Rust's, from the guides (`skills::local_abilities`), so the page and the agent's own instructions say
  * the same.
  */
@@ -38,6 +40,17 @@ export function LocalTools() {
           <p>{opened.short}</p>
           {opened.here && <p className="mt-1.5 text-muted">{opened.here}</p>}
           {opened.pod_only && <p className="mt-1.5 text-muted">{opened.pod_only}</p>}
+          {opened.name === "python" &&
+            (said.python.unavailable ? (
+              <p className="mt-2 text-muted" data-python-unavailable>
+                {said.python.unavailable}
+              </p>
+            ) : (
+              <label className="mt-2 flex items-center gap-3" data-python-switch>
+                <span className="flex-1">Let the agent run Python on this computer</span>
+                <input type="checkbox" checked={said.python.on} onChange={(e) => api.localPythonSet(e.target.checked).then(setSaid, () => {})} />
+              </label>
+            ))}
         </div>
       )}
       <p className="mt-4 text-xs text-muted" data-needs-pod>

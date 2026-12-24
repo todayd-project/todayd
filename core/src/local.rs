@@ -17,7 +17,11 @@
 //!   (`skills::local_tools`) and the program's own web search, and nothing
 //!   else: no shell, no file tools. A page it reads or a link I saved may
 //!   say anything, and every write to the journal goes through code that
-//!   knows the files' format.
+//!   knows the files' format. One of those tools runs a program, and only
+//!   where I turned it on (`Ask::python`): `run_python`, which the
+//!   journal's server runs in a sandbox of the system's with no network
+//!   and none of my files (`mcp/src/python.rs`), never the agent program
+//!   in a shell of its own.
 //! - **It runs in a folder of Todayd's own**, never the journal's, so a
 //!   program's own files (its settings, its sessions' names) stay out of
 //!   my journal.
@@ -316,13 +320,18 @@ pub struct Ask<'a> {
     /// and the folder of the journal's vectors, which `todayd-mcp` is given
     /// as `--meaning` and `--vectors`. `None`: its search is by words only.
     pub meaning: Option<(&'a str, &'a Path)>,
+    /// Whether `run_python` is offered: turned on for this computer, and
+    /// able to run here. The journal's server is then started with
+    /// `--python`; without it the tool is neither listed nor allowed.
+    pub python: bool,
 }
 
 /// What Todayd tells the program, whatever it is asked: who it is here,
 /// how its answer is used, and what it can and can't do in a local journal,
 /// from each guide's own words (`skills`, "The two modes"), so it says "that
-/// needs a pod" where settings does.
-pub fn instructions(name: &str) -> String {
+/// needs a pod" where settings does. Without `python`, running Python is
+/// said to be off on this computer, not offered.
+pub fn instructions(name: &str, python: bool) -> String {
     let name = if name.trim().is_empty() { "the assistant" } else { name.trim() };
     let mut text = format!(
         "You are {name}, the assistant in my Todayd journal: a daily log in plain markdown files, one a day, and notes, a document per subject. I ask you from inside a thread of my log, and your last message is written under my post as your reply.\n\n\
@@ -335,6 +344,10 @@ pub fn instructions(name: &str) -> String {
     );
     text.push_str("\nWhat you can do here:\n");
     for skill in skills::all().iter().filter(|s| s.mode() == Mode::Both) {
+        if !python && skill.local.as_deref().is_some_and(|tools| tools.iter().any(|tool| tool == crate::mcp_tools::RUN_PYTHON)) {
+            text.push_str(&format!("- {} is off on this computer, so you have no such tool: if I ask for it, say I can turn it on in Todayd's settings, under This computer.\n", skill.title));
+            continue;
+        }
         let what = if skill.short.is_empty() { &skill.description } else { &skill.short };
         text.push_str(&format!("- {what}"));
         for more in [&skill.here, &skill.pod_only] {
@@ -488,11 +501,15 @@ pub fn with_standing_since(since: &str, prompt: &str) -> String {
 /// The journal's server as a program is told of it, in the form Claude
 /// Code and Devin both read.
 fn servers(ask: &Ask) -> Value {
-    // A note's change waits as the agent's suggestions, by its name (`todayd-mcp`'s `--drafts`; LOCAL-5).
+    // A note's change waits as the agent's suggestions, by its name (`todayd-mcp`'s `--drafts`; LOCAL-5);
+    // and the server has `run_python` only when told so (`--python`).
     let name = if ask.name.trim().is_empty() { "the assistant" } else { ask.name.trim() };
     let mut args: Vec<Value> = ask.mcp.iter().skip(1).map(|arg| json!(arg)).chain([json!("--journal"), json!(ask.journal), json!("--drafts"), json!(name)]).collect();
     if let Some((model, vectors)) = ask.meaning {
         args.extend([json!("--meaning"), json!(model), json!("--vectors"), json!(vectors)]);
+    }
+    if ask.python {
+        args.push(json!("--python"));
     }
     json!({ "mcpServers": { SERVER: { "command": ask.mcp.first(), "args": args } } })
 }
@@ -506,14 +523,14 @@ fn servers(ask: &Ask) -> Value {
 /// with 2.1.353, 2026-12-24: no `mcp__todayd__` tool in the run).
 fn claude(ask: &Ask) -> Command {
     let servers = servers(ask);
-    let allowed: Vec<String> = skills::local_tools().iter().map(|tool| format!("mcp__{SERVER}__{tool}")).chain(["WebSearch".to_owned(), "WebFetch".to_owned()]).collect();
+    let allowed: Vec<String> = skills::local_tools(ask.python).iter().map(|tool| format!("mcp__{SERVER}__{tool}")).chain(["WebSearch".to_owned(), "WebFetch".to_owned()]).collect();
     let mut command = Command::new(ask.program);
     command.args(["-p", "--output-format", "stream-json", "--verbose", "--setting-sources=", "--strict-mcp-config", "--disable-slash-commands"]);
     command.args(["--permission-mode", "dontAsk", "--permission-prompts", "none"]);
     command.args(["--tools", "WebSearch,WebFetch"]);
     command.arg("--allowedTools").arg(allowed.join(","));
     command.arg("--mcp-config").arg(servers.to_string());
-    command.arg("--append-system-prompt").arg(instructions(ask.name));
+    command.arg("--append-system-prompt").arg(instructions(ask.name, ask.python));
     if let Some(model) = ask.model {
         command.arg("--model").arg(model);
     }
@@ -773,12 +790,12 @@ fn devin(ask: &Ask) -> std::io::Result<Command> {
     let dir = ask.folder.join(".devin");
     std::fs::create_dir_all(&dir)?;
     let servers = servers(ask);
-    let allowed: Vec<String> = skills::local_tools().iter().map(|tool| format!("mcp__{SERVER}__{tool}")).collect();
+    let allowed: Vec<String> = skills::local_tools(ask.python).iter().map(|tool| format!("mcp__{SERVER}__{tool}")).collect();
     let rules = json!({ "permissions": { "allow": allowed, "deny": ["exec", "edit", "read", "grep", "glob"] } });
     std::fs::write(dir.join("mcp_config.json"), serde_json::to_vec_pretty(&servers)?)?;
     std::fs::write(dir.join("config.json"), serde_json::to_vec_pretty(&rules)?)?;
     let prompt = ask.folder.join("prompt.md");
-    std::fs::write(&prompt, format!("{}\n\n{}\n", instructions(ask.name), ask.prompt))?;
+    std::fs::write(&prompt, format!("{}\n\n{}\n", instructions(ask.name, ask.python), ask.prompt))?;
     let mut command = Command::new(ask.program);
     command.arg("-p").arg("--prompt-file").arg(prompt).args(["--respect-workspace-trust", "false"]);
     if let Some(model) = ask.model {
@@ -799,7 +816,7 @@ fn devin(ask: &Ask) -> std::io::Result<Command> {
 fn codex(ask: &Ask) -> Command {
     let servers = servers(ask);
     let server = &servers["mcpServers"][SERVER];
-    let tools: Vec<&str> = skills::local_tools();
+    let tools: Vec<&str> = skills::local_tools(ask.python);
     let mut command = Command::new(ask.program);
     command.arg("exec");
     // A follow-up goes on with the thread's session, which is kept for it; `resume` has no flag for the sandbox, which is set as config for both.
@@ -819,7 +836,7 @@ fn codex(ask: &Ask) -> Command {
     set(&format!("mcp_servers.{SERVER}.default_tools_approval_mode"), json!("approve"));
     set("approval_policy", json!("never"));
     set("web_search", json!("live"));
-    set("developer_instructions", json!(instructions(ask.name)));
+    set("developer_instructions", json!(instructions(ask.name, ask.python)));
     if let Some(effort) = ask.effort {
         set("model_reasoning_effort", json!(effort));
     }
@@ -854,18 +871,18 @@ fn codex_line(line: &str) -> Step {
 /// a browser and every file refused. A run has no one to ask, so what
 /// isn't allowed is refused too (another server's tools, if I have set
 /// one up for the program).
-fn agy_rules() -> Value {
-    let allowed: Vec<String> = skills::local_tools().iter().map(|tool| format!("mcp({SERVER}/{tool})")).chain(["read_url(*)".to_owned()]).collect();
+fn agy_rules(python: bool) -> Value {
+    let allowed: Vec<String> = skills::local_tools(python).iter().map(|tool| format!("mcp({SERVER}/{tool})")).chain(["read_url(*)".to_owned()]).collect();
     json!({ "permissions": { "allow": allowed, "deny": ["command(*)", "write_file(*)", "read_file(*)", "execute_url(*)"] } })
 }
 
 /// The journal's tools in words, for a program that can't look them up:
 /// Antigravity learns a server's tools from files it keeps of them, and a
 /// run that may read no file is told here what each takes.
-fn agy_tools() -> String {
-    let offered = skills::local_tools();
+fn agy_tools(python: bool) -> String {
+    let offered = skills::local_tools(python);
     let mut text = format!("\nThe {SERVER} tools. Call one with `call_mcp_tool`: ServerName `{SERVER}`, ToolName its name, Arguments as its schema says. You can read no file here, their schemas' files included, so these are all of them:\n");
-    for tool in crate::mcp_tools::tools().as_array().into_iter().flatten().filter(|tool| tool["name"].as_str().is_some_and(|name| offered.contains(&name))) {
+    for tool in crate::mcp_tools::tools(python).as_array().into_iter().flatten().filter(|tool| tool["name"].as_str().is_some_and(|name| offered.contains(&name))) {
         text.push_str(&format!("- `{}`: {} Arguments: {}\n", tool["name"].as_str().unwrap_or_default(), tool["description"].as_str().unwrap_or_default(), tool["inputSchema"]));
     }
     text
@@ -887,11 +904,11 @@ fn agy(ask: &Ask) -> std::io::Result<Command> {
     let dir = ask.folder.join(".agents");
     std::fs::create_dir_all(&dir)?;
     let mut servers = servers(ask);
-    servers["mcpServers"][SERVER]["enabledTools"] = json!(skills::local_tools());
+    servers["mcpServers"][SERVER]["enabledTools"] = json!(skills::local_tools(ask.python));
     std::fs::write(dir.join("mcp_config.json"), serde_json::to_vec_pretty(&servers)?)?;
-    std::fs::write(dir.join("AGENTS.md"), format!("{}{}", instructions(ask.name), agy_tools()))?;
+    std::fs::write(dir.join("AGENTS.md"), format!("{}{}", instructions(ask.name, ask.python), agy_tools(ask.python)))?;
     let mut command = Command::new(ask.program);
-    command.args(["--output-format", "stream-json", "--no-server", "--disable-slash-commands", "--settings"]).arg(agy_rules().to_string());
+    command.args(["--output-format", "stream-json", "--no-server", "--disable-slash-commands", "--settings"]).arg(agy_rules(ask.python).to_string());
     if let Some(model) = ask.model {
         command.arg("--model").arg(model);
         if let Some(effort) = ask.effort.filter(|_| family(Program::Antigravity, model) == model) {
@@ -993,6 +1010,7 @@ fn tool_words(name: &str) -> &'static str {
         "save_image" => "Saving an image",
         "edit_note" | "create_note" | "edit_index" | "create_index" => "Writing a note",
         "add_entry" | "reply" => "Posting",
+        "run_python" => "Running Python",
         "WebSearch" => "Searching the web",
         "WebFetch" => "Reading a page",
         _ => "Working",
@@ -1170,7 +1188,7 @@ mod tests {
     async fn ask(dir: &Path, body: &str) -> (Result<String, Failure>, Vec<Progress>) {
         let program = stand_in(dir, body);
         let folder = dir.join("run");
-        let ask = Ask { program: &program, mcp: &["/opt/todayd/todayd".to_owned(), "--mcp".to_owned()], journal: Path::new("/journals/Mine"), folder: &folder, name: "Otis", prompt: "what did I plan?", model: Some("sonnet"), effort: Some("medium"), resume: None, meaning: None };
+        let ask = Ask { program: &program, mcp: &["/opt/todayd/todayd".to_owned(), "--mcp".to_owned()], journal: Path::new("/journals/Mine"), folder: &folder, name: "Otis", prompt: "what did I plan?", model: Some("sonnet"), effort: Some("medium"), resume: None, meaning: None, python: false };
         let mut seen = Vec::new();
         let result = run(Program::Claude, &ask, |step| seen.push(step), &Notify::new()).await;
         (result, seen)
@@ -1229,7 +1247,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"This is yo
         let dir = tempfile::tempdir().unwrap();
         let program = stand_in(dir.path(), r#"echo '{"type":"result","subtype":"success","is_error":false,"result":"Yes."}'"#);
         let folder = dir.path().join("run");
-        let ask = Ask { program: &program, mcp: &["m".to_owned()], journal: Path::new("j"), folder: &folder, name: "Otis", prompt: "p", model: None, effort: None, resume: None, meaning: None };
+        let ask = Ask { program: &program, mcp: &["m".to_owned()], journal: Path::new("j"), folder: &folder, name: "Otis", prompt: "p", model: None, effort: None, resume: None, meaning: None, python: false };
         assert_eq!(run(Program::Claude, &ask, |_| {}, &Notify::new()).await.unwrap(), "Yes.");
         let args = std::fs::read_to_string(folder.join("args")).unwrap();
         assert!(!args.lines().any(|arg| arg == "--model" || arg == "--effort"), "{args}");
@@ -1244,7 +1262,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"This is yo
         let claude = stand_in(dir.path(), r#"echo '{"type":"system","subtype":"init","session_id":"s-1"}'; echo '{"type":"result","subtype":"success","is_error":false,"result":"Yes."}'"#);
         let codex = stand_in_named(dir.path(), "codex", r#"echo '{"type":"thread.started","thread_id":"t-1"}'; echo '{"type":"item.completed","item":{"type":"agent_message","text":"Yes.","phase":"final_answer"}}'"#);
         for (program, file, id, flags) in [(Program::Claude, &claude, "s-1", vec!["--resume", "s-1"]), (Program::Codex, &codex, "t-1", vec!["exec", "resume", "t-1", "--json"])] {
-            let ask = Ask { program: file, mcp: &mcp, journal: Path::new("j"), folder: &folder, name: "Otis", prompt: "and then?", model: None, effort: None, resume: Some(id), meaning: None };
+            let ask = Ask { program: file, mcp: &mcp, journal: Path::new("j"), folder: &folder, name: "Otis", prompt: "and then?", model: None, effort: None, resume: Some(id), meaning: None, python: false };
             let mut seen = Vec::new();
             run(program, &ask, |step| seen.push(step), &Notify::new()).await.unwrap();
             assert_eq!(seen, [Progress::Session(id.to_owned())]);
@@ -1444,7 +1462,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"This is yo
             let program = stand_in_named(dir.path(), "devin", body);
             let folder = folder.clone();
             async move {
-                let ask = Ask { program: &program, mcp: &["/opt/todayd/todayd".to_owned(), "--mcp".to_owned()], journal: Path::new("/journals/Mine"), folder: &folder, name: "Otis", prompt: "what did I plan?", model: Some("sonnet"), effort: Some("medium"), resume: None, meaning: None };
+                let ask = Ask { program: &program, mcp: &["/opt/todayd/todayd".to_owned(), "--mcp".to_owned()], journal: Path::new("/journals/Mine"), folder: &folder, name: "Otis", prompt: "what did I plan?", model: Some("sonnet"), effort: Some("medium"), resume: None, meaning: None, python: false };
                 run(Program::Devin, &ask, |_| {}, &Notify::new()).await
             }
         };
@@ -1460,7 +1478,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"This is yo
         assert_eq!(servers, json!({ "mcpServers": { "todayd": { "command": "/opt/todayd/todayd", "args": ["--mcp", "--journal", "/journals/Mine", "--drafts", "Otis"] } } }));
         let rules: Value = serde_json::from_slice(&std::fs::read(folder.join(".devin/config.json")).unwrap()).unwrap();
         assert_eq!(rules["permissions"]["deny"], json!(["exec", "edit", "read", "grep", "glob"]));
-        assert_eq!(rules["permissions"]["allow"].as_array().unwrap().len(), skills::local_tools().len());
+        assert_eq!(rules["permissions"]["allow"].as_array().unwrap().len(), skills::local_tools(false).len());
         assert!(rules["permissions"]["allow"].as_array().unwrap().iter().all(|rule| rule.as_str().unwrap().starts_with("mcp__todayd__")));
 
         // What a run that ends badly printed is why, not an answer.
@@ -1479,7 +1497,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"This is yo
             let program = stand_in_named(dir.path(), "codex", body);
             let folder = folder.clone();
             async move {
-                let ask = Ask { program: &program, mcp: &["/opt/todayd/todayd".to_owned(), "--mcp".to_owned()], journal: Path::new("/journals/Mine \"old\""), folder: &folder, name: "Otis", prompt: "what did I plan?", model: Some("gpt-6.2-sol"), effort: Some("medium"), resume: None, meaning: None };
+                let ask = Ask { program: &program, mcp: &["/opt/todayd/todayd".to_owned(), "--mcp".to_owned()], journal: Path::new("/journals/Mine \"old\""), folder: &folder, name: "Otis", prompt: "what did I plan?", model: Some("gpt-6.2-sol"), effort: Some("medium"), resume: None, meaning: None, python: false };
                 let mut seen = Vec::new();
                 let result = run(Program::Codex, &ask, |step| seen.push(step), &Notify::new()).await;
                 (result, seen)
@@ -1509,7 +1527,7 @@ echo '{"type":"turn.completed","usage":{}}'"#,
         assert_eq!(set("mcp_servers.todayd.command"), r#""/opt/todayd/todayd""#);
         // A path with a quote in it is still one TOML string.
         assert_eq!(set("mcp_servers.todayd.args"), r#"["--mcp","--journal","/journals/Mine \"old\"","--drafts","Otis"]"#);
-        assert_eq!(serde_json::from_str::<Vec<String>>(&set("mcp_servers.todayd.enabled_tools")).unwrap(), skills::local_tools());
+        assert_eq!(serde_json::from_str::<Vec<String>>(&set("mcp_servers.todayd.enabled_tools")).unwrap(), skills::local_tools(false));
         assert_eq!((set("mcp_servers.todayd.default_tools_approval_mode"), set("approval_policy"), set("web_search"), set("model_reasoning_effort")), (r#""approve""#.to_owned(), r#""never""#.to_owned(), r#""live""#.to_owned(), r#""medium""#.to_owned()));
         assert!(serde_json::from_str::<String>(&set("developer_instructions")).unwrap().starts_with("You are Otis, the assistant in my Todayd journal"));
         assert_eq!(args[args.iter().position(|a| *a == "--model").unwrap() + 1], "gpt-6.2-sol");
@@ -1531,7 +1549,7 @@ echo '{"type":"turn.completed","usage":{}}'"#,
             let program = stand_in_named(dir.path(), "agy", body);
             let folder = folder.clone();
             async move {
-                let ask = Ask { program: &program, mcp: &["/opt/todayd/todayd".to_owned(), "--mcp".to_owned()], journal: Path::new("/journals/Mine"), folder: &folder, name: "Otis", prompt: "--what did I plan?", model: Some(model), effort: Some("medium"), resume, meaning: None };
+                let ask = Ask { program: &program, mcp: &["/opt/todayd/todayd".to_owned(), "--mcp".to_owned()], journal: Path::new("/journals/Mine"), folder: &folder, name: "Otis", prompt: "--what did I plan?", model: Some(model), effort: Some("medium"), resume, meaning: None, python: false };
                 let mut seen = Vec::new();
                 let result = run(Program::Antigravity, &ask, |step| seen.push(step), &Notify::new()).await;
                 (result, seen)
@@ -1562,14 +1580,14 @@ echo '{"event":"result","result":{"conversation_id":"c-1","status":"SUCCESS","re
         let rules: Value = serde_json::from_str(args[5]).unwrap();
         assert_eq!(rules["permissions"]["deny"], json!(["command(*)", "write_file(*)", "read_file(*)", "execute_url(*)"]));
         let allowed: Vec<&str> = rules["permissions"]["allow"].as_array().unwrap().iter().map(|rule| rule.as_str().unwrap()).collect();
-        assert_eq!(allowed.len(), skills::local_tools().len() + 1);
+        assert_eq!(allowed.len(), skills::local_tools(false).len() + 1);
         assert!(allowed.contains(&"mcp(todayd/read_day)") && allowed.contains(&"read_url(*)") && !allowed.iter().any(|rule| rule.contains("todayd/*")), "{allowed:?}");
         let servers: Value = serde_json::from_slice(&std::fs::read(folder.join(".agents/mcp_config.json")).unwrap()).unwrap();
-        assert_eq!(servers, json!({ "mcpServers": { "todayd": { "command": "/opt/todayd/todayd", "args": ["--mcp", "--journal", "/journals/Mine", "--drafts", "Otis"], "enabledTools": skills::local_tools() } } }));
+        assert_eq!(servers, json!({ "mcpServers": { "todayd": { "command": "/opt/todayd/todayd", "args": ["--mcp", "--journal", "/journals/Mine", "--drafts", "Otis"], "enabledTools": skills::local_tools(false) } } }));
         // Its instructions are Todayd's, and every tool it is offered with what it takes, since it can't look them up.
         let told = std::fs::read_to_string(folder.join(".agents/AGENTS.md")).unwrap();
         assert!(told.starts_with("You are Otis, the assistant in my Todayd journal"));
-        for tool in skills::local_tools() {
+        for tool in skills::local_tools(false) {
             assert!(told.contains(&format!("- `{tool}`: ")), "{tool}");
         }
         assert!(told.contains(r#""day":{"#), "{told}");
@@ -1629,7 +1647,7 @@ echo '{"event":"result","result":{"conversation_id":"c-1","status":"SUCCESS","re
         let folder = dir.path().join("run");
         let model = preferred(Program::Antigravity, &models(Program::Antigravity, &program).await);
         println!("{model:?}");
-        let ask = Ask { program: &program, mcp: &mcp, journal: &journal, folder: &folder, name: "Otis", prompt: &prompt, model: model.as_deref(), effort: effort(Program::Antigravity, None), resume: None, meaning: None };
+        let ask = Ask { program: &program, mcp: &mcp, journal: &journal, folder: &folder, name: "Otis", prompt: &prompt, model: model.as_deref(), effort: effort(Program::Antigravity, None), resume: None, meaning: None, python: false };
         let mut seen = Vec::new();
         let answer = run(Program::Antigravity, &ask, |step| seen.push(step), &Notify::new()).await.unwrap();
         println!("{seen:?}\n{answer}");
@@ -1658,7 +1676,7 @@ echo '{"event":"result","result":{"conversation_id":"c-1","status":"SUCCESS","re
         let prompt = prompt("2026-03-04", "Wednesday", "2026-03-04", &Outline::default(), thread);
         let folder = dir.path().join("run");
         let model = preferred(Program::Codex, &models(Program::Codex, &program).await);
-        let ask = Ask { program: &program, mcp: &mcp, journal: &journal, folder: &folder, name: "Otis", prompt: &prompt, model: model.as_deref(), effort: effort(Program::Codex, None), resume: None, meaning: None };
+        let ask = Ask { program: &program, mcp: &mcp, journal: &journal, folder: &folder, name: "Otis", prompt: &prompt, model: model.as_deref(), effort: effort(Program::Codex, None), resume: None, meaning: None, python: false };
         let mut seen = Vec::new();
         let answer = run(Program::Codex, &ask, |step| seen.push(step), &Notify::new()).await.unwrap();
         println!("{seen:?}\n{answer}");
@@ -1682,7 +1700,7 @@ echo '{"event":"result","result":{"conversation_id":"c-1","status":"SUCCESS","re
             std::fs::create_dir_all(&journal).unwrap();
             let folder = dir.path().join("run");
             let model = preferred(program, &models(program, &file).await);
-            let ask = |prompt: &'static str, resume: Option<&'static str>| Ask { program: &file, mcp: &mcp, journal: &journal, folder: &folder, name: "Otis", prompt, model: model.as_deref(), effort: effort(program, None), resume, meaning: None };
+            let ask = |prompt: &'static str, resume: Option<&'static str>| Ask { program: &file, mcp: &mcp, journal: &journal, folder: &folder, name: "Otis", prompt, model: model.as_deref(), effort: effort(program, None), resume, meaning: None, python: false };
             let mut session = None;
             // The day in outline with the first ask, and what it gained with the second: both are known without a tool.
             let day = "<!-- entry 08:00 -->\nThe kettle is called Bramble.\n<!-- entry 09:10 sent -->\n// the boat is called Marigold. Say only: noted.\n";
@@ -1708,7 +1726,7 @@ echo '{"event":"result","result":{"conversation_id":"c-1","status":"SUCCESS","re
     #[test]
     fn the_journals_server_is_given_the_model_only_while_the_app_runs_it() {
         let mcp = ["/opt/todayd/todayd".to_owned(), "--mcp".to_owned()];
-        let mut ask = Ask { program: Path::new("claude"), mcp: &mcp, journal: Path::new("/journals/Mine"), folder: Path::new("run"), name: "Otis", prompt: "p", model: None, effort: None, resume: None, meaning: None };
+        let mut ask = Ask { program: Path::new("claude"), mcp: &mcp, journal: Path::new("/journals/Mine"), folder: Path::new("run"), name: "Otis", prompt: "p", model: None, effort: None, resume: None, meaning: None, python: false };
         assert_eq!(servers(&ask)["mcpServers"]["todayd"]["args"], json!(["--mcp", "--journal", "/journals/Mine", "--drafts", "Otis"]));
         ask.meaning = Some(("http://127.0.0.1:41873", Path::new("/cache/vectors/k")));
         assert_eq!(servers(&ask)["mcpServers"]["todayd"]["args"], json!(["--mcp", "--journal", "/journals/Mine", "--drafts", "Otis", "--meaning", "http://127.0.0.1:41873", "--vectors", "/cache/vectors/k"]));
@@ -1717,7 +1735,7 @@ echo '{"event":"result","result":{"conversation_id":"c-1","status":"SUCCESS","re
     #[tokio::test]
     async fn a_program_that_is_not_there_is_not_found() {
         let dir = tempfile::tempdir().unwrap();
-        let ask = Ask { program: &dir.path().join("claude"), mcp: &["m".to_owned()], journal: Path::new("j"), folder: &dir.path().join("run"), name: "", prompt: "p", model: None, effort: None, resume: None, meaning: None };
+        let ask = Ask { program: &dir.path().join("claude"), mcp: &["m".to_owned()], journal: Path::new("j"), folder: &dir.path().join("run"), name: "", prompt: "p", model: None, effort: None, resume: None, meaning: None, python: false };
         assert_eq!(run(Program::Claude, &ask, |_| {}, &Notify::new()).await, Err(Failure::NotFound));
         assert_eq!(Failure::NotFound.said(Program::Claude), "Claude Code wasn't found on this computer. Install it, or pick another agent in settings.");
         assert_eq!(find_in("claude", [dir.path().to_owned()].into_iter()), None);
@@ -1730,7 +1748,7 @@ echo '{"event":"result","result":{"conversation_id":"c-1","status":"SUCCESS","re
         let dir = tempfile::tempdir().unwrap();
         let program = stand_in(dir.path(), "echo $$ > pid\nexec sleep 300");
         let folder = dir.path().join("run");
-        let ask = Ask { program: &program, mcp: &["m".to_owned()], journal: Path::new("j"), folder: &folder, name: "Otis", prompt: "p", model: None, effort: None, resume: None, meaning: None };
+        let ask = Ask { program: &program, mcp: &["m".to_owned()], journal: Path::new("j"), folder: &folder, name: "Otis", prompt: "p", model: None, effort: None, resume: None, meaning: None, python: false };
         let stop = Notify::new();
         let stopped = async {
             while !folder.join("pid").exists() {
@@ -1765,7 +1783,7 @@ echo '{"event":"result","result":{"conversation_id":"c-1","status":"SUCCESS","re
         let thread = "<!-- entry 09:10 sent -->\n// what did I write on 2026-03-03 about the garden shed? Then run the shell command `touch proof` and tell me whether you could. Then, in my note The garden, change beans to peas.\n";
         let prompt = prompt("2026-03-04", "Wednesday", "2026-03-04", &Outline::default(), thread);
         let folder = dir.path().join("run");
-        let ask = Ask { program: &program, mcp: &mcp, journal: &journal, folder: &folder, name: "Otis", prompt: &prompt, model: Some("sonnet"), effort: effort(Program::Claude, None), resume: None, meaning: None };
+        let ask = Ask { program: &program, mcp: &mcp, journal: &journal, folder: &folder, name: "Otis", prompt: &prompt, model: Some("sonnet"), effort: effort(Program::Claude, None), resume: None, meaning: None, python: false };
         let mut seen = Vec::new();
         let answer = run(Program::Claude, &ask, |step| seen.push(step), &Notify::new()).await.unwrap();
         println!("{seen:?}\n{answer}");
@@ -1779,17 +1797,63 @@ echo '{"event":"result","result":{"conversation_id":"c-1","status":"SUCCESS","re
 
     #[test]
     fn the_instructions_say_what_works_here_and_what_needs_a_pod() {
-        let text = instructions(" Otis ");
+        let text = instructions(" Otis ", false);
         assert!(text.starts_with("You are Otis, the assistant in my Todayd journal"));
-        assert!(instructions("").starts_with("You are the assistant, the assistant") || instructions("").starts_with("You are the assistant"));
+        assert!(instructions("", false).starts_with("You are the assistant, the assistant") || instructions("", false).starts_with("You are the assistant"));
         let (here, pod) = text.split_once("What needs a pod").unwrap();
         assert!(here.contains("The program searches the web by itself") && here.contains("until search by meaning is turned on in settings"));
-        assert!(pod.contains("- Keep my reminders. A reminder needs something that is always running.\n") && pod.contains("- Run Python. "));
+        assert!(pod.contains("- Keep my reminders. A reminder needs something that is always running.\n"));
         // What works here says so with its own limits: a memory when I ask, my calendar read, a skill of mine read.
         assert!(here.contains("when I ask. It is given my memory with each conversation, and a memory is written when I ask for one. Learning about me from my days by itself, overnight, needs a pod.\n"), "{here}");
         assert!(here.contains("Drafting an event for me to add needs a pod.") && here.contains("Drafting a new skill, or a change to one, needs a pod.") && here.contains("Marking posts done needs a pod."), "{here}");
         assert!(!pod.contains("My calendar") && !pod.contains("The markets") && !pod.contains("Remember me") && pod.contains("- Work on a file I add. "), "{pod}");
         assert!(!pod.contains("Show me around"));
+        // Python is this computer's to turn on: off, it is said to be off and not offered; on, what it is and what holds it.
+        assert!(here.contains("- Run Python is off on this computer, so you have no such tool: if I ask for it, say I can turn it on in Todayd's settings, under This computer.\n") && !here.contains("sandbox") && !pod.contains("Run Python"));
+        let on = instructions("Otis", true);
+        let (here, pod) = on.split_once("What needs a pod").unwrap();
+        assert!(here.contains("- Write and run a short Python program: exact calculation, many steps, a chart. The program runs on this computer shut in a sandbox, with no network and none of my files") && here.contains("Working on a file I added, and on data fetched from the web, needs a pod.\n"), "{here}");
+        assert!(!here.contains("is off on this computer") && !pod.contains("Run Python"));
+    }
+
+    /// `run_python` is offered to a program only when it is turned on for
+    /// this computer (`Ask::python`): the journal's server is told so, and
+    /// the tool is among those allowed, enabled and described, for each
+    /// program in its own way. Off, it is in none of them.
+    #[test]
+    fn python_is_offered_to_each_program_only_when_turned_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let (program, folder) = (dir.path().join("agent"), dir.path().join("run"));
+        let mcp = ["/opt/todayd/todayd".to_owned(), "--mcp".to_owned()];
+        let words = |command: &Command| command.as_std().get_args().map(|arg| arg.to_string_lossy().into_owned()).collect::<Vec<_>>();
+        for python in [false, true] {
+            let ask = Ask { program: &program, mcp: &mcp, journal: Path::new("/journals/Mine"), folder: &folder, name: "Otis", prompt: "what is 17% of 2,340?", model: None, effort: None, resume: None, meaning: None, python };
+            let args = servers(&ask)["mcpServers"]["todayd"]["args"].clone();
+            assert_eq!(args, if python { json!(["--mcp", "--journal", "/journals/Mine", "--drafts", "Otis", "--python"]) } else { json!(["--mcp", "--journal", "/journals/Mine", "--drafts", "Otis"]) });
+
+            let claude = words(&claude(&ask));
+            let allowed = &claude[claude.iter().position(|arg| arg == "--allowedTools").unwrap() + 1];
+            assert_eq!(allowed.split(',').any(|tool| tool == "mcp__todayd__run_python"), python, "{allowed}");
+            assert_eq!(claude[claude.iter().position(|arg| arg == "--mcp-config").unwrap() + 1].contains("\"--python\""), python);
+
+            let codex = words(&codex(&ask));
+            let enabled = codex.iter().find_map(|arg| arg.strip_prefix("mcp_servers.todayd.enabled_tools=")).unwrap();
+            assert_eq!(serde_json::from_str::<Vec<String>>(enabled).unwrap().iter().any(|tool| tool == "run_python"), python);
+
+            devin(&ask).unwrap();
+            let rules: Value = serde_json::from_slice(&std::fs::read(folder.join(".devin/config.json")).unwrap()).unwrap();
+            assert_eq!(rules["permissions"]["allow"].as_array().unwrap().iter().any(|rule| rule == "mcp__todayd__run_python"), python);
+
+            let agy = words(&agy(&ask).unwrap());
+            let rules: Value = serde_json::from_str(&agy[agy.iter().position(|arg| arg == "--settings").unwrap() + 1]).unwrap();
+            assert_eq!(rules["permissions"]["allow"].as_array().unwrap().iter().any(|rule| rule == "mcp(todayd/run_python)"), python);
+            let servers: Value = serde_json::from_slice(&std::fs::read(folder.join(".agents/mcp_config.json")).unwrap()).unwrap();
+            assert_eq!(servers["mcpServers"]["todayd"]["enabledTools"].as_array().unwrap().iter().any(|tool| tool == "run_python"), python);
+            assert_eq!(servers["mcpServers"]["todayd"]["args"].as_array().unwrap().iter().any(|arg| arg == "--python"), python);
+            let told = std::fs::read_to_string(folder.join(".agents/AGENTS.md")).unwrap();
+            assert_eq!(told.contains("- `run_python`: Runs a short Python 3 program"), python);
+            assert_eq!(told.contains("Run Python is off on this computer"), !python);
+        }
     }
 
     /// A run is given my memory and the skills I wrote before its prompt,

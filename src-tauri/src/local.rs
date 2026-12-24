@@ -51,6 +51,9 @@ const MODELS: &str = "local_agent_models";
 /// The depth of thought each program is asked for, by its id; the middle
 /// one where none is kept (`local::effort`).
 const EFFORTS: &str = "local_agent_efforts";
+/// Whether the agent may run Python on this computer (`run_python`, in a
+/// sandbox: `todayd_mcp`'s `python`): off until I turn it on.
+const PYTHON: &str = "local_python";
 /// Its name until I give it one: the one a pod offers.
 const DEFAULT_NAME: &str = "Iris";
 
@@ -80,6 +83,11 @@ fn keep(dir: &Path, key: &str, program: Program, value: &str) -> Result<()> {
     let mut all = prefs::value(dir, key).filter(Value::is_object).unwrap_or_else(|| json!({}));
     all[program.id()] = json!(value);
     prefs::set_value(dir, key, all)
+}
+
+/// Whether I turned Python on for this computer.
+fn python_on(dir: &Path) -> bool {
+    prefs::value(dir, PYTHON).and_then(|v| v.as_bool()).unwrap_or(false)
 }
 
 /// The model a run of `program`, installed as `file`, is given: the one
@@ -220,6 +228,8 @@ async fn answer(app: &AppHandle, journal: &Journal, date: &str, program: Program
             }
             let model = model(&dir, program, &file).await;
             let effort = local::effort(program, kept(&dir, EFFORTS, program).as_deref());
+            // Python only where I turned it on and a program can run in the sandbox: never offered to fail, never run outside one.
+            let python = python_on(&dir) && tauri::async_runtime::spawn_blocking(todayd_mcp::python_unavailable).await.is_ok_and(|why| why.is_none());
             let now = Local::now();
             let (today, weekday) = (now.format("%Y-%m-%d").to_string(), now.format("%A").to_string());
             // A follow-up in a thread the program answered goes on with that session, sent only what is new (LOCAL-8).
@@ -249,7 +259,7 @@ async fn answer(app: &AppHandle, journal: &Journal, date: &str, program: Program
                 let prompt = if note { local::prompt_more_note(&today, &weekday, &since, more) } else { local::prompt_more(&today, &weekday, &since, more) };
                 // My memory and my skills again only if they read otherwise than the session was given them.
                 let prompt = local::with_standing_since(kept.standing_since(&standing), &prompt);
-                let ask = Ask { program: &file, mcp: &mcp, journal: journal.root(), folder: &folder, name, prompt: &prompt, model: model.as_deref(), effort, resume: Some(&kept.id), meaning: meant };
+                let ask = Ask { program: &file, mcp: &mcp, journal: journal.root(), folder: &folder, name, prompt: &prompt, model: model.as_deref(), effort, resume: Some(&kept.id), meaning: meant, python };
                 // A session that is gone, or refused, is no failure of the ask: the thread is sent whole to a new one.
                 result = Some(local::run(program, &ask, &mut progress, stop).await).filter(|result| !matches!(result, Err(Failure::Other(_) | Failure::Empty)));
             }
@@ -258,7 +268,7 @@ async fn answer(app: &AppHandle, journal: &Journal, date: &str, program: Program
                 None => {
                     let prompt = if note { local::prompt_note(&today, &weekday, &day, &asked.thread) } else { local::prompt(&today, &weekday, date, &day, &asked.thread) };
                     let prompt = local::with_standing(&standing, &prompt);
-                    let ask = Ask { program: &file, mcp: &mcp, journal: journal.root(), folder: &folder, name, prompt: &prompt, model: model.as_deref(), effort, resume: None, meaning: meant };
+                    let ask = Ask { program: &file, mcp: &mcp, journal: journal.root(), folder: &folder, name, prompt: &prompt, model: model.as_deref(), effort, resume: None, meaning: meant, python };
                     local::run(program, &ask, &mut progress, stop).await
                 }
             }
@@ -395,11 +405,41 @@ pub struct LocalAgentSettings {
     efforts: &'static [&'static str],
 }
 
+/// Python on this computer, as settings shows it: whether I turned it on,
+/// and why it can't run here when it can't (then there is no switch).
+#[derive(Debug, Serialize)]
+pub struct PythonHere {
+    on: bool,
+    unavailable: Option<String>,
+}
+
 /// What this computer's agent can do in a local journal and what needs a
-/// pod, for settings' Tools (the words are the guides' own, `core/guides`).
-#[tauri::command]
-pub fn local_agent_abilities() -> todayd_core::skills::LocalAbilities {
-    todayd_core::skills::local_abilities()
+/// pod, for settings' Tools (the words are the guides' own, `core/guides`);
+/// and of the one with a switch, Python, how it stands here.
+#[derive(Debug, Serialize)]
+pub struct LocalAgentAbilities {
+    #[serde(flatten)]
+    said: todayd_core::skills::LocalAbilities,
+    python: PythonHere,
+}
+
+fn abilities(dir: &Path) -> LocalAgentAbilities {
+    // A program is run in the sandbox to know (`todayd_mcp::python_unavailable`).
+    LocalAgentAbilities { said: todayd_core::skills::local_abilities(), python: PythonHere { on: python_on(dir), unavailable: todayd_mcp::python_unavailable() } }
+}
+
+#[tauri::command(async)]
+pub fn local_agent_abilities(app: AppHandle) -> Result<LocalAgentAbilities> {
+    Ok(abilities(&config_dir(&app)?))
+}
+
+/// Turns Python on or off for this computer's agent. It takes with the
+/// next thing I ask: a run under way keeps the tools it started with.
+#[tauri::command(async)]
+pub fn local_python_set(app: AppHandle, on: bool) -> Result<LocalAgentAbilities> {
+    let dir = config_dir(&app)?;
+    prefs::set_value(&dir, PYTHON, json!(on))?;
+    Ok(abilities(&dir))
 }
 
 #[tauri::command]
@@ -462,6 +502,23 @@ mod tests {
         assert_eq!(own_program(file.clone()), Some(file.clone()));
         assert_eq!(own_program(dir.path().join("todayd (deleted)")), Some(file));
         assert_eq!(own_program(dir.path().join("gone (deleted)")), None);
+    }
+
+    /// Python is off until turned on for this computer, and settings is
+    /// told of it beside the guides' words.
+    #[test]
+    fn python_is_off_until_turned_on_for_this_computer() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(!python_on(dir.path()));
+        let said = serde_json::to_value(abilities(dir.path())).unwrap();
+        assert_eq!(said["python"]["on"], false);
+        assert!(said["python"]["unavailable"].is_null() || said["python"]["unavailable"].as_str().is_some_and(|why| !why.is_empty()));
+        assert!(said["works"].as_array().unwrap().iter().any(|a| a["name"] == "python" && a["title"] == "Run Python") && said["pod"].is_array());
+        prefs::set_value(dir.path(), PYTHON, json!(true)).unwrap();
+        assert!(python_on(dir.path()) && serde_json::to_value(abilities(dir.path())).unwrap()["python"]["on"] == true);
+        // Anything but true is off.
+        prefs::set_value(dir.path(), PYTHON, json!("yes")).unwrap();
+        assert!(!python_on(dir.path()));
     }
 
     /// A model and an effort are kept for each program; a program with no
