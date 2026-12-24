@@ -509,7 +509,7 @@ mod tests {
                 Mode::Pod => assert!(!skill.pod_only.is_empty() && skill.here.is_empty(), "{} says why it needs a pod", skill.name),
             }
         }
-        assert_eq!(local_tools(), ["read_day", "list_days", "search", "propose_edit", "add_entry", "reply", "list_notes", "read_note", "create_note", "edit_note", "edit_index", "create_index", "read_template", "propose_template_change", "propose_delete", "read_image", "set_addendum", "delete_addendum"]);
+        assert_eq!(local_tools(), ["read_day", "list_days", "search", "propose_edit", "add_entry", "reply", "list_notes", "read_note", "create_note", "set_note", "add_to_note", "remove_from_note", "merge_note", "edit_note", "move_content", "list_indexes", "file_in_index", "edit_index", "create_index", "read_template", "propose_template_change", "propose_delete", "read_image", "set_addendum", "delete_addendum"]);
         let web = find("web").unwrap();
         assert_eq!((web.local.as_deref(), web.pod_only.as_str()), (Some(&[][..]), "Keeping a page as an article needs a pod."));
         assert!(web.here.starts_with("The program searches the web by itself"));

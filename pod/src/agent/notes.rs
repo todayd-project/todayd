@@ -285,13 +285,10 @@ fn without_comments(body: &str) -> String {
 /// An entry's first words, for its line in a note's New: its first line
 /// with text, without markdown's marks and a request's `//`; `None` for an
 /// entry without words (only an image is still a log: its name then).
+/// In the core (`notes::log_words`): a local journal's `add_to_note`
+/// (`todayd-mcp`) names a log by the same words.
 pub(crate) fn label(body: &str) -> Option<String> {
-    let line = body.lines().map(str::trim).find(|l| !l.is_empty())?;
-    let line = line.trim_start_matches(['#', '>', '-', '*', ' ']).trim_start_matches("//").trim();
-    let line = line.strip_prefix("![").map_or(line, |rest| rest.split(']').next().unwrap_or(rest));
-    let words: String = line.chars().filter(|c| !matches!(c, '[' | ']' | '`' | '*')).take(60).collect();
-    let words = words.trim();
-    (!words.is_empty()).then(|| words.to_owned())
+    notes::log_words(body)
 }
 
 fn hash(text: &str) -> String {
@@ -2846,18 +2843,8 @@ fn store_suggestions(journal: &PodJournal, name: &str, id: &str, agent_name: &st
 /// item and the line break before it (after it, for the document's first
 /// line). How many.
 fn store_removals(journal: &PodJournal, name: &str, id: &str, agent_name: &str, doc: &str, items: &[notes::Piece]) -> Result<usize, String> {
-    let mut conflicts = Vec::new();
-    for item in items {
-        // Found from the heading it is under (`merge::locate`, as the
-        // editor places it): of two copies, its own section's.
-        let block = item.heading().to_owned();
-        let Some(at) = todayd_core::merge::locate(doc, &block, &item.text) else { continue };
-        let kept = if at == 0 { format!("{}\n", item.text) } else { format!("\n{}", item.text) };
-        if todayd_core::merge::locate(doc, &block, &kept).is_none() {
-            continue;
-        }
-        conflicts.push(todayd_core::merge::Conflict { block, base: kept.clone(), kept, other: String::new() });
-    }
+    // In the core, as a local journal's move makes the same (`todayd-mcp`).
+    let conflicts = todayd_core::merge::removals(doc, items);
     if conflicts.is_empty() {
         return Ok(0);
     }

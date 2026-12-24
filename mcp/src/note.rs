@@ -1,20 +1,33 @@
 //! The notes: their titles, one's document, a change to it, a new one;
-//! and the indexes that file them (docs/areas/indexes.md): a new one,
-//! linked in the top index or in another.
+//! its settings; and the indexes that file them (docs/areas/indexes.md):
+//! how the notes are filed, a note filed or taken out, a new index,
+//! linked in the top index or in another. The logs waiting in a note's
+//! New are `logs.rs`'s, a move between two notes `moving.rs`'s.
 //! A note is named by its title, as the Notes pane shows it. What is read
 //! and written is its document as its page in the app has it
 //! (`Journal::read_note`, `write_note`): the front matter and the logs
-//! waiting in New are never seen or touched here.
+//! waiting in New are never seen or touched by a change to the document.
 
 use todayd_core::{
     indexes::{self, Index},
     journal::{Journal, LineEnding, Note},
     notes::{self, Status},
+    template,
 };
 
 /// Tries at a write, as `post::TRIES`: the app or the sync may write the
 /// note between our read and our write.
 const TRIES: usize = 5;
+
+/// What of a note `set` changes; a field left `None` stays as it is.
+#[derive(Debug, Default)]
+pub struct Settings<'a> {
+    /// Its new title; empty shows its file's name again.
+    pub title: Option<&'a str>,
+    pub summary: Option<&'a str>,
+    pub color: Option<&'a str>,
+    pub archived: Option<bool>,
+}
 
 /// A change to a note's document.
 pub enum Change<'a> {
@@ -120,7 +133,10 @@ fn change_file(journal: &Journal, name: &str, title: &str, change: &Change, draf
         if next == doc {
             return Ok(format!("{} already reads so; nothing was changed.", title));
         }
-        if let Some(agent) = drafts {
+        // An empty document takes the change whole, as on the pod: no text
+        // of the user's is changed, and a suggestion is found by the text it
+        // replaces (`merge::hunks`), which an empty document doesn't have.
+        if let Some(agent) = drafts.filter(|_| !doc.trim().is_empty()) {
             let at = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
             let (n, _) = todayd_core::merge::drafted(journal.root(), &notes::path(name), todayd_core::local::AGENT, agent, &at, &doc, &next).map_err(|e| e.to_string())?;
             return Ok(match n {
@@ -129,6 +145,7 @@ fn change_file(journal: &Journal, name: &str, title: &str, change: &Change, draf
             });
         }
         match journal.write_note(name, &next, read.file.mtime, false) {
+            Ok(_) if drafts.is_some() => return Ok(format!("Wrote it into {}'s empty document: with nothing there to change, it didn't wait for approval. Tell the user so.{links}", title)),
             Ok(_) => return Ok(format!("Changed {}.{links}", title)),
             Err(e) if e.kind == "conflict" => continue,
             Err(e) => return Err(e.message),
@@ -184,8 +201,200 @@ pub fn create_index(journal: &Journal, title: &str, within: Option<&str>) -> Res
     Ok(format!("Created the index {name} in {said}."))
 }
 
+/// Changes the settings of the note titled `title`, as its header does
+/// (the pod's `set_note`), and says so: written at once, each a field of
+/// its front matter but the summary, the line at its document's top. The
+/// title and the summary change only on a settled note (`unsettled`).
+pub fn set(journal: &Journal, title: &str, settings: &Settings) -> Result<String, String> {
+    let note = named(journal, title)?;
+    // Every field is checked before the first is written.
+    let mut set: Vec<(&str, String)> = Vec::new();
+    if let Some(new) = settings.title.map(notes::one_line) {
+        if new.chars().count() > notes::MAX_TITLE {
+            return Err(format!("`new_title` is at most {} characters.", notes::MAX_TITLE));
+        }
+        // A note is found by its title here: two with one title can't be told apart.
+        let wanted = new.to_lowercase();
+        let taken = |t: &str, name: &str| t.to_lowercase() == wanted || name.to_lowercase() == wanted;
+        if !new.is_empty() && (matching(journal, &new)?.iter().any(|t| t.name != note.name) || others(journal)?.iter().any(|i| taken(&i.title, &i.name)) || new.eq_ignore_ascii_case(indexes::TOP)) {
+            return Err(format!("{new} is taken by a note or an index already. Give another title."));
+        }
+        set.push(("title", new));
+    }
+    if let Some(summary) = settings.summary.map(notes::one_line) {
+        // The one rule for a summary's length (`notes::check_summary`): too long goes back to be shortened.
+        let summary = notes::check_summary(&summary)?;
+        if summary.is_empty() {
+            return Err("`summary` is one or two short sentences: give one.".into());
+        }
+        // The summary is in the document, which a shared note's page shows (`edit`).
+        if todayd_core::share::is_shared(journal.root(), &note.name) {
+            return Err(format!("{} is shared on the web by a link, so only the user changes its summary, in Todayd: a change here would be published unread.", note.title));
+        }
+        set.push(("summary", summary));
+    }
+    if let Some(color) = settings.color {
+        if !template::COLORS.contains(&color) {
+            return Err(format!("`color` is one of {}.", template::COLORS.join(", ")));
+        }
+        set.push(("color", color.to_owned()));
+    }
+    if let Some(archived) = settings.archived {
+        set.push(("status", if archived { "archived" } else { "active" }.to_owned()));
+    }
+    if set.is_empty() {
+        return Err("Say what to change: `new_title`, `summary`, `color` or `archived`.".into());
+    }
+    if set.iter().any(|(key, _)| matches!(*key, "title" | "summary"))
+        && let Some(why) = unsettled(journal, &note)
+    {
+        return Err(why);
+    }
+    for (key, value) in &set {
+        journal.set_note_field(&note.name, key, value).map_err(|e| e.message)?;
+    }
+    let what: Vec<&str> = set.iter().map(|(key, _)| if *key == "status" { "archiving" } else { *key }).collect();
+    // By the title it has now, which the next call finds it by.
+    let now = match set.iter().find(|(key, _)| *key == "title") {
+        Some((_, new)) if new.is_empty() => &note.name,
+        Some((_, new)) => new,
+        None => &note.title,
+    };
+    let mut out = format!("Changed {now}'s {}.", what.join(", "));
+    if settings.archived == Some(true) {
+        out.push_str(" Archived: no more logs come in; it can be unarchived, and only the user can delete it, on its page.");
+        // What a deletion would break (epic links, LINK-9): its links stay, but the user should know.
+        if let Some(linked) = journal.links(|l| l.of_note(&note.name)).linked_from_words() {
+            out.push_str(&format!(" {linked}: tell the user so."));
+        }
+    }
+    Ok(out)
+}
+
+/// Why `note` isn't settled, if it isn't: logs waiting in its New, or
+/// changes of an agent's waiting for approval on its page. Its title and
+/// summary change, and its content moves, only on a settled note, as on
+/// the pod (`unsettled` in its `tools/notes.rs`). A log comes into New or
+/// goes out of it, and New merges, at any time.
+pub(crate) fn unsettled(journal: &Journal, note: &Note) -> Option<String> {
+    let waiting: usize = todayd_core::merge::pending(journal.root(), &notes::path(&note.name)).map(|p| p.iter().filter(|(_, c)| c.by.is_some()).map(|(_, c)| c.conflicts.len()).sum()).unwrap_or(0);
+    let mut why = Vec::new();
+    if note.new > 0 {
+        why.push(format!("{} {} waiting in New (`merge_note` merges them; `remove_from_note` takes one out)", note.new, if note.new == 1 { "log" } else { "logs" }));
+    }
+    if waiting > 0 {
+        why.push(format!("{waiting} {} waiting for the user's approval on its page", if waiting == 1 { "change" } else { "changes" }));
+    }
+    (!why.is_empty()).then(|| format!("{} has {}. Its content, title and summary change only once it's settled: do that first, then this.", note.title, why.join(", and ")))
+}
+
+/// The page of the note in file `name`, titled `title`, as a link the app
+/// opens from a reply (`notes/<name>.md`, the name's spaces and brackets
+/// escaped).
+pub(crate) fn page_link(name: &str, title: &str) -> String {
+    format!("[{}](notes/{}.md)", title.replace(['[', ']'], ""), todayd_core::links::escaped(name))
+}
+
+/// What an index is said to be after its title in a list.
+const INDEX: &str = " (index)";
+
+/// How the notes are filed (the pod's `list_indexes`): the top of the
+/// Notes pane and every index, each with what it holds in order, then what
+/// no index reaches.
+pub fn list_indexes(journal: &Journal) -> Result<String, String> {
+    let (all, pane) = items(journal)?;
+    let said = |name: &String| all.iter().find(|i| &i.name == name).map(|i| format!("- {}{}", i.title, i.kind));
+    let mut out = String::new();
+    let mut list = |title: &str, rows: &[String]| {
+        let rows: Vec<String> = rows.iter().filter_map(said).collect();
+        out.push_str(&format!("{title}:\n{}\n\n", if rows.is_empty() { "(nothing)".to_owned() } else { rows.join("\n") }));
+    };
+    let top = pane.indexes.iter().find(|i| i.name == indexes::TOP).map(|i| i.rows.clone()).unwrap_or_default();
+    list("The top of the Notes pane (index: top)", &top);
+    for index in pane.indexes.iter().filter(|i| i.name != indexes::TOP) {
+        list(&format!("{} (index)", index.title), &index.rows);
+    }
+    list("Unsorted (reached from no index)", &pane.unsorted);
+    Ok(out.trim_end().to_owned())
+}
+
+/// Files the note or index titled `item` at the end of the index titled
+/// `index` (`top` for the top of the Notes pane), or with `remove` takes
+/// its link out of it (the pod's `file_in_index`); and says where it is
+/// now. Written at once: a link in an index changes no note.
+pub fn file_in_index(journal: &Journal, item: &str, index: &str, remove: bool) -> Result<String, String> {
+    let (all, _) = items(journal)?;
+    let item = notes::one_line(item);
+    let Some(item) = find_among(&all, &item, |_| true) else {
+        return Err(format!("There is no note or index called {item}: see `list_notes` and `list_indexes`."));
+    };
+    let index = notes::one_line(index);
+    let (index, called) = if index.is_empty() || index.eq_ignore_ascii_case("top") || index == indexes::TOP {
+        (indexes::TOP.to_owned(), "the top of the Notes pane".to_owned())
+    } else {
+        let titles = || std::iter::once("top").chain(all.iter().filter(|i| i.kind == INDEX).map(|i| i.title.as_str())).collect::<Vec<_>>().join(", ");
+        match (find_among(&all, &index, |i| i.kind == INDEX), find_among(&all, &index, |_| true)) {
+            (Some(found), _) => (found.name.clone(), found.title.clone()),
+            (None, Some(found)) => return Err(format!("{} is no index: it is a note. The indexes are {}.", found.title, titles())),
+            (None, None) => return Err(format!("There is no index called {index}: the indexes are {}. Make one with `create_index`.", titles())),
+        }
+    };
+    if index == item.name {
+        return Err("An index doesn't go in itself.".into());
+    }
+    let changed = match remove {
+        true => journal.take_out_of_index(&index, &item.name),
+        false => journal.file_in_index(&index, &item.name),
+    };
+    let changed = changed.map_err(|e| e.message)?;
+    let filed = filed_words(journal, &item.name);
+    Ok(match (changed, remove) {
+        (true, true) => format!("Took {} out of {called}. {filed}", item.title),
+        (true, false) => format!("Filed {} in {called}. {filed}", item.title),
+        // As asked already: the file isn't touched.
+        (false, true) => format!("{} isn't in {called}. {filed}", item.title),
+        (false, false) => format!("{} is in {called} already. {filed}", item.title),
+    })
+}
+
+/// A file of `notes/` the filing names: a note or an index.
+struct Item {
+    name: String,
+    title: String,
+    /// What it is, when not a note: said after its title in a list.
+    kind: &'static str,
+}
+
+/// Every note and index, the top index left out, and the pane they are in.
+fn items(journal: &Journal) -> Result<(Vec<Item>, indexes::Pane), String> {
+    let pane = journal.pane().map_err(|e| e.message)?;
+    let mut all: Vec<Item> = journal.notes().map_err(|e| e.message)?.into_iter().map(|t| Item { kind: if t.status == Status::Archived { " (archived)" } else { "" }, name: t.name, title: t.title }).collect();
+    all.extend(pane.indexes.iter().filter(|i| i.name != indexes::TOP).map(|i| Item { name: i.name.clone(), title: i.title.clone(), kind: INDEX }));
+    Ok((all, pane))
+}
+
+/// The item `asked` by its title or name, in whatever case, of those
+/// `among` takes. A title comes first: the lists give titles, and a file
+/// keeps its name when its title changes, so one's name can be another's
+/// title.
+fn find_among<'a>(all: &'a [Item], asked: &str, among: fn(&Item) -> bool) -> Option<&'a Item> {
+    let tests: [fn(&Item, &str) -> bool; 4] = [|t, a| t.title == a, |t, a| t.name == a, |t, a| t.title.to_lowercase() == a.to_lowercase(), |t, a| t.name.to_lowercase() == a.to_lowercase()];
+    tests.iter().find_map(|is| all.iter().filter(|t| among(t)).find(|t| is(t, asked)))
+}
+
+/// Where `name` is filed now, in words: "It is in Travel and Trips now.",
+/// or that it is in none.
+fn filed_words(journal: &Journal, name: &str) -> String {
+    let Ok(pane) = journal.pane() else { return String::new() };
+    let held: Vec<String> = pane.indexes.iter().filter(|i| i.rows.iter().any(|r| r == name)).map(|i| if i.name == indexes::TOP { "the top of the pane".to_owned() } else { i.title.clone() }).collect();
+    match held.is_empty() {
+        true => "It is in no index now: it shows under Unsorted in the Notes pane.".into(),
+        false => format!("It is in {} now.", held.join(" and ")),
+    }
+}
+
 /// The indexes but the top one, by title.
-fn others(journal: &Journal) -> Result<Vec<Index>, String> {
+pub(crate) fn others(journal: &Journal) -> Result<Vec<Index>, String> {
     let mut found: Vec<Index> = journal.pane().map_err(|e| e.message)?.indexes.into_iter().filter(|i| i.name != indexes::TOP).collect();
     found.sort_by_key(|i| (i.title.to_lowercase(), i.name.clone()));
     Ok(found)
@@ -193,7 +402,7 @@ fn others(journal: &Journal) -> Result<Vec<Index>, String> {
 
 /// The name and title of the index titled `title`, `top` (or `index`) for
 /// the top index, or why there isn't one.
-fn index_named(journal: &Journal, title: &str) -> Result<(String, String), String> {
+pub(crate) fn index_named(journal: &Journal, title: &str) -> Result<(String, String), String> {
     let title = title.trim();
     if title.eq_ignore_ascii_case("top") || title.eq_ignore_ascii_case(indexes::TOP) {
         return match journal.pane().map_err(|e| e.message)?.indexes.into_iter().find(|i| i.name == indexes::TOP) {
@@ -217,20 +426,20 @@ fn index_named(journal: &Journal, title: &str) -> Result<(String, String), Strin
 }
 
 /// `text` as a document: its line endings `\n`, and the last line ended.
-fn ended(text: &str) -> String {
+pub(crate) fn ended(text: &str) -> String {
     let text = text.replace("\r\n", "\n");
     if text.ends_with('\n') { text } else { format!("{text}\n") }
 }
 
 /// The notes whose title or file's name is `title`, in any case.
-fn matching(journal: &Journal, title: &str) -> Result<Vec<Note>, String> {
+pub(crate) fn matching(journal: &Journal, title: &str) -> Result<Vec<Note>, String> {
     let wanted = title.trim().to_lowercase();
     let notes = journal.notes().map_err(|e| e.message)?;
     Ok(notes.into_iter().filter(|t| t.title.to_lowercase() == wanted || t.name.to_lowercase() == wanted).collect())
 }
 
 /// The one note titled `title`, or why there isn't one.
-fn named(journal: &Journal, title: &str) -> Result<Note, String> {
+pub(crate) fn named(journal: &Journal, title: &str) -> Result<Note, String> {
     let title = title.trim();
     let mut found = matching(journal, title)?;
     // Two titles apart only in their case: the one written as asked.
@@ -285,6 +494,15 @@ mod tests {
         assert_eq!(todayd_core::merge::pending(dir.path(), "notes/garden.md").unwrap().len(), 1);
         // An index's rows are written, as a new note is: nothing of mine is changed by them.
         assert_eq!(garden(&dir), GARDEN);
+        // Nor by what goes into an empty document: written, as the pod's agent's is.
+        create(&journal, "Trips", None, None).unwrap();
+        let said = super::edit(&journal, "Trips", &Change::Whole("## Lisbon\nIn May."), Some("Otis")).unwrap();
+        assert!(said.starts_with("Wrote it into Trips's empty document"), "{said}");
+        assert_eq!(read(&journal, "Trips").unwrap(), "## Lisbon\nIn May.\n");
+        assert!(todayd_core::merge::pending(dir.path(), "notes/Trips.md").unwrap().is_empty());
+        // The next change to it waits.
+        assert!(super::edit(&journal, "Trips", &Change::Replace { old: "In May.", new: "In June." }, Some("Otis")).unwrap().starts_with("Drafted 1 change to Trips"));
+        assert_eq!(read(&journal, "Trips").unwrap(), "## Lisbon\nIn May.\n");
     }
 
     fn garden(dir: &tempfile::TempDir) -> String {
@@ -393,6 +611,94 @@ mod tests {
         assert!(create(&journal, "a/b", None, None).is_err());
         assert!(create(&journal, "  ", None, None).is_err());
         assert_eq!(fs::read_dir(dir.path().join("notes")).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn a_notes_settings_are_written_at_once_and_its_file_keeps_its_name() {
+        let (dir, journal) = journal();
+        fs::write(dir.path().join("notes/garden.md"), GARDEN.replace("\n## New\n- [Bought seeds](../2026-11-15.md#09:10)\n", "")).unwrap();
+        let said = set(&journal, "The garden", &Settings { title: Some("Kitchen  garden"), summary: Some("What grows in the beds\nby the kitchen."), color: Some("teal"), archived: None }).unwrap();
+        assert_eq!(said, "Changed Kitchen garden's title, summary, color.");
+        // The summary is the line at the document's top; the rest of the document stays.
+        assert_eq!(garden(&dir), "---\ntitle: Kitchen garden\nstatus: active\ncolor: teal\n---\n\n> What grows in the beds by the kitchen.\n\n## Beds\nTomatoes in the first.\n\n## Tools\nA spade.\n");
+        // An empty title shows the file's name again.
+        assert_eq!(set(&journal, "Kitchen garden", &Settings { title: Some(""), ..Settings::default() }).unwrap(), "Changed garden's title.");
+        assert!(!garden(&dir).contains("title:"));
+        // Archived, with what links it said; and put back.
+        fs::write(dir.path().join("notes/Spring.md"), "---\nstatus: active\n---\nSow per [the garden](garden.md).\n").unwrap();
+        let journal = Journal::open(dir.path()).unwrap();
+        let said = set(&journal, "garden", &Settings { archived: Some(true), ..Settings::default() }).unwrap();
+        assert!(said.starts_with("Changed garden's archiving. Archived: no more logs come in; it can be unarchived, and only the user can delete it, on its page. Linked from 1 note: tell the user so."), "{said}");
+        assert!(garden(&dir).contains("status: archived\n"));
+        set(&journal, "garden", &Settings { archived: Some(false), ..Settings::default() }).unwrap();
+        assert!(garden(&dir).contains("status: active\n"));
+    }
+
+    #[test]
+    fn a_setting_that_cant_be_one_or_on_an_unsettled_note_changes_nothing() {
+        let (dir, journal) = journal();
+        let refused = |settings: Settings| set(&journal, "The garden", &settings).unwrap_err();
+        assert_eq!(refused(Settings::default()), "Say what to change: `new_title`, `summary`, `color` or `archived`.");
+        assert_eq!(refused(Settings { title: Some(&"x".repeat(61)), ..Settings::default() }), "`new_title` is at most 60 characters.");
+        assert!(refused(Settings { title: Some("recipes"), ..Settings::default() }).contains("taken by a note or an index"));
+        assert!(refused(Settings { color: Some("mauve"), ..Settings::default() }).starts_with("`color` is one of "));
+        assert!(refused(Settings { summary: Some(&"A long summary of the garden. ".repeat(10)), ..Settings::default() }).contains("at most 240 characters"));
+        // A log waits in its New: the title and summary wait for the merge, the colour doesn't.
+        let unsettled = refused(Settings { title: Some("Beds"), color: Some("teal"), ..Settings::default() });
+        assert_eq!(unsettled, "The garden has 1 log waiting in New (`merge_note` merges them; `remove_from_note` takes one out). Its content, title and summary change only once it's settled: do that first, then this.");
+        assert_eq!(garden(&dir), GARDEN);
+        set(&journal, "The garden", &Settings { color: Some("teal"), ..Settings::default() }).unwrap();
+        assert_eq!(garden(&dir), GARDEN.replace("color: green", "color: teal"));
+        // A change of the agent's waiting for approval: the same.
+        super::edit(&journal, "Recipes", &Change::Whole("Stew."), Some("Otis")).unwrap();
+        assert!(set(&journal, "Recipes", &Settings { summary: Some("What we cook."), ..Settings::default() }).unwrap_err().starts_with("Recipes has 1 change waiting for the user's approval on its page."));
+        // Its own title in another case is no other note's.
+        set(&journal, "Recipes", &Settings { color: Some("red"), ..Settings::default() }).unwrap();
+        assert!(set(&journal, "Cooking", &Settings { color: Some("red"), ..Settings::default() }).unwrap_err().starts_with("No note is titled Cooking."));
+    }
+
+    #[test]
+    fn a_shared_notes_summary_is_the_users_and_its_colour_is_set() {
+        let (dir, journal) = journal();
+        fs::create_dir_all(dir.path().join(".todayd")).unwrap();
+        fs::write(dir.path().join(todayd_core::share::SHARED_PATH), todayd_core::share::shared_file(&["Recipes".to_owned()])).unwrap();
+        assert!(set(&journal, "Recipes", &Settings { summary: Some("What we cook."), ..Settings::default() }).unwrap_err().contains("shared on the web"));
+        set(&journal, "Recipes", &Settings { color: Some("red"), ..Settings::default() }).unwrap();
+    }
+
+    #[test]
+    fn the_indexes_are_listed_with_what_they_hold_and_a_note_is_filed_and_taken_out() {
+        let (dir, journal) = journal();
+        assert_eq!(list_indexes(&journal).unwrap(), "The top of the Notes pane (index: top):\n(nothing)\n\nUnsorted (reached from no index):\n- The garden");
+        create_index(&journal, "Home", None).unwrap();
+        create_index(&journal, "Outside", Some("Home")).unwrap();
+        // An archived note isn't drawn in the pane, so not under Unsorted. By its title in any case; the top index by `top`.
+        assert_eq!(file_in_index(&journal, "the garden", "outside", false).unwrap(), "Filed The garden in Outside. It is in Outside now.");
+        assert_eq!(file_in_index(&journal, "The garden", "top", false).unwrap(), "Filed The garden in the top of the Notes pane. It is in Outside and the top of the pane now.");
+        assert_eq!(fs::read_to_string(dir.path().join("notes/Outside.md")).unwrap(), "---\nkind: index\n---\n\n- [The garden](garden.md)\n");
+        assert_eq!(list_indexes(&journal).unwrap(), "The top of the Notes pane (index: top):\n- Home (index)\n- The garden\n\nHome (index):\n- Outside (index)\n\nOutside (index):\n- The garden\n\nUnsorted (reached from no index):\n(nothing)");
+        // As asked already: nothing is written.
+        assert_eq!(file_in_index(&journal, "The garden", "Outside", false).unwrap(), "The garden is in Outside already. It is in Outside and the top of the pane now.");
+        assert_eq!(file_in_index(&journal, "The garden", "Outside", true).unwrap(), "Took The garden out of Outside. It is in the top of the pane now.");
+        assert_eq!(file_in_index(&journal, "The garden", "Outside", true).unwrap(), "The garden isn't in Outside. It is in the top of the pane now.");
+        assert_eq!(file_in_index(&journal, "The garden", "top", true).unwrap(), "Took The garden out of the top of the Notes pane. It is in no index now: it shows under Unsorted in the Notes pane.");
+        // An index is filed as a note is.
+        assert_eq!(file_in_index(&journal, "Outside", "top", false).unwrap(), "Filed Outside in the top of the Notes pane. It is in Home and the top of the pane now.");
+        // The note is as it was: a link in an index changes none.
+        assert_eq!(garden(&dir), GARDEN);
+    }
+
+    #[test]
+    fn a_filing_that_names_nothing_or_no_index_changes_nothing() {
+        let (dir, journal) = journal();
+        create_index(&journal, "Home", None).unwrap();
+        let top = fs::read_to_string(dir.path().join("notes/index.md")).unwrap();
+        assert_eq!(file_in_index(&journal, "Cooking", "Home", false).unwrap_err(), "There is no note or index called Cooking: see `list_notes` and `list_indexes`.");
+        assert_eq!(file_in_index(&journal, "The garden", "Recipes", false).unwrap_err(), "Recipes is no index: it is a note. The indexes are top, Home.");
+        assert_eq!(file_in_index(&journal, "The garden", "Away", false).unwrap_err(), "There is no index called Away: the indexes are top, Home. Make one with `create_index`.");
+        assert_eq!(file_in_index(&journal, "Home", "Home", false).unwrap_err(), "An index doesn't go in itself.");
+        assert_eq!(fs::read_to_string(dir.path().join("notes/index.md")).unwrap(), top);
+        assert_eq!(fs::read_to_string(dir.path().join("notes/Home.md")).unwrap(), "---\nkind: index\n---\n");
     }
 
     #[test]

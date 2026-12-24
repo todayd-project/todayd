@@ -970,10 +970,36 @@ impl Journal {
     /// Puts the log at `target` (`2026-11-08.md#12:40`) in note `name`'s
     /// New, as `label`; `false` if it is in the note already (TOP-3).
     pub fn add_to_note(&self, name: &str, label: &str, target: &str) -> Result<bool> {
+        self.add_to_note_line(name, label, target, "")
+    }
+
+    /// `add_to_note`, the row with a `line` on how the log bears on the
+    /// note (`notes::with_new_line`), as the pod's router writes one.
+    pub fn add_to_note_line(&self, name: &str, label: &str, target: &str, line: &str) -> Result<bool> {
         if crate::daylinks::parse(target).is_none() {
             return Err(Error::new("invalid", "Not a link to a day"));
         }
-        self.change_note(name, |text| crate::notes::with_new(text, label, target))
+        self.change_note(name, |text| crate::notes::with_new_line(text, label, target, line))
+    }
+
+    /// Takes the log at `target` out of note `name`'s New, and nothing
+    /// else: the document and its links stay (`dismiss_from_note` takes
+    /// those too). `false` if it doesn't wait there.
+    pub fn take_out_of_new(&self, name: &str, target: &str) -> Result<bool> {
+        self.change_note(name, |text| crate::notes::without_new(text, target))
+    }
+
+    /// Settles note `name`'s New after a merge written by another hand (a
+    /// local journal's agent, through `todayd-mcp`), as the pod's merge
+    /// leaves it (`notes::with_merged`): `sort` is given the file and says
+    /// which of the waiting logs went into the document, which leave New,
+    /// and which were left out, which stay there marked so. The document
+    /// stays as it is. `false` when `sort` names none.
+    pub fn settle_merge(&self, name: &str, sort: impl FnOnce(&str) -> (Vec<crate::notes::Logged>, Vec<String>)) -> Result<bool> {
+        self.change_note(name, |text| {
+            let (merged, left_out) = sort(text);
+            (!merged.is_empty() || !left_out.is_empty()).then(|| crate::notes::with_merged(text, &crate::notes::document(text), &merged, &left_out))
+        })
     }
 
     /// Takes the log at `target` out of note `name` (TOP-3): out of New
@@ -1534,6 +1560,17 @@ mod tests {
             assert!(journal.dismiss_from_note("Kotor trip", target).unwrap());
         }
         assert_eq!(journal.read_note("Kotor trip").unwrap().new.len(), 2);
+        // A row with how the log bears on the note; out of New alone, and New settled after a merge another hand wrote.
+        assert!(journal.add_to_note_line("Kotor trip", "Bus", "2026-11-21.md#09:00", "adds the bus's time.").unwrap());
+        assert!(journal.add_to_note("Kotor trip", "Taxi", "2026-11-22.md#09:00").unwrap());
+        assert_eq!(journal.add_to_note_line("Kotor trip", "x", "../etc", "y").unwrap_err().kind, "invalid");
+        assert_eq!(journal.read_note("Kotor trip").unwrap().new.iter().map(|l| l.line.as_str()).collect::<Vec<_>>(), ["", "", "adds the bus's time", ""]);
+        assert!(journal.take_out_of_new("Kotor trip", "2026-11-22.md#09:00").unwrap());
+        assert!(!journal.take_out_of_new("Kotor trip", "2026-11-22.md#09:00").unwrap());
+        assert!(!journal.settle_merge("Kotor trip", |_| (Vec::new(), Vec::new())).unwrap());
+        let settle = |text: &str| crate::notes::new_items(text).into_iter().partition::<Vec<_>, _>(|l| l.label == "Bus");
+        assert!(journal.settle_merge("Kotor trip", |text| { let (merged, left) = settle(text); (merged, left.into_iter().filter(|l| l.label == "Resort").map(|l| l.target).collect()) }).unwrap());
+        assert_eq!(journal.read_note("Kotor trip").unwrap().new.iter().map(|l| (l.label.as_str(), l.left_out)).collect::<Vec<_>>(), [("Resort", true), ("Ferry", false)]);
         // A log waiting in New is a proposal: no N mark on its day (epic links, LINK-7). A note linking it has one.
         assert!(journal.note_dots("2026-11-10").unwrap().is_empty());
         fs::write(dir.path().join("notes/Ferries.md"), "---\nstatus: active\ncolor: teal\n---\n\nThe [ferry](../2026-11-10.md#09:00), and `[not](../2026-11-10.md#10:00)`.\n").unwrap();

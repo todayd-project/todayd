@@ -122,6 +122,90 @@ pub fn tools() -> Value {
             },
         },
         {
+            "name": "set_note",
+            "description": "Change a note's settings in the user's Todayd journal, as its header does: `new_title` renames it (its file keeps its name), `summary` rewrites the line saying what the note is for, the kind of log that belongs in it (only when the user asks; set this way it is theirs, kept as written), `color` its colour, `archived` true archives it (no more logs come in; it can be put back). Give only what changes. Written at once. The title and the summary change only on a settled note: nothing waiting in its New, no change waiting for approval.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "title": { "type": "string", "description": "The note's title, as `list_notes` gives it." },
+                    "new_title": { "type": "string", "description": "Its new title, at most 60 characters; empty shows its file's name again." },
+                    "summary": { "type": "string", "description": "What the note is for, the kind of log that belongs in it, not what it holds now, one or two short sentences in its document's language: at most 240 characters, a Korean, Chinese or Japanese one counting two." },
+                    "color": { "type": "string", "enum": crate::template::COLORS },
+                    "archived": { "type": "boolean" },
+                },
+                "required": ["title"],
+            },
+        },
+        {
+            "name": "add_to_note",
+            "description": "Put a log of the user's days into a note's New, where it waits to be merged into the document: the entry at `log` (its link, 2026-11-07.md#13:52: the day's file, then the entry's time as `read_day` shows it). `line` says how the log bears on the note; its row in New shows it. Written at once: the document isn't changed.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "title": { "type": "string", "description": "The note's title, as `list_notes` gives it." },
+                    "log": { "type": "string", "description": "The log's link: 2026-11-07.md#13:52." },
+                    "line": { "type": "string", "description": "One line, at most 160 characters, in the log's language: what the log adds to the note (\"adds the resort's price\"). Optional." },
+                },
+                "required": ["title", "log"],
+            },
+        },
+        {
+            "name": "remove_from_note",
+            "description": "Take a log out of a note's New, by its link, as `read_note` lists it under `<proposed>`: it doesn't belong there. Written at once. A log the document links isn't in New: its points and links are taken out of the document with `edit_note`.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "title": { "type": "string", "description": "The note's title, as `list_notes` gives it." },
+                    "log": { "type": "string", "description": "The log's link, as the note lists it: 2026-11-07.md#13:52." },
+                },
+                "required": ["title", "log"],
+            },
+        },
+        {
+            "name": "merge_note",
+            "description": "Merge the logs waiting in a note's New into its document, only when the user asks. In three steps, the writing yours: call it with the title alone for the document and each waiting log's whole thread with its link, and how a merge is written; write them into the document with `edit_note`, each point ending with a link to its log; then call it again with `written` true, and the logs the document links leave New, one it doesn't link staying there marked left out.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "title": { "type": "string", "description": "The note's title, as `list_notes` gives it." },
+                    "written": { "type": "boolean", "description": "true once the logs are written into the document with `edit_note`: settles New. Left out, the logs and the document are given to read." },
+                },
+                "required": ["title"],
+            },
+        },
+        {
+            "name": "move_content",
+            "description": "Move items of one note's document to another's, word for word with their links. In two steps: call it with `from` and `to` for the first note's document item by item, numbered (a list item or a paragraph, with the heading it is under); then again with `items`, the numbers of those to move, and `listed` as the first answer gave it. Each goes under its own heading in the other note, at the end of what is there. Both notes must be settled (nothing in New, no change waiting for approval): merge first. Make the other note first if there's none (`create_note`).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "from": { "type": "string", "description": "The title of the note the items are in, as `list_notes` gives it." },
+                    "to": { "type": "string", "description": "The title of the note they go to." },
+                    "items": { "type": "array", "items": { "type": "integer" }, "description": "The numbers of the items to move, as the first call listed them. Left out, the items are listed." },
+                    "listed": { "type": "string", "description": "The word the list ended with (`listed`): it tells whether the document changed since." },
+                },
+                "required": ["from", "to"],
+            },
+        },
+        {
+            "name": "list_indexes",
+            "description": "How the notes of the user's Todayd journal are filed: the top of the Notes pane and every index, each with what it holds in order (notes and other indexes), and what is in no index (Unsorted). A note can be in several indexes. Read it before filing, and to say where a note is.",
+            "inputSchema": { "type": "object", "properties": {} },
+        },
+        {
+            "name": "file_in_index",
+            "description": "File a note or an index in an index of the user's Todayd journal: its link goes at that index's end, so it shows there in the Notes pane. With `remove` true, take its link out of that index instead; out of its last index it shows under Unsorted, and is neither archived nor deleted. A note can be in several indexes: to move one, file it in the new index, then remove it from the old. Only when the user asks. Written at once.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "item": { "type": "string", "description": "The note's or index's title, as `list_notes` or `list_indexes` gives it." },
+                    "index": { "type": "string", "description": "The index's title, as `list_indexes` gives it, or `top` for the top of the Notes pane." },
+                    "remove": { "type": "boolean", "description": "true to take its link out of the index." },
+                },
+                "required": ["item", "index"],
+            },
+        },
+        {
             "name": "edit_index",
             "description": "Change an index of the user's Todayd journal: its rows, a link a line (`- [Kotor trip](Kotor%20trip.md)`, the file's name percent-encoded), in the order the Notes pane shows them, and any other line in it. Read it first with `read_note`. Give `old` and `new` to replace one piece of text, or `content` for the whole body. A row's link names a file in `notes/`; one that names no file shows nothing. Taking a note's row out of every index leaves it in Unsorted, never deletes it.",
             "inputSchema": {

@@ -583,6 +583,13 @@ pub fn without_last_pieces(doc: &str, gone: &[(String, usize)]) -> String {
     without(doc, &drop)
 }
 
+/// Document `doc` without the items `gone`, which are `pieces` of this
+/// same `doc`: each taken out where it stands, so of two items written the
+/// same only the one named goes; tidied as `without_pieces` does.
+pub fn without_items(doc: &str, gone: &[Piece]) -> String {
+    without(doc, &gone.iter().collect::<Vec<_>>())
+}
+
 /// How many of `doc`'s items are written `text`.
 pub fn copies(doc: &str, text: &str) -> usize {
     pieces(doc).iter().filter(|p| p.text == text).count()
@@ -1363,6 +1370,18 @@ fn unlinked(line: &str, target: &str) -> String {
     out
 }
 
+/// An entry's first words, for its line in a note's New: its first line
+/// with text, without markdown's marks and a request's `//`; `None` for an
+/// entry without words (only an image is still a log: its name then).
+pub fn log_words(body: &str) -> Option<String> {
+    let line = body.lines().map(str::trim).find(|l| !l.is_empty())?;
+    let line = line.trim_start_matches(['#', '>', '-', '*', ' ']).trim_start_matches("//").trim();
+    let line = line.strip_prefix("![").map_or(line, |rest| rest.split(']').next().unwrap_or(rest));
+    let words: String = line.chars().filter(|c| !matches!(c, '[' | ']' | '`' | '*')).take(60).collect();
+    let words = words.trim();
+    (!words.is_empty()).then(|| words.to_owned())
+}
+
 /// A title from some words (a log's, when a note starts from it with no
 /// title given): its first words, up to `MAX_TITLE` characters, with what
 /// can't be in a file's name left out.
@@ -1801,6 +1820,26 @@ mod tests {
         let doc = "## Stay\n\nA resort ([the plan](../2026-11-02.md#21:10)).\n";
         assert_eq!(linked_entries(KOTOR), ["2026-11-08.md#12:40", "2026-11-09.md#08:00"]);
         assert_eq!(linked_entries(&format!("{doc}Again [x](../2026-11-08.md#12:40), a day [d](../2026-11-03.md), the web [w](https://x.org), code `[c](../2026-11-04.md#09:00)`")), ["2026-11-02.md#21:10", "2026-11-08.md#12:40"]);
+    }
+
+    #[test]
+    fn an_item_goes_where_it_stands_and_its_copy_stays() {
+        // A line two sections have: the one named goes, by its place, not its words.
+        let doc = "## Hall\n\n- Paint it\n- A lamp\n\n## Stairs\n\n- Paint it\n";
+        let all = pieces(doc);
+        assert_eq!(without_items(doc, &all[2..]), "## Hall\n\n- Paint it\n- A lamp\n");
+        assert_eq!(without_items(doc, &all[..1]), "## Hall\n\n- A lamp\n\n## Stairs\n\n- Paint it\n");
+        assert_eq!(without_items(doc, &[]), doc);
+        assert_eq!(without_items(doc, &all), "");
+    }
+
+    #[test]
+    fn a_logs_first_words_name_it() {
+        assert_eq!(log_words("\n## Paint for the hall\nTwo tins.\n").as_deref(), Some("Paint for the hall"));
+        assert_eq!(log_words("// what does `a tin` *cover*?").as_deref(), Some("what does a tin cover?"));
+        assert_eq!(log_words("![the hall](attachments/2026-11-07/hall.jpg)\n").as_deref(), Some("the hall"));
+        assert_eq!(log_words(&"word ".repeat(30)).map(|w| w.chars().count()), Some(59));
+        assert_eq!(log_words(" \n\n"), None);
     }
 
     #[test]
