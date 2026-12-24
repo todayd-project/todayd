@@ -22,6 +22,7 @@
 //!
 //! ```text
 //! todayd-mcp --journal <folder> [--drafts <the agent's name>] [--secrets <folder>] [--thread <day>.md#<time>]
+//!            [--asked-in <the thread's file>#<time>]
 //!            [--meaning <the model's address> --vectors <folder>] [--python]
 //! ```
 //!
@@ -39,6 +40,10 @@
 //! section does; without it the tool says no calendar is set up.
 //! `--thread` is the thread I asked in, as a day's link
 //! (`2026-11-05.md#09:12`): a memory `remember` adds or changes links to it.
+//! `--asked-in` names it too, under a note as well, by its file's key and
+//! its entry's time (`2026-11-05#09:12`): a plan of several steps
+//! (`start_workflow`) is posted there, and without it none is made
+//! (`workflow`).
 //!
 //! With `--meaning` and `--vectors`, which the app gives while it runs its
 //! embedding model for a local journal (`src-tauri/src/meaning.rs`), `search`
@@ -69,6 +74,7 @@ mod note;
 mod skill;
 mod suggest;
 mod template;
+pub mod workflow;
 
 use std::{
     io::{self, BufRead, Write},
@@ -87,6 +93,9 @@ struct Named {
     drafts: Option<String>,
     secrets: Option<PathBuf>,
     thread: Option<todayd_core::daylinks::DayLink>,
+    /// The thread asked in, by its file's key and its entry's time
+    /// (`rpc::Server::asked`).
+    asked: Option<(String, String)>,
     /// The app's model's address and the folder of the journal's vectors:
     /// both, or the search is by words only.
     meaning: Option<(String, PathBuf)>,
@@ -104,7 +113,7 @@ struct Named {
 fn named(mut args: impl Iterator<Item = String>) -> Option<Named> {
     // The journal is named, not taken from the app's last one: the app is
     // often open on a test journal while this should write to mine.
-    let (mut folder, mut drafts, mut secrets, mut thread, mut model, mut vectors, mut python, mut outside, mut mark) = (None, None, None, None, None, None, false, false, None);
+    let (mut folder, mut drafts, mut secrets, mut thread, mut asked, mut model, mut vectors, mut python, mut outside, mut mark) = (None, None, None, None, None, None, None, false, false, None);
     while let Some(arg) = args.next() {
         // The ones that take nothing after them.
         if arg == "--python" && !python {
@@ -124,10 +133,22 @@ fn named(mut args: impl Iterator<Item = String>) -> Option<Named> {
             ("--mark", Some(named)) if mark.is_none() => mark = Some(PathBuf::from(named)),
             // A link to a post of a day, as a memory's source is; one that doesn't read as that names no thread, and the server serves all the same.
             ("--thread", Some(link)) => thread = todayd_core::daylinks::parse(&link),
+            // The thread's file and its entry's time, parted at the last `#`: neither has one in it but a note's name may.
+            ("--asked-in", Some(named)) if asked.is_none() => asked = Some(named.rsplit_once('#').map(|(key, entry)| (key.to_owned(), entry.to_owned()))?),
             _ => return None,
         }
     }
-    Some(Named { folder: folder?, drafts, secrets, thread, meaning: model.zip(vectors), python, outside, mark })
+    Some(Named { folder: folder?, drafts, secrets, thread, asked, meaning: model.zip(vectors), python, outside, mark })
+}
+
+/// Where the search's index is kept: with this user's other caches.
+pub(crate) fn cache() -> PathBuf {
+    std::env::var_os("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .filter(|dir| dir.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")))
+        .unwrap_or_else(std::env::temp_dir)
+        .join("todayd-mcp")
 }
 
 /// Serves the journal named by `args` (`--journal <folder>`) over stdin
@@ -136,8 +157,8 @@ fn named(mut args: impl Iterator<Item = String>) -> Option<Named> {
 /// that a local journal's agent needs no second program on the computer
 /// (docs/epics/local-agent.md, LOCAL-6).
 pub fn serve(args: impl Iterator<Item = String>) -> ExitCode {
-    let Some(Named { folder, drafts, secrets, thread, meaning, python, outside, mark }) = named(args) else {
-        eprintln!("Usage: todayd-mcp --journal <folder> [--drafts <the agent's name>] [--secrets <folder>] [--thread <day>.md#<time>] [--meaning <the model's address> --vectors <folder>] [--python] [--outside] [--mark <file>]");
+    let Some(Named { folder, drafts, secrets, thread, asked, meaning, python, outside, mark }) = named(args) else {
+        eprintln!("Usage: todayd-mcp --journal <folder> [--drafts <the agent's name>] [--secrets <folder>] [--thread <day>.md#<time>] [--asked-in <the thread's file>#<time>] [--meaning <the model's address> --vectors <folder>] [--python] [--outside] [--mark <file>]");
         return ExitCode::from(2);
     };
     let journal = match Journal::open(&folder) {
@@ -147,16 +168,10 @@ pub fn serve(args: impl Iterator<Item = String>) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    // The search's index is kept with this user's other caches.
-    let cache = std::env::var_os("XDG_CACHE_HOME")
-        .map(PathBuf::from)
-        .filter(|dir| dir.is_absolute())
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")))
-        .unwrap_or_else(std::env::temp_dir)
-        .join("todayd-mcp");
+    let cache = cache();
     // Search by meaning, when the app gave its model: an address on this computer only.
     let meaning = meaning.and_then(|(url, vectors)| read::Meaning::at(&url, vectors));
-    let server = rpc::Server { journal, cache, drafts, secrets, thread, outside: rpc::Outside::new(outside, mark), meaning, python };
+    let server = rpc::Server { journal, cache, drafts, secrets, thread, asked, changed: Default::default(), outside: rpc::Outside::new(outside, mark), meaning, python };
     // Stdout is the protocol's; anything for people goes to stderr.
     let mut out = io::stdout().lock();
     for line in io::stdin().lock().lines() {
@@ -180,7 +195,7 @@ mod tests {
     #[test]
     fn the_server_is_named_its_journal_and_what_the_app_adds() {
         let named = |args: &[&str]| named(args.iter().map(|arg| (*arg).to_owned()));
-        assert_eq!(named(&["--journal", "/journals/Mine"]), Some(Named { folder: "/journals/Mine".into(), drafts: None, secrets: None, thread: None, meaning: None, python: false, outside: false, mark: None }));
+        assert_eq!(named(&["--journal", "/journals/Mine"]), Some(Named { folder: "/journals/Mine".into(), drafts: None, secrets: None, thread: None, asked: None, meaning: None, python: false, outside: false, mark: None }));
         // In any order, as the app puts its own before the journal.
         let all = named(&["--secrets", "/config/journals/a1", "--thread", "2026-11-05.md#09:12", "--journal", "/journals/Mine", "--drafts", "Otis"]).unwrap();
         assert_eq!((all.folder.to_str(), all.drafts.as_deref(), all.secrets.as_deref().and_then(|dir| dir.to_str())), (Some("/journals/Mine"), Some("Otis"), Some("/config/journals/a1")));
@@ -192,7 +207,11 @@ mod tests {
         let meant = named(&["--journal", "/journals/Mine", "--meaning", "http://127.0.0.1:41873", "--vectors", "/cache/vectors/k"]).unwrap();
         assert_eq!(meant.meaning, Some(("http://127.0.0.1:41873".to_owned(), "/cache/vectors/k".into())));
         assert_eq!(named(&["--journal", "/j", "--meaning", "http://127.0.0.1:41873"]).unwrap().meaning, None);
-        assert_eq!(named(&["--journal", "a", "--thread", "not a day"]), Some(Named { folder: "a".into(), drafts: None, secrets: None, thread: None, meaning: None, python: false, outside: false, mark: None }));
+        assert_eq!(named(&["--journal", "a", "--thread", "not a day"]), Some(Named { folder: "a".into(), drafts: None, secrets: None, thread: None, asked: None, meaning: None, python: false, outside: false, mark: None }));
+        // The thread asked in, a day's or a note's, parted from its entry's time at the last `#`; one with no time is refused.
+        assert_eq!(named(&["--journal", "a", "--asked-in", "2026-11-05#09:12"]).unwrap().asked, Some(("2026-11-05".to_owned(), "09:12".to_owned())));
+        assert_eq!(named(&["--journal", "a", "--asked-in", "notes/C# notes/threads#2026-11-05 09:12"]).unwrap().asked, Some(("notes/C# notes/threads".to_owned(), "2026-11-05 09:12".to_owned())));
+        assert_eq!(named(&["--journal", "a", "--asked-in", "2026-11-05"]), None);
         // Python is turned on by a flag that takes nothing after it, anywhere among the others; twice is refused.
         assert!(named(&["--python", "--journal", "/journals/Mine", "--drafts", "Otis"]).is_some_and(|all| all.python && all.drafts.as_deref() == Some("Otis")));
         assert_eq!(named(&["--journal", "/a", "--python", "--python"]), None);

@@ -4,7 +4,9 @@ title: Run a task of several steps
 description: Do a larger task in my journal, one that changes more than one note or takes more than three changes ("split the feature ideas out of Product issues", "start a note for Ostia and move the Ostia logs from Kotor there"): plan its steps, show me the plan to start, and carry it out, waiting where a step needs my approval; and start, pause or cancel a plan at my word ("go ahead"), or undo a finished one ("undo that import").
 short: A larger task in my journal, planned, shown to me to start and carried out; start, pause, cancel or undo a plan.
 tools: [start_workflow, steer_workflow, list_workflows, undo_workflow]
-pod_only: A planned task of several steps is the pod's agent's.
+local: [start_workflow, steer_workflow, list_workflows, undo_workflow]
+here: For a task that changes more than one note, or one note more than three times, change nothing yourself: read what you need, then call `start_workflow` once with every step written out, each a call to a notes tool with its whole input. The plan is posted in this thread for me to start, and Todayd carries it out, waiting where a change needs my approval. A step can't think, so write a merge's or a move's text into its `edit_note` steps as you plan. A change or two to one note you make yourself.
+pod_only: A plan over a file I add, and approving every step left at one word, need a pod.
 switch: yes
 ---
 

@@ -8,7 +8,7 @@ import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ask } from "./dialog";
-import { entries, setAuthors } from "./entries";
+import { entries, sending, setAuthors } from "./entries";
 import { planState, workflowPlans } from "./workflow";
 
 // Start asks before a large plan (dialog.tsx); each test answers.
@@ -46,6 +46,18 @@ describe("a workflow's plan", () => {
     expect(open(plan("paused")).dom.querySelector(".cm-plan-go")?.textContent).toBe("Resume");
     // Not a plan: an ordinary reply of the agent's.
     expect(labels(open(plan("planned").replace(" workflow planned", "")))).toEqual([]);
+  });
+
+  it("is saved at once when a button is pressed, as a post sent is", () => {
+    // What the app saves and syncs at once, and tells a local journal's runner of (`sending`, App.tsx).
+    const sent: boolean[] = [];
+    const heard = EditorView.updateListener.of((update) => {
+      if (update.docChanged) sent.push(update.transactions.some((tr) => tr.annotation(sending) === true));
+    });
+    const view = new EditorView({ state: EditorState.create({ doc: plan("planned"), extensions: [entries, workflowPlans(), heard] }), parent: document.body });
+    views.push(view);
+    view.dom.querySelector<HTMLButtonElement>(".cm-plan-go")!.click();
+    expect(sent).toEqual([true]);
   });
 
   it("puts its button's word on the post's marker, and waits for the pod", () => {

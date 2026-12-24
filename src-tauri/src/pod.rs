@@ -1176,6 +1176,11 @@ pub async fn note_drop(app: AppHandle, state: State<'_, AppState>, note: String,
 /// The journal's workflows, for the workflows' view (WF-8).
 #[tauri::command]
 pub async fn workflows_list(app: AppHandle, state: State<'_, AppState>) -> Result<todayd_core::sync::api::Workflows> {
+    // A local journal's are kept beside it, and run by the app (docs/epics/local-agent.md, LOCAL-20).
+    let root = state.journal()?.root().to_owned();
+    if crate::local::is_local(&app, &root) {
+        return crate::local::workflows(&root).await;
+    }
     open_client(&app, &state).await?.workflows().await
 }
 
@@ -1183,6 +1188,10 @@ pub async fn workflows_list(app: AppHandle, state: State<'_, AppState>) -> Resul
 /// takes a plan's post's (WF-8).
 #[tauri::command]
 pub async fn workflow_act(app: AppHandle, state: State<'_, AppState>, id: String, word: String) -> Result<String> {
+    let root = state.journal()?.root().to_owned();
+    if crate::local::is_local(&app, &root) {
+        return crate::local::workflow_act(&app, &root, &id, &word).await;
+    }
     open_client(&app, &state).await?.workflow_act(&id, &word).await
 }
 

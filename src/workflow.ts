@@ -1,7 +1,7 @@
 import { type EditorState, type Extension, RangeSetBuilder, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemirror/view";
 import { ask } from "./dialog";
-import { markerLine, parseMarker } from "./entries";
+import { markerLine, parseMarker, sending } from "./entries";
 
 // A workflow's plan (docs/epics/done/agent-workflows.md, WF-4 to WF-6): the
 // agent's post in the thread I asked in, marked `workflow` and its state
@@ -113,7 +113,8 @@ export function press(view: EditorView, from: number, word: string): boolean {
   const line = view.state.doc.lineAt(from);
   const marker = parseMarker(line.text);
   if (!marker || !planState(marker.rest) || marker.rest.split(" ").includes(word)) return false;
-  view.dispatch({ changes: { from: line.from, to: line.to, insert: markerLine(marker.created, marker.edited, `${marker.rest} ${word}`, marker.kind) } });
+  // Saved at once, as a post sent is (`sending`): the pod reads the word from the synced file, and in a local journal the app's own runner is told the day was saved (docs/epics/local-agent.md, LOCAL-19).
+  view.dispatch({ changes: { from: line.from, to: line.to, insert: markerLine(marker.created, marker.edited, `${marker.rest} ${word}`, marker.kind) }, annotations: sending.of(true) });
   return true;
 }
 

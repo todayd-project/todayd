@@ -1499,9 +1499,13 @@ fn day_conflicts(state: State<AppState>, date: &str) -> Result<Vec<PendingConfli
 
 /// Takes a conflict out of its file, once accepted (the editor changed the
 /// day) or rejected.
-#[tauri::command(async)]
-fn resolve_conflict(state: State<AppState>, path: &str, conflict: merge::Conflict) -> Result<()> {
-    Ok(merge::resolve(state.journal()?.root(), path, &conflict)?)
+#[tauri::command]
+async fn resolve_conflict(app: AppHandle, state: State<'_, AppState>, path: String, conflict: merge::Conflict) -> Result<()> {
+    let journal = state.journal()?;
+    merge::resolve(journal.root(), &path, &conflict)?;
+    // A plan's step that waited for this goes on, in a local journal (docs/epics/local-agent.md, LOCAL-19); a pod's runner sees the change itself.
+    local::workflows_look(&app, journal.root()).await;
+    Ok(())
 }
 
 #[tauri::command(async)]

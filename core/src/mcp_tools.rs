@@ -9,6 +9,11 @@ use serde_json::{Value, json};
 /// (`python`: the server's `--python`): a program run here, in a sandbox.
 pub const RUN_PYTHON: &str = "run_python";
 
+/// The tools of a plan of several steps (`todayd-mcp`'s `workflow`): the
+/// server lists them only for a run the app started in a thread, where a
+/// plan can be posted and the app carries it out.
+pub const WORKFLOWS: [&str; 4] = ["start_workflow", "steer_workflow", "list_workflows", "undo_workflow"];
+
 /// The tools, in the order the server lists them: all of them with
 /// `python`, all but `run_python` without.
 pub fn tools(python: bool) -> Value {
@@ -20,7 +25,7 @@ pub fn tools(python: bool) -> Value {
 }
 
 fn all() -> Value {
-    json!([
+    let mut tools = json!([
         {
             "name": "add_entry",
             "description": "Add a new entry at the end of today's log in the user's Todayd journal. Keep it a short summary of the activity, one to three lines: the outcome and what matters later, not the steps or details; put detail worth keeping in a `reply` under it. Answers with the time the entry got, which names it for a later `reply`.",
@@ -395,6 +400,70 @@ fn all() -> Value {
                     "code": { "type": "string", "description": "The whole program, with its data in it: at most 20,000 bytes." },
                 },
                 "required": ["code"],
+            },
+        },
+    ]);
+    // A plan's tools, before the one that is switched: in a list of their own, as one is as long as the macro reads.
+    if let (Some(tools), Value::Array(plans)) = (tools.as_array_mut(), plans()) {
+        let at = tools.len() - 1;
+        tools.splice(at..at, plans);
+    }
+    tools
+}
+
+fn plans() -> Value {
+    json!([
+        {
+            "name": "start_workflow",
+            "description": "Plans a task that changes more than one note, or one note more than three times (a split, a join, content moved from one note to another, several notes made and filed), and posts the plan in the thread the user asked in, with Start under it. Nothing changes until the user starts it; then Todayd carries the steps out in order by itself, waiting where a change needs the user's approval, and Undo all puts back what it did. Read what you need first (`read_note`, `list_notes`, `list_indexes`, `merge_note` or `move_content` to see what a merge or a move takes), then call this once with every step: a step is one call to create_note, create_index, edit_note, set_note, add_to_note, remove_from_note, merge_note (with `written` true, after the edit_note that writes the merged text), file_in_index or edit_index, with its whole input. A step can't think or read: write out now the text each edit_note puts in. A move is an edit_note on each of the two notes. A note a step makes is named by later steps by the title it is made with. Don't make any of the changes yourself before or after. Once the plan is posted your turn ends: say nothing more. Called again before the user starts it, the new plan takes the old one's place. For a change or two to one note, don't plan: make it.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "title": { "type": "string", "description": "A few words naming the task, in the user's language: \"Split Product issues\"." },
+                    "asked": { "type": "string", "description": "What the user asked, in their words, with what was agreed in the thread." },
+                    "steps": {
+                        "type": "array",
+                        "description": "The steps in the order they run, at most 12.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "tool": { "type": "string", "description": "The tool the step calls." },
+                                "input": { "type": "object", "description": "That tool's arguments, whole, as you would give them calling it yourself." },
+                                "says": { "type": "string", "description": "What the step does, in a few words for the user: \"Move the feature ideas to Feature ideas\"." },
+                                "after": { "type": "array", "items": { "type": "integer" }, "description": "The numbers, from 1, of earlier steps that must be done first, if any." },
+                            },
+                            "required": ["tool", "input", "says"],
+                        },
+                    },
+                },
+                "required": ["title", "steps"],
+            },
+        },
+        {
+            "name": "steer_workflow",
+            "description": "Does what the user says of the plan in this thread: start (\"go ahead\", \"yes\", \"do it\"), pause (\"stop here\", \"wait\", \"hold on\": never ends it), resume, keep (\"keep it as it is\", \"leave it there\": ends it, keeping what's done), cancel (\"cancel\", \"roll it back\": puts back what it did), check (the user approved or rejected what it waited for). It takes effect once your answer is in. When the user's words could mean more than one, ask which. A plan is steered only from its own thread.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "action": { "type": "string", "enum": ["start", "pause", "resume", "keep", "cancel", "check"], "description": "What to do with the plan." },
+                },
+                "required": ["action"],
+            },
+        },
+        {
+            "name": "list_workflows",
+            "description": "Lists every plan not finished in the user's journal: how each stands, what waits for the user, and where it was asked for, with the link to the Workflows view, where the user manages them. Call it when a plan elsewhere is in the way, or the user asks what plans are open. Never guess where a plan is.",
+            "inputSchema": { "type": "object", "properties": {} },
+        },
+        {
+            "name": "undo_workflow",
+            "description": "Puts back what this thread's last finished plan did, while it is kept (30 days). The worst case's way out, never offered first: when what the user wants can be reached by changing what is there, do that. Two calls: first with `confirm` false, which says what undoing would do; tell the user that and ask. Only after their yes in a new message, call it with `confirm` true.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "confirm": { "type": "boolean", "description": "False to hear what it would do; true to do it, after the user's yes in a new message." },
+                },
+                "required": ["confirm"],
             },
         },
     ])

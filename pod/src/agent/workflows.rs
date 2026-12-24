@@ -32,8 +32,10 @@ use std::{collections::BTreeMap, io, sync::Arc, time::Duration};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use todayd_core::{daylog, daylog::DayLog, journal, requests, settings, notes};
+// The plan as it is kept and shown, which a local journal's workflows share (docs/epics/local-agent.md, LOCAL-16).
+pub use todayd_core::workflows::{ALL, CANCEL, CHECK, KEEP, LARGE, LARGE_WORD, MADE_WORD, MOST_CALLS, PAUSE, PROGRAM_TOOLS, Program, RESUME, START, Status, Step, StepState, WORD, Workflow};
+use todayd_core::workflows::{ALL_MADE, BUTTONS, KEPT_DAYS, MOST_STEPS, all_made, entry_of, find_post, fingerprint_of, finish, pause, stop};
 
 use super::{
     Agent, Ready,
@@ -50,176 +52,11 @@ use crate::{
 /// in a thread (its guide, `core/guides/workflows.md`, is what that reads).
 const PLAN: &str = include_str!("workflow-plan.md");
 
-/// The word on the plan's post.
-pub const WORD: &str = "workflow";
-/// The words the app's buttons write on it.
-pub const START: &str = "wf-start";
-pub const CANCEL: &str = "wf-cancel";
-pub const CHECK: &str = "wf-check";
-pub const RESUME: &str = "wf-resume";
-pub const KEEP: &str = "wf-keep";
-/// My word in the thread only: pause, and do the rest.
-pub const PAUSE: &str = "wf-pause";
-pub const ALL: &str = "wf-all";
-const BUTTONS: [&str; 7] = [START, CANCEL, CHECK, RESUME, KEEP, PAUSE, ALL];
-
-/// How long a finished workflow's record is kept.
-const KEPT_DAYS: i64 = 30;
-/// The most steps in a plan.
-const MOST_STEPS: usize = 12;
-/// A program's plan with every step done, waiting for me to keep it or
-/// undo it.
-const ALL_MADE: &str = "All made.";
-/// The word on its post then: the app offers End here and Undo all, no Resume.
-pub const MADE_WORD: &str = "made";
-
-fn all_made(wf: &Workflow) -> bool {
-    wf.status == Status::Paused && wf.note == ALL_MADE
-}
-
 /// How often a program's plan shows how far it is, in steps.
 const SHOW_EVERY_STEPS: usize = 50;
 /// How often the runner looks without a change: a step waiting for me is
 /// noticed within this.
 const LOOK_EVERY: Duration = Duration::from_secs(30);
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Status {
-    /// Posted for me to start.
-    Planned,
-    Running,
-    /// A step waits for me.
-    Waiting,
-    /// I paused it, or it stopped to ask.
-    Paused,
-    Finished,
-}
-
-impl Status {
-    pub fn word(self) -> &'static str {
-        match self {
-            Status::Planned => "planned",
-            Status::Running => "running",
-            Status::Waiting => "waiting",
-            Status::Paused => "paused",
-            Status::Finished => "finished",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum StepState {
-    ToDo,
-    /// Ran, and waits for me to settle what it drafted.
-    WaitsForMe,
-    Done,
-    /// Ran and changed nothing, or failed: the workflow stopped there.
-    Failed,
-    /// Undone by Cancel.
-    Undone,
-    /// Dropped by Keep as is, or by a Cancel before it ran.
-    Dropped,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Step {
-    pub tool: String,
-    pub input: Value,
-    /// The steps it depends on, from 0.
-    #[serde(default)]
-    pub after: Vec<usize>,
-    pub says: String,
-    pub state: StepState,
-    /// What the tool said.
-    #[serde(default)]
-    pub result: String,
-    #[serde(default)]
-    pub undo: Option<Undo>,
-    /// The notes it waits on me for, by file name, once run.
-    #[serde(default)]
-    pub waits_on: Vec<String>,
-    /// For each of those, its title and how many changes wait there, as of
-    /// the runner's last look: what the checklist says is left.
-    #[serde(default)]
-    pub left: Vec<(String, String, usize)>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Workflow {
-    pub id: String,
-    /// What I asked, in my words.
-    pub asked: String,
-    pub title: String,
-    /// The thread's file key and entry.
-    pub key: String,
-    pub entry: String,
-    /// The entry's own text as planned: tells it from another entry of the
-    /// same minute (`entry_of`).
-    #[serde(default)]
-    pub text: String,
-    /// The plan's post: its creation stamp, as its marker has it.
-    pub post: String,
-    pub status: Status,
-    pub steps: Vec<Step>,
-    /// Each item's fingerprint as the workflow last saw it (`fingerprint`).
-    #[serde(default)]
-    pub seen: BTreeMap<String, String>,
-    /// Why it stopped, or how it ended, for the post.
-    #[serde(default)]
-    pub note: String,
-    /// I approved every step left by my word ("do the rest"): a step that
-    /// would wait for me has its suggestions approved by the pod.
-    #[serde(default)]
-    pub approved_all: bool,
-    /// Its thread, or its plan's post, is gone: it is managed from the
-    /// workflows' view only (WF-8).
-    #[serde(default)]
-    pub orphaned: bool,
-    pub made: String,
-    #[serde(default)]
-    pub ended: Option<String>,
-    /// Its steps are a program's calls, not the planner's
-    /// (docs/epics/done/uploads.md, UP-5): what its post says of them.
-    #[serde(default)]
-    pub program: Option<Program>,
-    /// Undone after it had finished, at my word in its thread
-    /// (`undo_finished`): when. It can't be undone twice.
-    #[serde(default)]
-    pub undone: Option<String>,
-    /// How many posts of mine its thread held when the agent last said
-    /// what undoing it would do: it is undone only at a later post of mine.
-    #[serde(default)]
-    pub undo_said_at: Option<usize>,
-}
-
-/// A plan whose steps a program wrote: too many to list, so its post says
-/// what my journal will hold after, and shows a few.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct Program {
-    /// The upload the program worked on.
-    pub upload: String,
-    /// The end result, in a sentence or two.
-    pub summary: String,
-    /// A lot at once (`LARGE`, or anything that exists changed): the post
-    /// warns, and Start asks once more.
-    pub large: bool,
-    /// A few notes as they would be made: title and text, cut.
-    pub samples: Vec<(String, String)>,
-    /// The calls left out, each with why; and how many more.
-    pub left_out: Vec<String>,
-    pub left_out_more: usize,
-}
-
-/// The tools a program's plan may call: those that only add.
-pub const PROGRAM_TOOLS: [&str; 3] = ["create_note", "create_index", "file_in_index"];
-/// The most calls a program's plan may hold.
-pub const MOST_CALLS: usize = 5_000;
-/// More files than this made at once is a large change.
-pub const LARGE: usize = 20;
-/// The word on a large plan's post: the app asks once more at Start.
-pub const LARGE_WORD: &str = "large";
 
 fn dir(journal: &PodJournal) -> std::path::PathBuf {
     journal.data_dir().join("workflows")
@@ -333,17 +170,6 @@ pub fn waiting_on(journal: &PodJournal, name: &str) -> Option<Workflow> {
 /// The workflow not finished asked for in `asked`'s thread, if any.
 fn in_thread(journal: &PodJournal, asked: &Asked) -> Option<Workflow> {
     all_active(journal).into_iter().find(|w| w.key == asked.key && w.entry == asked.entry && (w.text.is_empty() || w.text == asked.text))
-}
-
-/// The place in `log` of the entry a workflow was asked in: created at
-/// `entry`, and of those (two entries started in the same minute share it,
-/// the developer's 16:18 try, 2026-11-09), the one with its `text`, else the
-/// one holding its plan's post (`post`), else the only one.
-fn entry_of(log: &DayLog, entry: &str, text: &str, post: &str) -> Option<usize> {
-    let same: Vec<usize> = log.entries.iter().enumerate().filter(|(_, e)| e.created == entry).map(|(i, _)| i).collect();
-    let by_text = same.iter().copied().find(|&i| !text.is_empty() && log.entries[i].body.trim() == text);
-    let by_post = same.iter().copied().find(|&i| !post.is_empty() && log.entries[i].replies.iter().any(|r| r.created == post && r.rest.split(' ').any(|w| w == WORD)));
-    by_text.or(by_post).or_else(|| (same.len() == 1 || text.is_empty()).then(|| same.first().copied()).flatten())
 }
 
 /// Where workflow `wf` was asked for, as a link to it: its thread on a day,
@@ -505,19 +331,6 @@ fn resolve(journal: &PodJournal, names: &[String], asked: &str) -> Option<String
 fn fingerprint(journal: &PodJournal, path: &str) -> String {
     let Some((bytes, _)) = journal.store.read(path).ok().flatten() else { return String::new() };
     fingerprint_of(path, &String::from_utf8_lossy(&bytes))
-}
-
-/// `fingerprint` of `path` written `text`.
-fn fingerprint_of(path: &str, text: &str) -> String {
-    let part = if notes::is_note_file(path) && path.ends_with(".md") && !path.contains("/threads") {
-        let meta = notes::meta(text);
-        // `false` was whether it was a plain note, until one-note: kept, so
-        // a step made before reads as unchanged.
-        format!("{:?}\n{}", (meta.title, meta.status, false), notes::content_of(text).trim())
-    } else {
-        text.to_owned()
-    };
-    Sha256::digest(part.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// Takes the pod's own changes to notes (`notes::settle_moves`: a move
@@ -1186,86 +999,6 @@ pub fn undo_finished(journal: &PodJournal, asked: &Asked, ready: &Ready, confirm
 
 // ---- The plan's post ----------------------------------------------------------
 
-/// The checklist, as the plan's post shows it.
-fn render(wf: &Workflow) -> String {
-    let mut out = format!("**Plan: {}**\n", wf.title);
-    if let Some(program) = &wf.program {
-        // What my journal will hold after, not hundreds of lines.
-        out.push_str(&format!("{}{}\n", if program.large { "⚠ A lot at once. " } else { "" }, program.summary));
-        let count = |state: StepState| wf.steps.iter().filter(|s| s.state == state).count();
-        let (done, failed) = (count(StepState::Done), count(StepState::Failed));
-        if wf.status == Status::Finished {
-        } else if wf.status != Status::Planned {
-            out.push_str(&format!("{done} of {} done{}.\n", wf.steps.len(), if failed > 0 { format!("; one didn't go: {}", wf.steps.iter().find(|s| s.state == StepState::Failed).map(|s| s.result.as_str()).unwrap_or_default()) } else { String::new() }));
-        } else {
-            for (title, text) in &program.samples {
-                out.push_str(&format!("\n> **{title}**\n{}\n", text.lines().map(|l| format!("> {l}")).collect::<Vec<_>>().join("\n")));
-            }
-            if !program.left_out.is_empty() {
-                out.push_str(&format!("\nLeft out, {} of the program's calls:\n", program.left_out.len() + program.left_out_more));
-                program.left_out.iter().for_each(|why| out.push_str(&format!("- {why}\n")));
-                if program.left_out_more > 0 {
-                    out.push_str(&format!("- and {} more\n", program.left_out_more));
-                }
-            }
-        }
-    }
-    for (i, s) in wf.steps.iter().enumerate().filter(|_| wf.program.is_none()) {
-        // Plain marks, not a task list's boxes: the checklist is the pod's to
-        // tick, not mine (the developer, 2026-11-09: unsure whether to tick it).
-        let (mark, open, close) = match s.state {
-            StepState::Done => ("✓ ", "", ""),
-            StepState::Failed => ("✗ ", "", ""),
-            StepState::Undone | StepState::Dropped => ("○ ", "~~", "~~"),
-            _ => ("○ ", "", ""),
-        };
-        let tail = match s.state {
-            StepState::WaitsForMe => format!(" ⟵ waits for you: {}", left_words(s)),
-            StepState::Failed => format!(" ⟵ didn't go: {}", s.result),
-            StepState::Undone => " (undone)".into(),
-            StepState::Done if s.result.ends_with("Approved by your word in the thread.") => " (approved by your word)".into(),
-            _ if s.state == StepState::ToDo && wf.status == Status::Planned && is_waiting_kind(s) => " ⟵ will wait for you".into(),
-            _ => String::new(),
-        };
-        out.push_str(&format!("{mark}{open}{}. {}{close}{tail}\n", i + 1, s.says));
-    }
-    let line = match wf.status {
-        Status::Planned if wf.note.is_empty() => "Start it, or say go ahead; nothing changes before.".to_owned(),
-        Status::Planned => format!("{} Nothing has changed.", wf.note),
-        Status::Running => "Running…".to_owned(),
-        Status::Waiting => "Waiting for you: once you've approved or rejected each change, it carries on by itself. Check now looks at once.".to_owned(),
-        Status::Paused if wf.note == ALL_MADE => "All of it is made. Look it over: End here keeps it, Undo all takes it out again.".to_owned(),
-        Status::Paused if wf.note.is_empty() => "Paused: Resume, End here, or Undo all.".to_owned(),
-        Status::Paused => format!("Paused: {} Resume, End here, or Undo all.", wf.note),
-        Status::Finished => wf.note.clone(),
-    };
-    if !line.is_empty() {
-        out.push('\n');
-        out.push_str(&line);
-    }
-    out
-}
-
-/// What a step waiting for me has left, page by page, by each note's
-/// title (the developer, 2026-11-09: the plan named the file, and "am I
-/// done?" had no answer on it).
-fn left_words(step: &Step) -> String {
-    let link = |name: &str, title: &str| format!("[{title}](notes/{}.md)", name.replace(' ', "%20"));
-    let pages: Vec<String> = match step.left.is_empty() {
-        true => step.waits_on.iter().map(|n| format!("approve or reject the changes on {}", link(n, n))).collect(),
-        false => step
-            .left
-            .iter()
-            .map(|(name, title, n)| match n {
-                0 => format!("{} is settled", link(name, title)),
-                1 => format!("1 change to approve or reject on {}", link(name, title)),
-                n => format!("{n} changes to approve or reject on {}", link(name, title)),
-            })
-            .collect(),
-    };
-    pages.join("; ")
-}
-
 /// Whether a move out of note `name` isn't settled yet.
 fn moving(journal: &PodJournal, name: &str) -> bool {
     journal.data_dir().join("notes").join(name).join("moves.json").exists()
@@ -1281,6 +1014,11 @@ fn changes_left(journal: &PodJournal, name: &str) -> usize {
 fn count_left(journal: &PodJournal, step: &mut Step) {
     let titles: Vec<(String, String)> = journal.journal.notes().map(|t| t.into_iter().map(|t| (t.name, t.title)).collect()).unwrap_or_default();
     step.left = step.waits_on.iter().map(|n| (n.clone(), titles.iter().find(|(name, _)| name == n).map_or_else(|| n.clone(), |(_, t)| t.clone()), changes_left(journal, n))).collect();
+}
+
+/// The checklist, as the plan's post shows it.
+fn shown(wf: &Workflow) -> String {
+    todayd_core::workflows::render(wf, &is_waiting_kind)
 }
 
 fn is_waiting_kind(step: &Step) -> bool {
@@ -1299,7 +1037,7 @@ fn post_plan(journal: &PodJournal, wf: &Workflow, id: &str, name: &str) -> io::R
         let stamp = stamp(&wf.key);
         let large = if wf.program.as_ref().is_some_and(|p| p.large) { format!(" {LARGE_WORD}") } else { String::new() };
         let rest = format!("{} {WORD}{large} {}", requests::by(id, name), wf.status.word());
-        let Some(after) = daylog::append_reply_to(&text, i, &stamp, &rest, &render(wf)) else { return Err(io::Error::other("the plan couldn't be posted")) };
+        let Some(after) = daylog::append_reply_to(&text, i, &stamp, &rest, &shown(wf)) else { return Err(io::Error::other("the plan couldn't be posted")) };
         match journal.store.put(&path, after.as_bytes(), Expect::Rev(rev), None, name)? {
             Put::Stored(_) | Put::Merged(_) => return Ok(stamp),
             Put::Moved(_) | Put::BaseMissing(_) => continue,
@@ -1314,15 +1052,6 @@ fn stamp(key: &str) -> String {
     if notes::threads_of(key).is_some() { now.format("%Y-%m-%d %H:%M").to_string() } else { now.format("%H:%M").to_string() }
 }
 
-/// The plan's post in `text`: its entry's and its place (as `mark_post`
-/// takes them), and its marker's words.
-fn find_post(text: &str, wf: &Workflow) -> Option<(usize, usize, Vec<String>)> {
-    let log = DayLog::parse(text);
-    let i = entry_of(&log, &wf.entry, &wf.text, &wf.post)?;
-    let n = log.entries[i].replies.iter().position(|r| r.created == wf.post && r.rest.split(' ').any(|w| w == WORD))?;
-    Some((i, n + 1, log.entries[i].replies[n].rest.split(' ').map(str::to_owned).collect()))
-}
-
 /// Writes the post again as `wf` stands: its checklist, its state's word,
 /// and no button's word left.
 fn repost(journal: &PodJournal, wf: &Workflow, name: &str) -> io::Result<()> {
@@ -1330,14 +1059,7 @@ fn repost(journal: &PodJournal, wf: &Workflow, name: &str) -> io::Result<()> {
     for _ in 0..5 {
         let Some((bytes, rev)) = journal.store.read(&path)? else { return Ok(()) };
         let text = String::from_utf8_lossy(&bytes).into_owned();
-        let Some((i, post, words)) = find_post(&text, wf) else { return Ok(()) };
-        let mut after = daylog::with_post_body(&text, i, post, &render(wf)).unwrap_or_else(|| text.clone());
-        for word in words.iter().filter(|w| BUTTONS.contains(&w.as_str()) || [Status::Planned, Status::Running, Status::Waiting, Status::Paused, Status::Finished].iter().any(|s| s.word() == w.as_str())) {
-            after = daylog::set_post_word(&after, i, post, word, false).unwrap_or(after);
-        }
-        after = daylog::set_post_word(&after, i, post, wf.status.word(), true).unwrap_or(after);
-        // All made and resting: nothing is left to resume, so the app shows no Resume.
-        after = daylog::set_post_word(&after, i, post, MADE_WORD, all_made(wf)).unwrap_or(after);
+        let Some(after) = todayd_core::workflows::reposted(&text, wf, &shown(wf)) else { return Ok(()) };
         if after == text {
             return Ok(());
         }
@@ -1533,12 +1255,6 @@ async fn look_one(agent: &Arc<Agent>, journal: &Arc<PodJournal>, ready: &Ready, 
     Ok(())
 }
 
-fn finish(wf: &mut Workflow, note: &str) {
-    wf.status = Status::Finished;
-    wf.note = note.to_owned();
-    wf.ended = Some(chrono::Utc::now().to_rfc3339());
-}
-
 /// Whether what step `step` waits on me for is settled: no suggestion of
 /// the agent's left on its notes. A move out of them is then settled by
 /// the runner (`run`).
@@ -1699,19 +1415,6 @@ fn touched(journal: &PodJournal, step: &Step) -> Vec<String> {
     out
 }
 
-/// The workflow stops at step `i`, which didn't go: paused, to ask.
-fn stop(wf: &mut Workflow, i: usize, why: &str) {
-    wf.steps[i].state = StepState::Failed;
-    wf.steps[i].result = notes::one_line(why);
-    wf.status = Status::Paused;
-    wf.note = format!("Step {} didn't go.", i + 1);
-}
-
-fn pause(wf: &mut Workflow, why: &str) {
-    wf.status = Status::Paused;
-    wf.note = why.to_owned();
-}
-
 /// Cancel (WF-6): every step done is undone, last first, through its undo;
 /// those not run are dropped.
 fn cancel(journal: &PodJournal, wf: &mut Workflow, ready: &Ready) {
@@ -1806,11 +1509,11 @@ mod tests {
 
     #[test]
     fn the_checklist_says_where_it_stands() {
-        let planned = render(&wf(&[StepState::ToDo, StepState::ToDo, StepState::ToDo], Status::Planned));
+        let planned = shown(&wf(&[StepState::ToDo, StepState::ToDo, StepState::ToDo], Status::Planned));
         assert_eq!(planned, "**Plan: Split Product issues**\n○ 1. step 1\n○ 2. step 2\n○ 3. step 3 ⟵ will wait for you\n\nStart it, or say go ahead; nothing changes before.");
-        let waiting = render(&wf(&[StepState::Done, StepState::Done, StepState::WaitsForMe], Status::Waiting));
+        let waiting = shown(&wf(&[StepState::Done, StepState::Done, StepState::WaitsForMe], Status::Waiting));
         assert!(waiting.contains("✓ 1. step 1\n") && waiting.contains("○ 3. step 3 ⟵ waits for you: 2 changes to approve or reject on [Issues and bugs](notes/Product%20issues.md)"), "{waiting}");
-        let undone = render(&wf(&[StepState::Undone, StepState::Dropped, StepState::Dropped], Status::Finished));
+        let undone = shown(&wf(&[StepState::Undone, StepState::Dropped, StepState::Dropped], Status::Finished));
         assert!(undone.contains("○ ~~1. step 1~~ (undone)\n○ ~~2. step 2~~\n"), "{undone}");
     }
 }

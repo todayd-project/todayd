@@ -12,6 +12,9 @@ import { errorText } from "./Pairing";
 //
 // The pod builds what it shows, Cancel's preview included; a button sends
 // its word to the pod, whose runner takes it as it takes a plan's post's.
+// In a journal with no pod the app's own Rust does both, from the plans
+// kept beside the journal (docs/epics/local-agent.md, LOCAL-20): the same
+// two commands, which turn there.
 
 /** How often the view asks the pod again while open: the runner moves on by itself. */
 const REFRESH_MS = 2000;
@@ -57,7 +60,7 @@ export function indicator(all: All | null): { count: number; needsYou: boolean; 
   return { count, needsYou: needsYou > 0, label: `${head}: ${parts.join(", ")}` };
 }
 
-/** The pod's workflows while it is reached, asked again every so often and when the window comes back: for the corner's indicator. `refresh` asks at once. */
+/** The journal's workflows while they can be asked for (a pod reached, or a journal with none, whose own the app keeps), asked again every so often and when the window comes back: for the corner's indicator. `refresh` asks at once. */
 export function useUnfinished(connected: boolean): { all: All | null; refresh: () => void } {
   const [all, setAll] = useState<All | null>(null);
   const [tick, setTick] = useState(0);
@@ -213,8 +216,7 @@ function Workflow({ w, busy, onPress, onLink }: { w: WorkflowSummary; busy: bool
             {s.waits.map((wait) => (
               <span key={wait.target} className="text-accent">
                 {" "}
-                · {wait.left === 0 ? "settled on " : `${wait.left} ${wait.left === 1 ? "change" : "changes"} to approve on `}
-                {link(wait.title, wait.target, w.from?.target)}
+                · {link(wait.left === 0 ? `settled on ${wait.title}` : `${wait.left} ${wait.left === 1 ? "change" : "changes"} to approve on ${wait.title}`, wait.target, w.from?.target)}
               </span>
             ))}
           </li>

@@ -78,7 +78,7 @@ mod tests {
         let root = dir.path().join("journal");
         fs::create_dir(&root).unwrap();
         let thread = todayd_core::daylinks::parse("2026-11-05.md#09:12");
-        let server = Server { journal: Journal::open(&root).unwrap(), cache: dir.path().join("cache"), drafts: None, secrets: None, thread, outside: Default::default(), meaning: None, python: false };
+        let server = Server { journal: Journal::open(&root).unwrap(), cache: dir.path().join("cache"), drafts: None, secrets: None, thread, asked: None, changed: Default::default(), outside: Default::default(), meaning: None, python: false };
         (dir, server)
     }
 

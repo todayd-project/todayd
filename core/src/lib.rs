@@ -38,3 +38,4 @@ pub mod proposals;
 pub mod python;
 pub mod uploads;
 pub mod wake;
+pub mod workflows;

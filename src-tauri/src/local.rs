@@ -155,6 +155,8 @@ pub async fn local_ask(app: AppHandle, state: State<'_, AppState>, date: String)
     if pod::has_pod(&dir, journal.root()) {
         return Ok(());
     }
+    // A plan's button pressed on the page is saved as a request sent is: its word is on the plan's post, for the look to take.
+    workflows_look(&app, journal.root()).await;
     let name = name(&dir);
     let triggers = Triggers::new(&settings::read(journal.root()).triggers, &name);
     let text = read(&journal, &date)?.content;
@@ -240,6 +242,8 @@ async fn answer(app: &AppHandle, journal: &Journal, date: &str, program: Program
             if notes::threads_of(date).is_none() {
                 mcp.extend(["--thread".to_owned(), todayd_core::daylinks::entry_target(date, &asked.created)]);
             }
+            // And the thread itself, under a note too: where a plan of several steps is posted (LOCAL-18).
+            mcp.extend(["--asked-in".to_owned(), format!("{date}#{}", asked.created)]);
             // What a page says stays in a session: the server is to say when this run reads one, and a session that did starts marked (below).
             let made = folder.join(format!("read-{}-{}", std::process::id(), started.duration_since(std::time::UNIX_EPOCH).map(|at| at.as_nanos()).unwrap_or_default()));
             mcp.extend(["--mark".to_owned(), made.to_string_lossy().into_owned()]);
@@ -308,7 +312,9 @@ async fn answer(app: &AppHandle, journal: &Journal, date: &str, program: Program
             let stamp = if now.format("%Y-%m-%d").to_string() == date { now.format("%H:%M").to_string() } else { now.format("%Y-%m-%d %H:%M").to_string() };
             // Its links to notes put right, as the pod's agent's and `todayd-mcp`'s are.
             let text = journal.note_links_found("", &text, None).text;
-            match change(journal, date, |day| local::answered(day, asked, &stamp, &rest, &text)) {
+            // A plan made ends the run with its post, as on the pod: the post says it all, and the request is answered by it.
+            let planned = todayd_mcp::workflow::planned_since(journal.root(), date, &asked.created, started);
+            match change(journal, date, |day| if planned { local::passed(day, asked) } else { local::answered(day, asked, &stamp, &rest, &text) }) {
                 Ok(()) => {
                     // The session has seen the thread as it now stands, the answer with it, and the day, my memory and my skills as the run was given them (a memory the run itself wrote is given again with the next follow-up).
                     if let (Some(id), Ok(folder), Ok(now)) = (&session, folder(app, journal.root()), read(journal, date)) {
@@ -343,6 +349,55 @@ async fn answer(app: &AppHandle, journal: &Journal, date: &str, program: Program
     }
     written(app, journal.root(), date);
     tell(outcome);
+    // My word on a plan in the run (`steer_workflow`) is taken now that the answer is in.
+    workflows_look(app, journal.root()).await;
+}
+
+/// Lets the workflows of the local journal at `root` go on
+/// (docs/epics/local-agent.md, LOCAL-19): a button's word on a plan's post
+/// or kept for it is taken, and the steps that can run now are run, by
+/// the journal's own tools (`todayd_mcp::workflow::look`). Called where
+/// something may have moved one: a day saved with a button pressed, a
+/// run's end, a change approved or rejected, a button of the workflows'
+/// view. Nothing for a journal with a pod, whose pod runs its plans.
+pub(crate) async fn workflows_look(app: &AppHandle, root: &Path) {
+    let Ok(dir) = config_dir(app) else { return };
+    if pod::has_pod(&dir, root) {
+        return;
+    }
+    let started = std::time::SystemTime::now();
+    let (folder, agent) = (root.to_owned(), name(&dir));
+    let mut paths = match tauri::async_runtime::spawn_blocking(move || todayd_mcp::workflow::look(&folder, &agent)).await {
+        Ok(Ok(threads)) => threads,
+        Ok(Err(why)) => {
+            eprintln!("todayd: a workflow couldn't go on: {why}");
+            Vec::new()
+        }
+        Err(_) => Vec::new(),
+    };
+    // What the steps wrote: a note made or changed, a change drafted to one.
+    for path in local::written_since(root, started) {
+        if !paths.contains(&path) {
+            paths.push(path);
+        }
+    }
+    if !paths.is_empty() && pod::is_open(app, root) {
+        let _ = app.emit("written-here", paths);
+    }
+}
+
+/// The local journal's workflows, for the workflows' view.
+pub(crate) async fn workflows(root: &Path) -> Result<todayd_core::sync::api::Workflows> {
+    let folder = root.to_owned();
+    tauri::async_runtime::spawn_blocking(move || todayd_mcp::workflow::summaries(&folder)).await.map_err(|e| Error::new("io", e.to_string()))?.map_err(|why| Error::new("io", why))
+}
+
+/// A button of the workflows' view, in a local journal: its word is kept
+/// and taken at once.
+pub(crate) async fn workflow_act(app: &AppHandle, root: &Path, id: &str, word: &str) -> Result<String> {
+    let said = todayd_mcp::workflow::act(root, id, word).map_err(|why| Error::new("invalid", why))?;
+    workflows_look(app, root).await;
+    Ok(said)
 }
 
 /// Tells the page that the day's file was written here, so the open

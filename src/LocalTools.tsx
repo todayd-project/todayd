@@ -29,6 +29,7 @@ export const LOCAL_BUILT_IN: Ability[] = [
     reads: "your notes and indexes, and their documents.",
     writes: "starts a note, changes its title, colour or summary, puts a log into a note or takes it out; starts an index, files a note in an index.",
     asks: "edits to a note's document, a merge of what is new, text moved between notes.",
+    note: "A task that changes several notes is planned first and shown to you to start; Undo all puts back what it did.",
   },
   {
     name: "articles",
@@ -74,7 +75,7 @@ export function LocalTools({ switches, connections }: { switches?: ReactNode; co
       {connections}
       <BuiltIn groups={LOCAL_BUILT_IN} />
       <p className="mt-4 text-xs text-muted" data-needs-pod>
-        Mail, reminders, jobs, files, workflows and research need a pod.
+        Mail, reminders, jobs, files and research need a pod.
       </p>
     </section>
   );

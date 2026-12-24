@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 use todayd_core::{journal::{self, Journal}, local, requests, settings};
 
-use crate::{article, days, image, logs, memory, moving, outside, post::{self, Target}, python, read, note::{self, Change}, skill, suggest, template};
+use crate::{article, days, image, logs, memory, moving, outside, post::{self, Target}, python, read, note::{self, Change}, skill, suggest, template, workflow};
 
 /// Whether strangers' writing was read. A server lasts one run, and a
 /// program's session goes on over several, with what an earlier run read
@@ -60,6 +60,15 @@ pub struct Server {
     /// The thread I asked in, as a day's link, when the app named it
     /// (`--thread`): what a memory added or changed links to.
     pub thread: Option<todayd_core::daylinks::DayLink>,
+    /// The thread I asked in, when the app named it (`--asked-in`): its
+    /// file's key (a day, or a note's threads) and its entry's time. A
+    /// plan of several steps is posted there (`workflow`); without it no
+    /// plan is made.
+    pub asked: Option<(String, String)>,
+    /// The notes this run changed, by title in lowercase, and how many
+    /// times each: in a run the app started in a thread, a second note's
+    /// change, or a fourth to one note, is a plan's (`beyond`).
+    pub changed: std::cell::RefCell<Vec<(String, usize)>>,
     /// Whether a call so far read strangers' writing through this server
     /// (an article kept from the web): `remember` is refused after, as on
     /// the pod, so what a page says doesn't become a memory. A server
@@ -117,53 +126,17 @@ fn answer(server: &Server, message: &Value) -> Option<Value> {
         Some("tools/list") => json!({ "tools": tools(server) }),
         Some("tools/call") => {
             let args = params.get("arguments").unwrap_or(&Value::Null);
-            let done = match params.get("name").and_then(Value::as_str) {
-                Some("add_entry") => add_entry(journal, args),
-                Some("reply") => reply(journal, args),
-                Some("read_day") => read::day(journal, &day(journal, args)),
-                Some("list_days") => list_days(journal, args),
-                Some("set_addendum") => set_addendum(server, args),
-                Some("delete_addendum") => text(args, "day").ok_or_else(|| "`day` is missing.".to_owned()).and_then(|day| days::delete_addendum(journal, &today(journal), day)),
-                Some("read_template") => template::read(journal),
-                Some("propose_template_change") => text(args, "text").ok_or_else(|| "`text` is missing: the whole template as it should be.".to_owned()).and_then(|text| template::propose(journal, text, server.drafts.as_deref())),
-                Some("propose_edit") => propose_edit(server, args),
-                Some("propose_delete") => propose_delete(server, args),
-                Some("search") => search(server, args),
-                Some("list_notes") => note::list(journal),
-                Some("read_note") => title(args).and_then(|title| note::read(journal, title)),
-                Some("edit_note") => edit_note(server, args),
-                Some("create_note") => title(args).and_then(|title| note::create(journal, title, text(args, "content"), text(args, "within"))),
-                Some("set_note") => set_note(journal, args),
-                Some("add_to_note") => title(args).and_then(|title| logs::add(journal, title, text(args, "log").ok_or("`log` is missing: the log's link, as 2026-11-08.md#12:40.")?, text(args, "line"))),
-                Some("remove_from_note") => title(args).and_then(|title| logs::remove(journal, title, text(args, "log").ok_or("`log` is missing: the log's link, as 2026-11-08.md#12:40.")?)),
-                Some("merge_note") => title(args).and_then(|title| match args.get("written").and_then(Value::as_bool).unwrap_or(false) {
-                    true => logs::merged(journal, title, server.drafts.is_some()),
-                    false => logs::merge(journal, title),
-                }),
-                Some("move_content") => move_content(server, args),
-                Some("list_indexes") => note::list_indexes(journal),
-                Some("file_in_index") => file_in_index(journal, args),
-                Some("edit_index") => edit_index(journal, args),
-                Some("create_index") => title(args).and_then(|title| note::create_index(journal, title, text(args, "within"))),
-                Some("remember") => today_date(journal).and_then(|today| memory::remember(server, args, today)),
-                Some("read_skill") => text(args, "name").ok_or_else(|| "read_skill takes the skill's name.".to_owned()).and_then(|name| skill::read(journal, name)),
-                Some("list_articles") => article::list(server),
-                Some("read_article") => read_article(server, args),
-                Some("save_image") => text(args, "url").ok_or_else(|| "save_image takes a url.".to_owned()).and_then(|url| outside::save_image(journal, url, &today(journal))),
-                Some("read_calendar") => fields(args, &["from", "to"], "read_calendar").and_then(|fields| outside::calendar(server, fields, today_date(journal)?)),
-                Some("read_markets") => fields(args, &["symbols"], "read_markets").and_then(|fields| outside::markets(journal, fields)),
-                // Never run unless turned on, whatever a client was told of the tools.
-                Some("run_python") if !server.python => Err(python::OFF.to_owned()),
-                Some("run_python") => text(args, "code").ok_or_else(|| "`code` is missing: the whole program.".to_owned()).and_then(|code| python::run(journal, &today(journal), code)),
-                // An image answers with content of its own: a line and the image.
-                Some("read_image") => {
-                    let read = text(args, "path").ok_or_else(|| "`path` is missing.".to_owned()).and_then(|path| image::read(journal, path));
-                    return Some(json!({ "jsonrpc": "2.0", "id": id, "result": match read {
-                        Ok(content) => json!({ "content": content, "isError": false }),
-                        Err(text) => json!({ "content": [{ "type": "text", "text": text }], "isError": true }),
-                    } }));
-                }
-                other => return Some(failure(id, -32602, &format!("No tool named {}", other.unwrap_or("(none)")))),
+            let name = params.get("name").and_then(Value::as_str);
+            // An image answers with content of its own: a line and the image.
+            if name == Some("read_image") {
+                let read = text(args, "path").ok_or_else(|| "`path` is missing.".to_owned()).and_then(|path| image::read(journal, path));
+                return Some(json!({ "jsonrpc": "2.0", "id": id, "result": match read {
+                    Ok(content) => json!({ "content": content, "isError": false }),
+                    Err(text) => json!({ "content": [{ "type": "text", "text": text }], "isError": true }),
+                } }));
+            }
+            let Some(done) = name.and_then(|name| call(server, name, args)) else {
+                return Some(failure(id, -32602, &format!("No tool named {}", name.unwrap_or("(none)"))));
             };
             // A tool that could not do its work still answers: the reason
             // is its text, marked as an error, for the model to read.
@@ -178,14 +151,118 @@ fn answer(server: &Server, message: &Value) -> Option<Value> {
     Some(json!({ "jsonrpc": "2.0", "id": id, "result": result }))
 }
 
+/// What the tool `name` did with `args`, or why it couldn't; `None` for a
+/// name no tool has. A client's call, and a step of a plan the app runs
+/// (`workflow::look`).
+pub(crate) fn call(server: &Server, name: &str, args: &Value) -> Option<Result<String, String>> {
+    if let Some(why) = beyond(server, name, args) {
+        return Some(Err(why));
+    }
+    let done = run(server, name, args)?;
+    if let (Ok(_), Some(title)) = (&done, changes(name, args)) {
+        let mut changed = server.changed.borrow_mut();
+        match changed.iter_mut().find(|(note, _)| *note == title) {
+            Some((_, times)) => *times += 1,
+            None => changed.push((title, 1)),
+        }
+    }
+    Some(done)
+}
+
+/// The most changes to one note a run makes itself, as on the pod
+/// (`tools::MOST_DIRECT`): more are a plan's.
+const MOST_DIRECT: usize = 3;
+
+/// The note a call changes, by its title in lowercase: a note made, its
+/// document or settings changed, a log put in or taken out, a merge
+/// settled. Not a filing, which changes no note, nor a move, one change of
+/// its own to two notes.
+fn changes(name: &str, args: &Value) -> Option<String> {
+    let changes = matches!(name, "create_note" | "edit_note" | "set_note" | "add_to_note" | "remove_from_note") || (name == "merge_note" && args.get("written").and_then(Value::as_bool) == Some(true));
+    text(args, "title").filter(|_| changes).map(|title| title.trim().to_lowercase())
+}
+
+/// Why this call is a plan's and not the run's own, if it is: in a run
+/// the app started in a thread, where a plan can be made
+/// (`Server::asked`), the change to a second note, or the fourth to one
+/// (docs/epics/local-agent.md, LOCAL-18). The guide says so too; a
+/// program that went on changing note after note left me nothing to
+/// start, follow or undo (found 2026-12-24, the first try in the app).
+/// Anywhere else nothing is counted: the changes are made one by one.
+fn beyond(server: &Server, name: &str, args: &Value) -> Option<String> {
+    server.asked.as_ref()?;
+    let title = changes(name, args)?;
+    let changed = server.changed.borrow();
+    let how = "Plan what is left of the task: call `start_workflow` with every step written out, each a call with its whole input. What this answer changed already stays, and isn't a step.";
+    match changed.iter().find(|(note, _)| *note == title) {
+        Some((_, times)) if *times >= MOST_DIRECT => Some(format!("That would be this answer's fourth change to one note, and more than three are a plan's, which the user starts, follows and can undo. {how}")),
+        Some(_) => None,
+        None => changed.first().map(|(first, _)| format!("That would be this answer's change to a second note ({first} was changed already), and a task that changes more than one note is a plan's, which the user starts, follows and can undo. {how}")),
+    }
+}
+
+/// The tool `name` itself.
+fn run(server: &Server, name: &str, args: &Value) -> Option<Result<String, String>> {
+    let journal = &server.journal;
+    Some(match Some(name) {
+        Some("add_entry") => add_entry(journal, args),
+        Some("reply") => reply(journal, args),
+        Some("read_day") => read::day(journal, &day(journal, args)),
+        Some("list_days") => list_days(journal, args),
+        Some("set_addendum") => set_addendum(server, args),
+        Some("delete_addendum") => text(args, "day").ok_or_else(|| "`day` is missing.".to_owned()).and_then(|day| days::delete_addendum(journal, &today(journal), day)),
+        Some("read_template") => template::read(journal),
+        Some("propose_template_change") => text(args, "text").ok_or_else(|| "`text` is missing: the whole template as it should be.".to_owned()).and_then(|text| template::propose(journal, text, server.drafts.as_deref())),
+        Some("propose_edit") => propose_edit(server, args),
+        Some("propose_delete") => propose_delete(server, args),
+        Some("search") => search(server, args),
+        Some("list_notes") => note::list(journal),
+        Some("read_note") => title(args).and_then(|title| note::read(journal, title)),
+        Some("edit_note") => edit_note(server, args),
+        Some("create_note") => title(args).and_then(|title| note::create(journal, title, text(args, "content"), text(args, "within"))),
+        Some("set_note") => set_note(journal, args),
+        Some("add_to_note") => title(args).and_then(|title| logs::add(journal, title, text(args, "log").ok_or("`log` is missing: the log's link, as 2026-11-08.md#12:40.")?, text(args, "line"))),
+        Some("remove_from_note") => title(args).and_then(|title| logs::remove(journal, title, text(args, "log").ok_or("`log` is missing: the log's link, as 2026-11-08.md#12:40.")?)),
+        Some("merge_note") => title(args).and_then(|title| match args.get("written").and_then(Value::as_bool).unwrap_or(false) {
+            true => logs::merged(journal, title, server.drafts.is_some()),
+            false => logs::merge(journal, title),
+        }),
+        Some("move_content") => move_content(server, args),
+        Some("list_indexes") => note::list_indexes(journal),
+        Some("file_in_index") => file_in_index(journal, args),
+        Some("edit_index") => edit_index(journal, args),
+        Some("create_index") => title(args).and_then(|title| note::create_index(journal, title, text(args, "within"))),
+        Some("remember") => today_date(journal).and_then(|today| memory::remember(server, args, today)),
+        Some("read_skill") => text(args, "name").ok_or_else(|| "read_skill takes the skill's name.".to_owned()).and_then(|name| skill::read(journal, name)),
+        Some("list_articles") => article::list(server),
+        Some("read_article") => read_article(server, args),
+        Some("save_image") => text(args, "url").ok_or_else(|| "save_image takes a url.".to_owned()).and_then(|url| outside::save_image(journal, url, &today(journal))),
+        Some("read_calendar") => fields(args, &["from", "to"], "read_calendar").and_then(|fields| outside::calendar(server, fields, today_date(journal)?)),
+        Some("read_markets") => fields(args, &["symbols"], "read_markets").and_then(|fields| outside::markets(journal, fields)),
+        // Never run unless turned on, whatever a client was told of the tools.
+        Some("run_python") if !server.python => Err(python::OFF.to_owned()),
+        Some("run_python") => text(args, "code").ok_or_else(|| "`code` is missing: the whole program.".to_owned()).and_then(|code| python::run(journal, &today(journal), code)),
+        Some("start_workflow") => workflow::plan(server, args),
+        Some("steer_workflow") => workflow::steer(server, args),
+        Some("list_workflows") => workflow::list(server),
+        Some("undo_workflow") => workflow::undo_finished(server, args),
+        _ => return None,
+    })
+}
+
 fn failure(id: Value, code: i32, message: &str) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } })
 }
 
 /// The tools listed: `run_python` among them only when it is turned on
-/// and a program can run in the sandbox here.
+/// and a program can run in the sandbox here; a plan's tools only in a run
+/// the app started in a thread (`Server::asked`).
 fn tools(server: &Server) -> Value {
-    todayd_core::mcp_tools::tools(server.python && python::unavailable().is_none())
+    let mut tools = todayd_core::mcp_tools::tools(server.python && python::unavailable().is_none());
+    if server.asked.is_none() && let Some(tools) = tools.as_array_mut() {
+        tools.retain(|tool| !tool["name"].as_str().is_some_and(|name| todayd_core::mcp_tools::WORKFLOWS.contains(&name)));
+    }
+    tools
 }
 
 fn add_entry(journal: &Journal, args: &Value) -> Result<String, String> {
@@ -317,7 +394,7 @@ fn day(journal: &Journal, args: &Value) -> String {
 }
 
 /// A string argument that has something in it.
-fn text<'a>(args: &'a Value, name: &str) -> Option<&'a str> {
+pub(crate) fn text<'a>(args: &'a Value, name: &str) -> Option<&'a str> {
     args.get(name).and_then(Value::as_str).filter(|s| !s.trim().is_empty())
 }
 
@@ -346,7 +423,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("journal");
         fs::create_dir(&root).unwrap();
-        let server = Server { journal: Journal::open(&root).unwrap(), cache: dir.path().join("cache"), drafts: None, secrets: None, thread: None, outside: Default::default(), meaning: None, python: false };
+        let server = Server { journal: Journal::open(&root).unwrap(), cache: dir.path().join("cache"), drafts: None, secrets: None, thread: None, asked: None, changed: Default::default(), outside: Default::default(), meaning: None, python: false };
         (dir, server)
     }
 
@@ -391,10 +468,16 @@ mod tests {
         let (_dir, server) = server();
         let listed = ask(&server, json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }));
         let mut here: Vec<&str> = listed["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-        let mut named = todayd_core::skills::local_tools(false);
+        // A plan's tools only in a run the app started in a thread, where a plan can be posted.
+        let plans = todayd_core::mcp_tools::WORKFLOWS;
+        let mut named: Vec<&str> = todayd_core::skills::local_tools(false).into_iter().filter(|tool| !plans.contains(tool)).collect();
         here.sort_unstable();
         named.sort_unstable();
         assert_eq!(here, named);
+        let in_a_thread = Server { asked: Some(("2026-03-04".to_owned(), "09:00".to_owned())), ..server };
+        let listed = ask(&in_a_thread, json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }));
+        let here: Vec<&str> = listed["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
+        assert!(plans.iter().all(|tool| here.contains(tool)), "{here:?}");
         // And with Python turned on for this computer: the one tool more, in both.
         let mut listed: Vec<String> = todayd_core::mcp_tools::tools(true).as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_owned()).collect();
         let mut named = todayd_core::skills::local_tools(true);

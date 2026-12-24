@@ -9,8 +9,8 @@
 //! suggestions of the reverse change, which I approve as I approved the
 //! change; one waiting still is withdrawn.
 
-use serde::{Deserialize, Serialize};
 use todayd_core::notes;
+pub use todayd_core::workflows::undo::{Effect, Undo, made_by, words};
 
 use crate::{
     server::PodJournal,
@@ -19,38 +19,6 @@ use crate::{
 
 /// Who writes an undo: the agent, as it wrote the change.
 const WRITER: &str = "agent";
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum Undo {
-    /// Note `note`'s front matter fields as they were: `None` for a field
-    /// it didn't have.
-    Fields { note: String, was: Vec<(String, Option<String>)> },
-    /// A log the step put in New: taken out again, not dismissed.
-    OutOfNew { note: String, log: String },
-    /// A log the step took out of New: put back.
-    IntoNew { note: String, label: String, log: String },
-    /// A note the step made: deleted while it is as the step wrote it
-    /// (`text`), its versions kept in the pod's history.
-    Made { note: String, text: String },
-    /// A note's whole file as it was (`before`), put back while it is as the
-    /// step left it (`after`): for a topic made a plain note and back, while there were two kinds.
-    File { note: String, before: String, after: String },
-    /// A merge or take-out: the merge's Undo (`agent::notes::undo`).
-    Merge { note: String },
-    /// A change to a note's document drafted for me (suggestions):
-    /// those still waiting are withdrawn, and what I approved is offered back
-    /// as suggestions of the reverse change, from the document as it was.
-    Draft { note: String, before: String },
-    /// A reminder the step added (WF-6): taken out of its list while it is
-    /// there as added, word for word.
-    Reminder { list: String, line: String },
-    /// A row the step put in an index (`create_note`): taken out again,
-    /// whatever else the index holds by then.
-    OutOfIndex { index: String, name: String },
-    /// Several, undone last first.
-    Many { all: Vec<Undo> },
-}
 
 /// Note `name`'s title now, as I know it: what Cancel's words name (the
 /// developer's second pass, 2026-11-09: "on Balcony garden", its file, for
@@ -159,37 +127,6 @@ pub fn apply(journal: &PodJournal, undo: &Undo, who: (&str, &str)) -> Result<Str
     }
 }
 
-/// The files `undo` deletes when applied: what the step made, by name.
-pub fn made_by(undo: &Undo) -> Vec<String> {
-    match undo {
-        Undo::Made { note, .. } => vec![note.clone()],
-        Undo::Many { all } => all.iter().flat_map(made_by).collect(),
-        _ => Vec::new(),
-    }
-}
-
-/// What an undo would do, told before Cancel (WF-8): found by reading what
-/// `apply` would read, writing nothing.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Effect {
-    /// A note the workflow made, deleted.
-    Deletes { note: String },
-    /// Something the undo leaves as it is, and why.
-    Stays { what: String, why: String },
-    Fields { note: String, fields: Vec<String> },
-    OutOfNew { note: String },
-    IntoNew { note: String },
-    FileBack { note: String },
-    MergeBack { note: String },
-    /// Suggestions of the agent's still waiting, withdrawn.
-    Withdraws { note: String, n: usize },
-    /// Changes I approved, offered back as suggestions.
-    OffersBack { note: String, n: usize },
-    RemovesReminder { list: String },
-    /// A row taken out of an index.
-    Unfiles { index: String },
-}
-
 /// What `apply` would do with `undo`, last first as it runs; `title` names a
 /// note by its file's name.
 pub fn preview(journal: &PodJournal, undo: &Undo, title: &dyn Fn(&str) -> String) -> Vec<Effect> {
@@ -234,63 +171,6 @@ pub fn preview(journal: &PodJournal, undo: &Undo, title: &dyn Fn(&str) -> String
     }
 }
 
-/// `effects` in words, one line each, alike ones counted together ("removes
-/// 2 reminders from Default Reminders"), in the order they come.
-pub fn words(effects: &[Effect]) -> Vec<String> {
-    // Each line's key, and what it counts.
-    let mut lines: Vec<(Effect, usize)> = Vec::new();
-    for effect in effects {
-        let same = |e: &Effect| match (e, effect) {
-            (Effect::OutOfNew { note: a }, Effect::OutOfNew { note: b }) | (Effect::IntoNew { note: a }, Effect::IntoNew { note: b }) => a == b,
-            (Effect::Withdraws { note: a, .. }, Effect::Withdraws { note: b, .. }) | (Effect::OffersBack { note: a, .. }, Effect::OffersBack { note: b, .. }) => a == b,
-            (Effect::Fields { note: a, .. }, Effect::Fields { note: b, .. }) => a == b,
-            (Effect::RemovesReminder { list: a }, Effect::RemovesReminder { list: b }) => a == b,
-            (Effect::Unfiles { index: a }, Effect::Unfiles { index: b }) => a == b,
-            (Effect::Deletes { note: a }, Effect::Deletes { note: b }) => a == b,
-            _ => false,
-        };
-        let n = match effect {
-            Effect::Withdraws { n, .. } | Effect::OffersBack { n, .. } => *n,
-            _ => 1,
-        };
-        match lines.iter_mut().find(|(e, _)| same(e)) {
-            Some((Effect::Fields { fields, .. }, _)) => {
-                if let Effect::Fields { fields: more, .. } = effect {
-                    fields.extend(more.iter().filter(|f| !fields.contains(f)).cloned().collect::<Vec<_>>());
-                }
-            }
-            Some((_, count)) => *count += n,
-            None => lines.push((effect.clone(), n)),
-        }
-    }
-    let plural = |n: usize, one: &str, many: &str| if n == 1 { format!("1 {one}") } else { format!("{n} {many}") };
-    lines
-        .into_iter()
-        .map(|(effect, n)| match effect {
-            Effect::Deletes { note } => format!("deletes the note {note}"),
-            Effect::Stays { what, why } => format!("leaves {what} as it is: {why}"),
-            Effect::Fields { note, fields } => format!("puts back {note}'s {}", and(&fields)),
-            Effect::OutOfNew { note } => format!("takes {} out of {note}'s New", plural(n, "log", "logs")),
-            Effect::IntoNew { note } => format!("puts {} back in {note}'s New", plural(n, "log", "logs")),
-            Effect::FileBack { note } => format!("puts {note} back as it was"),
-            Effect::MergeBack { note } => format!("undoes the change to {note}'s document"),
-            Effect::Withdraws { note, .. } => format!("withdraws {} waiting on {note}", plural(n, "suggestion", "suggestions")),
-            Effect::OffersBack { note, .. } => format!("offers {} back on {note}, for you to approve", plural(n, "change", "changes")),
-            Effect::RemovesReminder { list } => format!("removes {} from {list}", plural(n, "reminder", "reminders")),
-            Effect::Unfiles { index } => format!("takes {} out of the index {index}", plural(n, "row", "rows")),
-        })
-        .collect()
-}
-
-/// `a`, `a and b`, `a, b and c`.
-fn and(items: &[String]) -> String {
-    match items {
-        [] => String::new(),
-        [one] => one.clone(),
-        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
-    }
-}
-
 /// Changes note `name`'s file through the store, retried when it moved;
 /// `change` answers `None` for nothing to do.
 pub(crate) fn change(journal: &PodJournal, name: &str, change: impl FnMut(&str) -> Option<String>) -> Result<bool, String> {
@@ -329,42 +209,3 @@ pub(crate) fn withdraw(journal: &PodJournal, name: &str) -> Result<usize, String
     Ok(n)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn s(t: &str) -> String {
-        t.to_owned()
-    }
-
-    #[test]
-    fn cancel_says_what_it_will_undo_alike_changes_counted_together() {
-        let effects = [
-            Effect::OffersBack { note: s("Kotor"), n: 2 },
-            Effect::RemovesReminder { list: s("Default Reminders") },
-            Effect::Deletes { note: s("Ostia") },
-            Effect::RemovesReminder { list: s("Default Reminders") },
-            Effect::OffersBack { note: s("Kotor"), n: 1 },
-            Effect::Fields { note: s("Kotor"), fields: vec![s("title")] },
-            Effect::Fields { note: s("Kotor"), fields: vec![s("description"), s("title")] },
-            Effect::OutOfNew { note: s("Kotor") },
-            Effect::OutOfNew { note: s("Kotor") },
-            Effect::Withdraws { note: s("Kotor"), n: 1 },
-        ];
-        assert_eq!(words(&effects), [
-            "offers 3 changes back on Kotor, for you to approve",
-            "removes 2 reminders from Default Reminders",
-            "deletes the note Ostia",
-            "puts back Kotor's title and description",
-            "takes 2 logs out of Kotor's New",
-            "withdraws 1 suggestion waiting on Kotor",
-        ]);
-    }
-
-    #[test]
-    fn what_an_undo_leaves_is_said_with_why() {
-        let effects = [Effect::Stays { what: s("the note Ostia"), why: s("changed since it was made") }, Effect::Fields { note: s("Kotor"), fields: vec![s("title"), s("description"), s("format")] }, Effect::IntoNew { note: s("Kotor") }];
-        assert_eq!(words(&effects), ["leaves the note Ostia as it is: changed since it was made", "puts back Kotor's title, description and format", "puts 1 log back in Kotor's New"]);
-        assert!(words(&[]).is_empty());
-    }
-}

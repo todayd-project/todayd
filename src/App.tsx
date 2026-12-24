@@ -534,7 +534,8 @@ export default function App() {
   /** The workflows' view (WF-8), opened only by the agent's link to it. */
   const [workflowsOpen, setWorkflowsOpen] = useState(false);
   /** Workflows started and not finished, for the indicator beside Notes and Reminders. */
-  const unfinished = useUnfinished(podLink.connected && podLink.online);
+  // A journal with no pod keeps its workflows beside it, and the app runs them (docs/epics/local-agent.md, LOCAL-20): always there to ask.
+  const unfinished = useUnfinished(!podLink.connected || podLink.online);
   const unfinishedSign = indicator(unfinished.all);
   const settingsOpenRef = useRef(settingsOpen);
   settingsOpenRef.current = settingsOpen;

@@ -749,6 +749,14 @@ pub fn answered(text: &str, asked: &Asked, stamp: &str, rest: &str, answer: &str
     Some(daylog::mark_post(&text, i, asked.post, requests::DONE, requests::SENT).unwrap_or(text))
 }
 
+/// A day's `text` with the request's post marked done in place of sent,
+/// and no reply added: a run that made a plan ends with the plan's post,
+/// which is its answer (`todayd-mcp`'s `start_workflow`). `None` if the
+/// entry is gone or nothing changes.
+pub fn passed(text: &str, asked: &Asked) -> Option<String> {
+    daylog::mark_post(text, entry_at(text, &asked.created)?, asked.post, requests::DONE, requests::SENT)
+}
+
 /// A day's `text` with the request no longer sent, after a run that gave
 /// no answer: it waits for Ask again, as one the pod's agent was stopped
 /// on does. `None` if there is nothing to change.
@@ -1236,7 +1244,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"  You plan
         assert!(!args.contains(&"--resume"));
         assert_eq!(after("--tools"), "WebSearch,WebFetch");
         assert_eq!((after("--permission-mode"), after("--permission-prompts")), ("dontAsk", "none"));
-        assert_eq!(after("--allowedTools"), "mcp__todayd__read_day,mcp__todayd__list_days,mcp__todayd__search,mcp__todayd__read_calendar,mcp__todayd__read_markets,mcp__todayd__propose_edit,mcp__todayd__add_entry,mcp__todayd__reply,mcp__todayd__save_image,mcp__todayd__remember,mcp__todayd__list_notes,mcp__todayd__read_note,mcp__todayd__create_note,mcp__todayd__set_note,mcp__todayd__add_to_note,mcp__todayd__remove_from_note,mcp__todayd__merge_note,mcp__todayd__edit_note,mcp__todayd__move_content,mcp__todayd__list_indexes,mcp__todayd__file_in_index,mcp__todayd__edit_index,mcp__todayd__create_index,mcp__todayd__read_template,mcp__todayd__propose_template_change,mcp__todayd__read_skill,mcp__todayd__propose_delete,mcp__todayd__read_image,mcp__todayd__set_addendum,mcp__todayd__delete_addendum,mcp__todayd__list_articles,mcp__todayd__read_article,WebSearch,WebFetch");
+        assert_eq!(after("--allowedTools"), "mcp__todayd__read_day,mcp__todayd__list_days,mcp__todayd__search,mcp__todayd__read_calendar,mcp__todayd__read_markets,mcp__todayd__propose_edit,mcp__todayd__add_entry,mcp__todayd__reply,mcp__todayd__save_image,mcp__todayd__remember,mcp__todayd__list_notes,mcp__todayd__read_note,mcp__todayd__create_note,mcp__todayd__set_note,mcp__todayd__add_to_note,mcp__todayd__remove_from_note,mcp__todayd__merge_note,mcp__todayd__edit_note,mcp__todayd__move_content,mcp__todayd__list_indexes,mcp__todayd__file_in_index,mcp__todayd__edit_index,mcp__todayd__create_index,mcp__todayd__read_template,mcp__todayd__propose_template_change,mcp__todayd__read_skill,mcp__todayd__propose_delete,mcp__todayd__read_image,mcp__todayd__set_addendum,mcp__todayd__delete_addendum,mcp__todayd__list_articles,mcp__todayd__read_article,mcp__todayd__start_workflow,mcp__todayd__steer_workflow,mcp__todayd__list_workflows,mcp__todayd__undo_workflow,WebSearch,WebFetch");
         let servers: Value = serde_json::from_str(after("--mcp-config")).unwrap();
         assert_eq!(servers, json!({ "mcpServers": { "todayd": { "command": "/opt/todayd/todayd", "args": ["--mcp", "--journal", "/journals/Mine", "--drafts", "Otis"] } } }));
         assert!(after("--append-system-prompt").starts_with("You are Otis, the assistant in my Todayd journal"));
@@ -1949,6 +1957,12 @@ echo '{"event":"result","result":{"conversation_id":"c-1","status":"SUCCESS","re
         assert_eq!(asked(&done, &triggers), []);
         assert_eq!(answered(&later, &found[0], "09:52", "by a1", "  "), None);
         assert_eq!(answered("<!-- entry 08:00 -->\nother\n", &found[0], "09:52", "by a1", "Two."), None);
+
+        // A run that made a plan is answered by the plan's post, written in the run: the request is done, and no reply is added.
+        let planned = day.replace("// what is left of it?\n", "// what is left of it?\n<!-- reply 09:33 by a1 \"Otis\" workflow planned -->\n**Plan: Finish it**\n");
+        let done = passed(&planned, &found[0]).unwrap();
+        assert!(done.contains("<!-- reply 09:31 done -->\n// what is left of it?\n<!-- reply 09:33 by a1 \"Otis\" workflow planned -->\n**Plan: Finish it**\n<!-- entry 09:40 -->"), "{done}");
+        assert_eq!(asked(&done, &triggers), []);
 
         // A run that failed leaves the request to be asked again.
         let again = waiting_again(day, &found[0]).unwrap();

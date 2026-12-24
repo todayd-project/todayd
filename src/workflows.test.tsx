@@ -94,8 +94,10 @@ describe("the workflows' view", () => {
     await act(async () => thread.click());
     expect(links).toEqual([["2026-11-09.md#12:28", undefined]]);
     expect(closed).toBe(1);
-    // A note it waits on: opened with where the plan was asked for, the way back from its page.
-    const waits = [...host.querySelectorAll('[data-workflow="w1"] a')].find((a) => a.textContent === "Kotor and Nikko") as HTMLAnchorElement;
+    // A note it waits on: opened with where the plan was asked for, the way back from its page. The whole
+    // phrase is the link, not the note's name alone: both are drawn alike, and a click on "2 changes to
+    // approve" did nothing (found driving the app, 2026-12-24).
+    const waits = [...host.querySelectorAll('[data-workflow="w1"] a')].find((a) => a.textContent === "2 changes to approve on Kotor and Nikko") as HTMLAnchorElement;
     await act(async () => waits.click());
     expect(links[1]).toEqual(["notes/Kotor%20trip.md", "2026-11-09.md#12:28"]);
 
