@@ -53,9 +53,11 @@ use tokio::{
 
 use crate::{
     daylog::{self, DayLog},
-    requests::{self, Outline, Triggers},
+    requests::{self, Triggers},
     skills::{self, Mode},
 };
+
+pub use crate::requests::Outline;
 
 /// A run's longest time: a research on the web takes a minute or two, and
 /// a program that hangs must not hold its thread for good.
@@ -380,6 +382,68 @@ pub fn prompt(today: &str, weekday: &str, date: &str, day: &Outline, thread: &st
         day_given(day, DAY_MOST),
         thread.trim()
     )
+}
+
+/// The most of a note's document a run under it is given, in bytes, as
+/// the pod's agent is (`MAX_DOCUMENT` there); `read_note` gives it whole.
+const NOTE_MOST: usize = 40_000;
+/// The most of a note's thread a new session is sent: a note keeps its
+/// threads for good, and one may be months of posts.
+const THREAD_MOST: usize = 30_000;
+
+/// `text` up to `most` bytes, cut at a character and marked as cut.
+fn cut(text: &str, most: usize) -> String {
+    if text.len() <= most {
+        return text.to_owned();
+    }
+    let mut end = most;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}…\n(cut here: read_note gives the note whole)", &text[..end])
+}
+
+/// A note as a run in a thread under it is given it (LOCAL-11): its
+/// title, its summary and its `document`, as the pod's agent is given a
+/// note with every reply there. An outline of one part, so a session is
+/// told of a note that changed as it is of a day (`Session::since`).
+pub fn note(title: &str, summary: &str, document: &str) -> Outline {
+    let summary = if summary.trim().is_empty() { String::new() } else { format!(" ({})", summary.trim()) };
+    Outline { before: format!("My note \"{title}\"{summary}:\n<document>\n{}\n</document>\n", cut(document.trim(), NOTE_MOST)), entries: Vec::new() }
+}
+
+/// A thread for a new session: whole, or past `most` bytes its entry's
+/// marker and its last posts, with word that the ones between are left out.
+fn thread_given(thread: &str, most: usize) -> String {
+    let thread = thread.trim();
+    if thread.len() <= most {
+        return thread.to_owned();
+    }
+    const REPLY: &str = "\n<!-- reply ";
+    let from = thread.match_indices(REPLY).map(|(at, _)| at).find(|at| thread.len() - at <= most);
+    match (thread.lines().next(), from) {
+        (Some(marker), Some(from)) => format!("{marker}\n(the thread's earlier posts are left out)\n{}", &thread[from + 1..]),
+        _ => thread.to_owned(),
+    }
+}
+
+/// What a run in a thread under a note is sent: the day, the `note`
+/// (`note`), and the thread as its file has it. The thread is where I
+/// write about the note and ask about it, as the pod's agent is told.
+pub fn prompt_note(today: &str, weekday: &str, note: &Outline, thread: &str) -> String {
+    format!(
+        "Today is {today}, a {weekday}. We're in a thread under a note of mine: one document that gathers what I log about a subject. The thread is where I write about the note and ask about it: answer from the note first, and look things up in my journal when it helps. The thread is a working surface, not the record: what should stay belongs in the note, changed with your tools when I ask for it.\n\n{}\nThis is the thread, as its file has it: it starts at `<!-- entry … -->` and a reply in it at `<!-- reply … -->`, each with its date and time; a post `by` someone is that agent's, any other is mine.\n\n{}\n\nAnswer what I ask in it that isn't answered yet.",
+        note.before,
+        thread_given(thread, THREAD_MOST)
+    )
+}
+
+/// What a run that goes on with its session under a note is sent: the
+/// note again if it changed since (`Session::since`), and what the thread
+/// has since.
+pub fn prompt_more_note(today: &str, weekday: &str, since: &str, more: &str) -> String {
+    let note = if since.is_empty() { " ".to_owned() } else { format!(" The note has changed since you were given it, and now reads:\n\n{since}\n") };
+    format!("Today is {today}, a {weekday}.{note}The thread goes on, as its file has it:\n\n{}\n\nAnswer what I ask in it that isn't answered yet.", more.trim())
 }
 
 /// The journal's server as a program is told of it, in the form Claude
@@ -1151,6 +1215,37 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"This is yo
         assert!(session.since(&outline(&answered.replace("## This week", "## This week\n- [ ] dentist"), "09:10"), "09:10").starts_with("<!-- section weekly -->\n## This week\n- [ ] dentist\n"));
         let old: Session = serde_json::from_str(r#"{"program":"claude","id":"s-0","len":1,"hash":"0"}"#).unwrap();
         assert_eq!(old.since(&seen, "09:10"), "<!-- section weekly -->\n## This week\n<!-- entry 08:00 -->\nFed the hens.\n".to_owned() + &seen.entries[1].1);
+    }
+
+    #[test]
+    fn a_thread_under_a_note_is_given_the_note_and_a_follow_up_its_change() {
+        let thread = "<!-- entry 2026-03-04 09:10 sent -->\n// which pads did I pick?\n";
+        let seen = note("Canoe upkeep", "What I mend on the canoe", "Front brake pads: the red ones.\n");
+        let first = prompt_note("2026-03-04", "Wednesday", &seen, thread);
+        assert!(first.contains("My note \"Canoe upkeep\" (What I mend on the canoe):\n<document>\nFront brake pads: the red ones.\n</document>\n\nThis is the thread, as its file has it"), "{first}");
+        assert!(first.ends_with("<!-- entry 2026-03-04 09:10 sent -->\n// which pads did I pick?\n\nAnswer what I ask in it that isn't answered yet."), "{first}");
+        // It is asked as a day's thread is.
+        let asked = &asked(thread, &Triggers::new(&["//".to_owned()], "Otis"))[0];
+        assert_eq!((asked.created.as_str(), asked.thread.as_str()), ("2026-03-04 09:10", thread));
+        // A note without a summary; a long one is cut at a character, and says so.
+        assert!(note("Canoe upkeep", " ", "x").before.starts_with("My note \"Canoe upkeep\":\n<document>\nx\n"));
+        let long = note("Long", "", &"é".repeat(NOTE_MOST));
+        assert!(long.before.len() < NOTE_MOST + 200 && long.before.contains("é…\n(cut here: read_note gives the note whole)"), "{}", long.before.len());
+
+        // The session has the note: a follow-up is the thread's alone, until the note changes.
+        let session = Session::new(Program::Claude, "s-1", "x", &seen);
+        assert_eq!(session.since(&seen, "2026-03-04 09:10"), "");
+        assert!(prompt_more_note("2026-03-04", "Wednesday", "", "and the rear?").starts_with("Today is 2026-03-04, a Wednesday. The thread goes on, as its file has it:\n\nand the rear?"));
+        let changed = note("Canoe upkeep", "What I mend on the canoe", "Front brake pads: the blue ones.\n");
+        let since = session.since(&changed, "2026-03-04 09:10");
+        assert_eq!(since, changed.before);
+        assert!(prompt_more_note("2026-03-04", "Wednesday", &since, "and the rear?").contains("now reads:\n\nMy note \"Canoe upkeep\" (What I mend on the canoe):\n<document>\nFront brake pads: the blue ones.\n</document>\n\nThe thread goes on"));
+
+        // A thread of months: its marker and its last posts, whole posts only.
+        let long: String = std::iter::once("<!-- entry 2026-01-02 08:00 done -->\nFirst.\n".to_owned()).chain((0..40).map(|n| format!("<!-- reply 2026-02-{:02} 09:00 -->\n{}\n", n % 28 + 1, "word ".repeat(40)))).collect();
+        let given = thread_given(&long, 1_000);
+        assert!(given.starts_with("<!-- entry 2026-01-02 08:00 done -->\n(the thread's earlier posts are left out)\n<!-- reply 2026-02-") && given.len() < 1_100 && given.matches("<!-- reply").count() == 4, "{given}");
+        assert_eq!(thread_given(&long, THREAD_MOST), long.trim());
     }
 
     #[test]

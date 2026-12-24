@@ -854,8 +854,8 @@ export default function App() {
     if (sent) {
       void flush()
         .then(() => {
-          // A local journal's request starts its program here (docs/epics/local-agent.md); a pod's journal does nothing of it.
-          void api.localAsk(s.date).catch(() => {});
+          // A local journal's request starts its program here (docs/epics/local-agent.md), under a note by its threads' key; a pod's journal does nothing of it.
+          void api.localAsk(s.chat ? threadsKey(s.chat) : s.date).catch(() => {});
           return api.podSync();
         })
         .catch(() => {});

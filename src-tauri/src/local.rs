@@ -30,6 +30,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use todayd_core::{
     journal::{Error, Journal, Result},
     local::{self, Ask, Asked, Failure, Program, Progress},
+    notes,
     requests::Triggers,
     settings,
     sync::api::{AnswerState, ThreadAnswer},
@@ -117,8 +118,27 @@ pub fn local_agent(app: AppHandle, state: State<AppState>) -> Result<Option<Loca
     Ok(picked(&dir).map(|program| LocalAgent { id: local::AGENT, name: name(&dir), program, title: program.title() }))
 }
 
-/// Starts a run for each request of the day `date` that was sent and isn't
-/// being answered. Nothing for a journal with a pod, or with no program
+/// The text of the day `date`, or of a note's threads when `date` is their
+/// key (`notes::threads_key`), which stands for a date wherever a run
+/// takes one, as on the pod (LOCAL-11).
+fn read(journal: &Journal, date: &str) -> Result<todayd_core::journal::FileText> {
+    match notes::threads_of(date) {
+        Some(note) => journal.read_threads(note),
+        None => journal.read_day(date),
+    }
+}
+
+/// What a run in the thread created at `created` of `date` is given
+/// beside the thread: its day in outline, or under a note the note.
+fn given(journal: &Journal, date: &str, created: &str) -> local::Outline {
+    match notes::threads_of(date) {
+        Some(name) => journal.read_note(name).map(|note| local::note(notes::title_of(name, &note.meta), &note.meta.summary, &note.file.content)).unwrap_or_default(),
+        None => journal.read_day(date).map(|day| local::outline(&day.content, created)).unwrap_or_default(),
+    }
+}
+
+/// Starts a run for each request of the day `date` (or of the note's
+/// threads it is the key of) that was sent and isn't being answered. Nothing for a journal with a pod, or with no program
 /// picked. The page calls it once the day is saved, after Send.
 #[tauri::command]
 pub async fn local_ask(app: AppHandle, state: State<'_, AppState>, date: String) -> Result<()> {
@@ -130,7 +150,7 @@ pub async fn local_ask(app: AppHandle, state: State<'_, AppState>, date: String)
     let Some(program) = picked(&dir) else { return Ok(()) };
     let name = name(&dir);
     let triggers = Triggers::new(&settings::read(journal.root()).triggers, &name);
-    let text = journal.read_day(&date)?.content;
+    let text = read(&journal, &date)?.content;
     for asked in local::asked(&text, &triggers) {
         let key = (journal.root().to_owned(), date.clone(), asked.created.clone());
         let stop = Arc::new(Notify::new());
@@ -185,7 +205,7 @@ async fn answer(app: &AppHandle, journal: &Journal, date: &str, program: Program
     // The program's name for this run's session, once it says it.
     let mut session: Option<String> = None;
     // The day as the run was given it, kept with the session.
-    let mut day = todayd_core::requests::Outline::default();
+    let mut day = local::Outline::default();
     let result = match (local::find(program), mcp(), folder(app, journal.root()), config_dir(app)) {
         (None, ..) => Err(Failure::NotFound),
         (_, None, ..) => Err(Failure::Other("the app couldn't find its own program, which gives it the journal".to_owned())),
@@ -198,8 +218,9 @@ async fn answer(app: &AppHandle, journal: &Journal, date: &str, program: Program
             // A follow-up in a thread the program answered goes on with that session, sent only what is new (LOCAL-8).
             let kept = local::session(&folder, &thread_key);
             let more = kept.as_ref().and_then(|session| Some((session, session.more(program, &asked.thread)?)));
-            // The thread's day in outline, as the pod's agent is given it with every reply: whole to a new session, what it gained to one that goes on.
-            day = journal.read_day(date).map(|day| local::outline(&day.content, &asked.created)).unwrap_or_default();
+            // The thread's day in outline, or its note, as the pod's agent is given them with every reply: whole to a new session, what changed to one that goes on.
+            let note = notes::threads_of(date).is_some();
+            day = given(journal, date, &asked.created);
             let mut tools: Vec<String> = Vec::new();
             let mut progress = |step| match step {
                 // What it does now, once while it goes on doing it.
@@ -213,7 +234,8 @@ async fn answer(app: &AppHandle, journal: &Journal, date: &str, program: Program
             };
             let mut result = None;
             if let Some((kept, more)) = more {
-                let prompt = local::prompt_more(&today, &weekday, &kept.since(&day, &asked.created), more);
+                let since = kept.since(&day, &asked.created);
+                let prompt = if note { local::prompt_more_note(&today, &weekday, &since, more) } else { local::prompt_more(&today, &weekday, &since, more) };
                 let ask = Ask { program: &file, mcp: &mcp, journal: journal.root(), folder: &folder, name, prompt: &prompt, model: model.as_deref(), effort, resume: Some(&kept.id) };
                 // A session that is gone, or refused, is no failure of the ask: the thread is sent whole to a new one.
                 result = Some(local::run(program, &ask, &mut progress, stop).await).filter(|result| !matches!(result, Err(Failure::Other(_) | Failure::Empty)));
@@ -221,7 +243,7 @@ async fn answer(app: &AppHandle, journal: &Journal, date: &str, program: Program
             match result {
                 Some(result) => result,
                 None => {
-                    let prompt = local::prompt(&today, &weekday, date, &day, &asked.thread);
+                    let prompt = if note { local::prompt_note(&today, &weekday, &day, &asked.thread) } else { local::prompt(&today, &weekday, date, &day, &asked.thread) };
                     let ask = Ask { program: &file, mcp: &mcp, journal: journal.root(), folder: &folder, name, prompt: &prompt, model: model.as_deref(), effort, resume: None };
                     local::run(program, &ask, &mut progress, stop).await
                 }
@@ -238,7 +260,7 @@ async fn answer(app: &AppHandle, journal: &Journal, date: &str, program: Program
             match change(journal, date, |day| local::answered(day, asked, &stamp, &rest, &text)) {
                 Ok(()) => {
                     // The session has seen the thread as it now stands, the answer with it, and the day as the run was given it.
-                    if let (Some(id), Ok(folder), Ok(now)) = (&session, folder(app, journal.root()), journal.read_day(date)) {
+                    if let (Some(id), Ok(folder), Ok(now)) = (&session, folder(app, journal.root()), read(journal, date)) {
                         let seen = local::thread(&now.content, &asked.created).map(|thread| local::Session::new(program, id, &thread, &day));
                         let _ = local::keep_session(&folder, &thread_key, seen);
                     }
@@ -278,9 +300,13 @@ fn written(app: &AppHandle, root: &Path, date: &str) {
 /// in between. `next` giving `None` changes nothing.
 fn change(journal: &Journal, date: &str, next: impl Fn(&str) -> Option<String>) -> Result<()> {
     for _ in 0..TRIES {
-        let day = journal.read_day(date)?;
+        let day = read(journal, date)?;
         let Some(text) = next(&day.content) else { return Ok(()) };
-        match journal.write_day(date, &text, day.mtime, false) {
+        let wrote = match notes::threads_of(date) {
+            Some(note) => journal.write_threads(note, &text, day.mtime, false),
+            None => journal.write_day(date, &text, day.mtime, false),
+        };
+        match wrote {
             Ok(_) => return Ok(()),
             Err(e) if e.kind == "conflict" => continue,
             Err(e) => return Err(e),
