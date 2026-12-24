@@ -198,12 +198,14 @@ export default function App() {
    * Kept when the pod goes offline.
    */
   const [authors, setAuthors] = useState<Record<string, string>>({});
-  const tookAgent = useCallback(
-    (info: AgentInfo) => setAuthors((was) => (was[info.id] === info.name ? was : { ...was, [info.id]: info.name })),
-    [],
-  );
   /** The open journal is a local one with an agent program picked: Send asks it, so no way to a pod is offered. */
   const localAgent = useRef(false);
+  const tookAgent = useCallback(
+    // Not in a local journal with an agent of its own: the pod's agent, which settings' Agent pane tells of, isn't
+    // who answers there (found 2026-12-24: after settings was opened, Ask and "writing…" named the pod's agent).
+    (info: AgentInfo) => localAgent.current || setAuthors((was) => (was[info.id] === info.name ? was : { ...was, [info.id]: info.name })),
+    [],
+  );
   useEffect(() => {
     if (!podLink.connected) {
       // A local journal's agent is a program on this computer, if one is picked (docs/epics/local-agent.md).

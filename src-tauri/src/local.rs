@@ -289,7 +289,22 @@ fn change(journal: &Journal, date: &str, next: impl Fn(&str) -> Option<String>) 
 /// is `todayd-mcp` when started with `--mcp` (main.rs), so the app needs
 /// no second program beside it or installed by hand (LOCAL-6).
 fn mcp() -> Option<Vec<String>> {
-    Some(vec![std::env::current_exe().ok()?.to_str()?.to_owned(), "--mcp".to_owned()])
+    Some(vec![own_program(std::env::current_exe().ok()?)?.to_str()?.to_owned(), "--mcp".to_owned()])
+}
+
+/// The file to start this program by, from what the system says it runs
+/// from (`exe`). A program replaced while it runs, by an update or a new
+/// build, is told on Linux that it runs from `… (deleted)`, which starts
+/// nothing: the file now at its path is this app, newer, and is the one to
+/// start (found 2026-12-24: a run's answer said it had no way to the
+/// journal, the dev app having been rebuilt under it). `None` if no file
+/// is there, so a run says so and doesn't go on without the journal.
+fn own_program(exe: PathBuf) -> Option<PathBuf> {
+    if exe.is_file() {
+        return Some(exe);
+    }
+    let now = PathBuf::from(exe.to_str()?.strip_suffix(" (deleted)")?);
+    now.is_file().then_some(now)
 }
 
 /// The folder a journal's runs happen in: this computer's, under the app's
@@ -378,6 +393,17 @@ pub async fn local_agent_set(app: AppHandle, program: Option<String>, name: Opti
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_apps_own_program_is_found_after_it_was_replaced_while_running() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("todayd");
+        assert_eq!(own_program(file.clone()), None);
+        std::fs::write(&file, "").unwrap();
+        assert_eq!(own_program(file.clone()), Some(file.clone()));
+        assert_eq!(own_program(dir.path().join("todayd (deleted)")), Some(file));
+        assert_eq!(own_program(dir.path().join("gone (deleted)")), None);
+    }
 
     /// A model and an effort are kept for each program; a program with no
     /// model kept is given the middle one of those it offers, and one I

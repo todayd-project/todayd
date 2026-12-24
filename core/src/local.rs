@@ -675,6 +675,8 @@ fn tool_words(name: &str) -> &'static str {
 fn claude_line(line: &str) -> Step {
     let Ok(value) = serde_json::from_str::<Value>(line) else { return Step::Nothing };
     match value["type"].as_str() {
+        // The journal's server that didn't start leaves it no way to my journal, and it would answer all the same.
+        Some("system") if value["subtype"] == "init" && value["mcp_servers"].as_array().is_some_and(|servers| servers.iter().any(|server| server["name"] == SERVER && server["status"] == "failed")) => Step::Failed(Failure::NoJournal),
         Some("system") if value["subtype"] == "init" => value["session_id"].as_str().map_or(Step::Nothing, |id| Step::Progress(Progress::Session(id.to_owned()))),
         Some("assistant") => {
             let tool = value["message"]["content"].as_array().into_iter().flatten().filter(|block| block["type"] == "tool_use").filter_map(|block| block["name"].as_str()).last();
@@ -720,6 +722,9 @@ pub enum Failure {
     Stopped,
     /// It ran past `LIMIT`.
     TookTooLong,
+    /// The journal's server didn't start for it, so it had no way to my
+    /// journal: nothing it would say is an answer from my days and notes.
+    NoJournal,
     /// Anything else, in the program's words, if it had any.
     Other(String),
 }
@@ -735,6 +740,7 @@ impl Failure {
             Failure::Empty => format!("{title} ended without an answer. Ask again."),
             Failure::Stopped => "Stopped.".to_owned(),
             Failure::TookTooLong => format!("{title} took longer than {} minutes and was stopped.", LIMIT.as_secs() / 60),
+            Failure::NoJournal => format!("{title} couldn't reach the journal: Todayd's own program, which serves it, didn't start. Restart Todayd and ask again."),
             Failure::Other(words) if words.trim().is_empty() => format!("{title} failed without saying why."),
             Failure::Other(words) => format!("{title} failed: {}", one_line(words)),
         }
@@ -781,7 +787,9 @@ pub async fn run(program: Program, ask: &Ask<'_>, mut progress: impl FnMut(Progr
         while let Ok(Some(line)) = lines.next_line().await {
             match read(&line) {
                 Step::Progress(step) => progress(step),
-                Step::Answer(text) => end = Some(Ok(text)),
+                // What already failed isn't made good by what it says after.
+                Step::Answer(text) if !matches!(end, Some(Err(_))) => end = Some(Ok(text)),
+                Step::Answer(_) => {}
                 Step::Line(text) => plain.push(text),
                 Step::Failed(why) => end = Some(Err(why)),
                 Step::Nothing => {}
@@ -865,6 +873,22 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"  You plan
         assert_eq!(servers, json!({ "mcpServers": { "todayd": { "command": "/opt/todayd/todayd", "args": ["--mcp", "--journal", "/journals/Mine", "--drafts", "Otis"] } } }));
         assert!(after("--append-system-prompt").starts_with("You are Otis, the assistant in my Todayd journal"));
         assert_eq!((after("--model"), after("--effort")), ("sonnet", "medium"));
+    }
+
+    /// A journal's server that didn't start fails the run, whatever the program goes on to say.
+    #[tokio::test]
+    async fn a_run_with_no_way_to_the_journal_fails_and_says_so() {
+        let dir = tempfile::tempdir().unwrap();
+        let (result, _) = ask(
+            dir.path(),
+            r#"echo '{"type":"system","subtype":"init","session_id":"s-1","mcp_servers":[{"name":"todayd","status":"failed"}]}'
+echo '{"type":"result","subtype":"success","is_error":false,"result":"This is your only entry today."}'"#,
+        )
+        .await;
+        assert_eq!(result, Err(Failure::NoJournal));
+        assert_eq!(Failure::NoJournal.said(Program::Claude), "Claude Code couldn't reach the journal: Todayd's own program, which serves it, didn't start. Restart Todayd and ask again.");
+        let (result, seen) = ask(dir.path(), r#"echo '{"type":"system","subtype":"init","session_id":"s-1","mcp_servers":[{"name":"todayd","status":"connected"}]}'; echo '{"type":"result","subtype":"success","is_error":false,"result":"Yes."}'"#).await;
+        assert_eq!((result.unwrap().as_str(), seen), ("Yes.", vec![Progress::Session("s-1".into())]));
     }
 
     /// With no model picked the program is left to its own, and nothing is said of either.
