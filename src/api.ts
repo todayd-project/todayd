@@ -531,7 +531,9 @@ export type ApiError = {
     | "private_pod"
     | "private_pod_setup"
     | "private_pod_password"
-    | "private_pod_unanswered";
+    | "private_pod_unanswered"
+    // The journal has no pod, so what only a pod does isn't tried (the search's answer).
+    | "no_pod";
   message: string;
 };
 

@@ -10,9 +10,14 @@ import type { MeaningSettings } from "./api";
 
 let now: MeaningSettings = { offered: true, on: false, line: "", failed: false };
 let heard: (said: MeaningSettings) => void = () => {};
+// Rust tells the page of the change, then answers; `late` holds the answer back, as the real one can be.
+let late: (() => void) | null = null;
+let hold = false;
 const set = vi.fn((on: boolean) => {
   now = { ...now, on, line: on ? "Downloads and runs when a local journal is open." : "" };
-  return Promise.resolve(now);
+  const answer = now;
+  heard(answer);
+  return hold ? new Promise<MeaningSettings>((say) => (late = () => say(answer))) : Promise.resolve(answer);
 });
 vi.mock("./api", () => ({
   api: { meaningSettings: () => Promise.resolve(now), meaningSet: (on: boolean) => set(on) },
@@ -49,6 +54,19 @@ it("turns search by meaning on and says what Rust says of it", async () => {
   expect(line()?.className).not.toContain("text-danger");
   await act(async () => heard({ ...now, line: "The download couldn't be reached. It is tried again in a few minutes.", failed: true }));
   expect(line()?.className).toContain("text-danger");
+});
+
+it("keeps what it was told last when the switch's own answer comes after it", async () => {
+  now = { offered: true, on: false, line: "", failed: false };
+  hold = true;
+  await act(async () => root.render(<MeaningSwitch />));
+  const line = () => document.querySelector("[data-meaning-line]");
+  await act(async () => (document.querySelector("[data-meaning] input") as HTMLInputElement).click());
+  await act(async () => heard({ ...now, line: "Ready." }));
+  await act(async () => late!());
+  expect(line()?.textContent).toBe("Ready.");
+  expect((document.querySelector("[data-meaning] input") as HTMLInputElement).checked).toBe(true);
+  hold = false;
 });
 
 it("shows nothing on a computer the model can't run on", async () => {

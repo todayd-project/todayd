@@ -499,6 +499,10 @@ pub fn meaning_settings(app: AppHandle) -> MeaningSettings {
 pub fn meaning_set(app: AppHandle, on: bool) -> Result<MeaningSettings> {
     prefs::set_value(&config_dir(&app)?, ON, serde_json::json!(on))?;
     look(&app);
+    // The page goes by what it is told, in the order it is told (`tell`), not by this answer: with the files there already,
+    // "Ready." is told within a moment, and this answer, made before it, could reach the page after it and stand in its place.
+    // So the switch itself is told too, where `look` found nothing to change (a pod's journal open).
+    tell(&app);
     Ok(settings(&app))
 }
 

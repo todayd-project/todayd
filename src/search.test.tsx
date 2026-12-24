@@ -23,7 +23,7 @@ const asked: {
  * `meaningOn` they answer at once that there is no meaning (no pod).
  */
 /** The answers asked for (ASK-4), each given when the test says: markdown, or `null` for none. */
-const answers: { query: string; shown: SearchShown[]; say: (answer: string | null) => void; fail: (why?: string) => void }[] = [];
+const answers: { query: string; shown: SearchShown[]; say: (answer: string | null) => void; fail: (why?: string, kind?: string) => void }[] = [];
 const meant: { query: string; answer: (results: SearchResults & { meaning: boolean }) => void }[] = [];
 let meaningOn = false;
 /** Whether the index is built, and the app's `search-ready` event. */
@@ -41,7 +41,7 @@ vi.mock("./api", () => ({
       meaningOn
         ? new Promise((answer) => meant.push({ query, answer }))
         : Promise.resolve({ ready: true, found: [], when: null, words: query, meaning: false }),
-    searchAnswer: (query: string, shown: SearchShown[]) => new Promise<string | null>((say, fail) => answers.push({ query, shown, say, fail: (why = "Could not reach the pod") => fail({ kind: "offline", message: why }) })),
+    searchAnswer: (query: string, shown: SearchShown[]) => new Promise<string | null>((say, fail) => answers.push({ query, shown, say, fail: (why = "Could not reach the pod", kind = "offline") => fail({ kind, message: why }) })),
     // The core's hints, simplified: the words that start as the last one typed (two letters or more); after a space, `next`.
     searchHints: (typed: string) => {
       const start = /(\S*)$/.exec(typed)![1].toLowerCase();
@@ -907,6 +907,18 @@ describe("notes and reminders over and under the days (TOP-7)", () => {
     await press("Enter");
     expect(answers).toHaveLength(2);
     expect(opened.at(-1)).toBe("note Kotor trip 4 when does josephine arrive true");
+  });
+
+  it("in a journal with no pod offers only the ask on today, with no word of a pod", async () => {
+    const block = () => document.querySelector<HTMLElement>("[data-search-answer]");
+    await type("who is ada lovelace");
+    await press("Enter");
+    await answer(0, [result("2026-12-11", "Paul")]);
+    await act(async () => answers[0].fail("This journal has no pod", "no_pod"));
+    expect(block()?.textContent).toBe("Ask Ada on today →");
+    expect(document.querySelector("[data-answer-failed]")).toBeNull();
+    await act(async () => document.querySelector<HTMLButtonElement>("[data-ask-today]")!.click());
+    expect(opened.at(-1)).toBe("today who is ada lovelace | null");
   });
 
   it("always says what came of asking: no answer in the results, or why it couldn't be asked", async () => {

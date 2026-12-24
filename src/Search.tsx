@@ -36,7 +36,7 @@ export const MEANING_SIGN_MS = 1000;
 const ANSWER_FROM = { notes: 6, days: 16 } as const;
 
 /** A search's answer (ASK-4): being read, said, or none to say. */
-type Answer = { state: "asking" } | { state: "answered"; text: string } | { state: "none" } | { state: "failed"; why: string } | { state: "skipped" };
+type Answer = { state: "asking" } | { state: "answered"; text: string } | { state: "none" } | { state: "failed"; why: string } | { state: "skipped" } | { state: "today" };
 
 /**
  * Whether a search asks for its answer: not at all; if its words read as a
@@ -337,7 +337,8 @@ export function Search({ focus, onShow, onShowNote, onShowReminder, onShowFact, 
     api.searchAnswer(text.trim(), shown).then(
       (said) => n === asking.current && setAnswer(said ? { state: "answered", text: said } : { state: "none" }),
       // Why it couldn't be asked, in the answer's place (the developer, 2026-12-12: credits run out looked like no answer).
-      (e) => n === asking.current && setAnswer({ state: "failed", why: isApiError(e) ? e.message : String(e) }),
+      // A journal with no pod has nothing to read the results with: only the ask on today is offered, which this computer's agent answers.
+      (e) => n === asking.current && setAnswer(isApiError(e) && e.kind === "no_pod" ? { state: "today" } : { state: "failed", why: isApiError(e) ? e.message : String(e) }),
     );
   }
 

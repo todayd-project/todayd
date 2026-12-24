@@ -155,10 +155,21 @@ pub async fn local_ask(app: AppHandle, state: State<'_, AppState>, date: String)
     if pod::has_pod(&dir, journal.root()) {
         return Ok(());
     }
-    let Some(program) = picked(&dir) else { return Ok(()) };
     let name = name(&dir);
     let triggers = Triggers::new(&settings::read(journal.root()).triggers, &name);
     let text = read(&journal, &date)?.content;
+    let Some(program) = picked(&dir) else {
+        // No program is picked, so nothing will answer: said where each request is, which waits for Ask again as after a run that failed, and isn't left `sent` to be answered whenever one is picked.
+        for asked in local::asked(&text, &triggers) {
+            change(&journal, &date, |day| local::waiting_again(day, &asked))?;
+            written(&app, journal.root(), &date);
+            if pod::is_open(&app, journal.root()) {
+                let answer = ThreadAnswer { date: date.clone(), entry: asked.entry, created: asked.created.clone(), state: AnswerState::Failed { message: local::NO_AGENT.to_owned(), instead: None } };
+                let _ = app.emit("agent-answers", json!({ "answers": [answer], "all": false }));
+            }
+        }
+        return Ok(());
+    };
     for asked in local::asked(&text, &triggers) {
         let key = (journal.root().to_owned(), date.clone(), asked.created.clone());
         let stop = Arc::new(Notify::new());
@@ -214,6 +225,9 @@ async fn answer(app: &AppHandle, journal: &Journal, date: &str, program: Program
     let mut session: Option<String> = None;
     // The day as the run was given it, kept with the session.
     let mut day = local::Outline::default();
+    // Whether the session had read strangers' writing before this run, and the file the journal's server makes if this run does (`todayd-mcp --mark`).
+    let mut read_before = false;
+    let mut mark: Option<PathBuf> = None;
     // What stands before the prompt whatever is asked, as the pod's agent has it at the start of every conversation: my memory, and the skills I wrote.
     let standing = local::standing(journal);
     let result = match (local::find(program), mcp(), folder(app, journal.root()), config_dir(app)) {
@@ -226,6 +240,10 @@ async fn answer(app: &AppHandle, journal: &Journal, date: &str, program: Program
             if notes::threads_of(date).is_none() {
                 mcp.extend(["--thread".to_owned(), todayd_core::daylinks::entry_target(date, &asked.created)]);
             }
+            // What a page says stays in a session: the server is to say when this run reads one, and a session that did starts marked (below).
+            let made = folder.join(format!("read-{}-{}", std::process::id(), started.duration_since(std::time::UNIX_EPOCH).map(|at| at.as_nanos()).unwrap_or_default()));
+            mcp.extend(["--mark".to_owned(), made.to_string_lossy().into_owned()]);
+            mark = Some(made);
             let model = model(&dir, program, &file).await;
             let effort = local::effort(program, kept(&dir, EFFORTS, program).as_deref());
             // Python only where I turned it on and a program can run in the sandbox: never offered to fail, never run outside one.
@@ -259,9 +277,11 @@ async fn answer(app: &AppHandle, journal: &Journal, date: &str, program: Program
                 let prompt = if note { local::prompt_more_note(&today, &weekday, &since, more) } else { local::prompt_more(&today, &weekday, &since, more) };
                 // My memory and my skills again only if they read otherwise than the session was given them.
                 let prompt = local::with_standing_since(kept.standing_since(&standing), &prompt);
-                let ask = Ask { program: &file, mcp: &mcp, journal: journal.root(), folder: &folder, name, prompt: &prompt, model: model.as_deref(), effort, resume: Some(&kept.id), meaning: meant, python };
+                let marked: Vec<String> = mcp.iter().cloned().chain(kept.outside.then(|| "--outside".to_owned())).collect();
+                let ask = Ask { program: &file, mcp: &marked, journal: journal.root(), folder: &folder, name, prompt: &prompt, model: model.as_deref(), effort, resume: Some(&kept.id), meaning: meant, python };
                 // A session that is gone, or refused, is no failure of the ask: the thread is sent whole to a new one.
                 result = Some(local::run(program, &ask, &mut progress, stop).await).filter(|result| !matches!(result, Err(Failure::Other(_) | Failure::Empty)));
+                read_before = result.is_some() && kept.outside;
             }
             match result {
                 Some(result) => result,
@@ -274,6 +294,11 @@ async fn answer(app: &AppHandle, journal: &Journal, date: &str, program: Program
             }
         }
     };
+    // Whether the session holds strangers' writing now; the server's file has said its one thing.
+    let outside = read_before || mark.as_ref().is_some_and(|mark| mark.exists());
+    if let Some(mark) = &mark {
+        let _ = std::fs::remove_file(mark);
+    }
     let rest = local::rest(name, program);
     // The day as the run left it: what it suggested deleting there is found by this text (below).
     let before = notes::threads_of(date).is_none().then(|| read(journal, date).ok()).flatten().map(|day| day.content);
@@ -287,7 +312,7 @@ async fn answer(app: &AppHandle, journal: &Journal, date: &str, program: Program
                 Ok(()) => {
                     // The session has seen the thread as it now stands, the answer with it, and the day, my memory and my skills as the run was given them (a memory the run itself wrote is given again with the next follow-up).
                     if let (Some(id), Ok(folder), Ok(now)) = (&session, folder(app, journal.root()), read(journal, date)) {
-                        let seen = local::thread(&now.content, &asked.created).map(|thread| local::Session::new(program, id, &thread, &day).knowing(&standing));
+                        let seen = local::thread(&now.content, &asked.created).map(|thread| local::Session::new(program, id, &thread, &day).knowing(&standing).having_read(outside));
                         let _ = local::keep_session(&folder, &thread_key, seen);
                     }
                     AnswerState::Written

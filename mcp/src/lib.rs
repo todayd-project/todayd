@@ -92,6 +92,11 @@ struct Named {
     meaning: Option<(String, PathBuf)>,
     /// Whether `run_python` is turned on for this computer.
     python: bool,
+    /// Whether the session this run goes on with has read strangers'
+    /// writing already, and the file to make when this run does
+    /// (`rpc::Outside`).
+    outside: bool,
+    mark: Option<PathBuf>,
 }
 
 /// What `args` name, each flag once and in any order; `None` without a
@@ -99,11 +104,15 @@ struct Named {
 fn named(mut args: impl Iterator<Item = String>) -> Option<Named> {
     // The journal is named, not taken from the app's last one: the app is
     // often open on a test journal while this should write to mine.
-    let (mut folder, mut drafts, mut secrets, mut thread, mut model, mut vectors, mut python) = (None, None, None, None, None, None, false);
+    let (mut folder, mut drafts, mut secrets, mut thread, mut model, mut vectors, mut python, mut outside, mut mark) = (None, None, None, None, None, None, false, false, None);
     while let Some(arg) = args.next() {
-        // The one that takes nothing after it.
+        // The ones that take nothing after them.
         if arg == "--python" && !python {
             python = true;
+            continue;
+        }
+        if arg == "--outside" && !outside {
+            outside = true;
             continue;
         }
         match (arg.as_str(), args.next()) {
@@ -112,12 +121,13 @@ fn named(mut args: impl Iterator<Item = String>) -> Option<Named> {
             ("--secrets", Some(named)) if secrets.is_none() => secrets = Some(PathBuf::from(named)),
             ("--meaning", Some(url)) if model.is_none() => model = Some(url),
             ("--vectors", Some(named)) if vectors.is_none() => vectors = Some(PathBuf::from(named)),
+            ("--mark", Some(named)) if mark.is_none() => mark = Some(PathBuf::from(named)),
             // A link to a post of a day, as a memory's source is; one that doesn't read as that names no thread, and the server serves all the same.
             ("--thread", Some(link)) => thread = todayd_core::daylinks::parse(&link),
             _ => return None,
         }
     }
-    Some(Named { folder: folder?, drafts, secrets, thread, meaning: model.zip(vectors), python })
+    Some(Named { folder: folder?, drafts, secrets, thread, meaning: model.zip(vectors), python, outside, mark })
 }
 
 /// Serves the journal named by `args` (`--journal <folder>`) over stdin
@@ -126,8 +136,8 @@ fn named(mut args: impl Iterator<Item = String>) -> Option<Named> {
 /// that a local journal's agent needs no second program on the computer
 /// (docs/epics/local-agent.md, LOCAL-6).
 pub fn serve(args: impl Iterator<Item = String>) -> ExitCode {
-    let Some(Named { folder, drafts, secrets, thread, meaning, python }) = named(args) else {
-        eprintln!("Usage: todayd-mcp --journal <folder> [--drafts <the agent's name>] [--secrets <folder>] [--thread <day>.md#<time>] [--meaning <the model's address> --vectors <folder>] [--python]");
+    let Some(Named { folder, drafts, secrets, thread, meaning, python, outside, mark }) = named(args) else {
+        eprintln!("Usage: todayd-mcp --journal <folder> [--drafts <the agent's name>] [--secrets <folder>] [--thread <day>.md#<time>] [--meaning <the model's address> --vectors <folder>] [--python] [--outside] [--mark <file>]");
         return ExitCode::from(2);
     };
     let journal = match Journal::open(&folder) {
@@ -146,7 +156,7 @@ pub fn serve(args: impl Iterator<Item = String>) -> ExitCode {
         .join("todayd-mcp");
     // Search by meaning, when the app gave its model: an address on this computer only.
     let meaning = meaning.and_then(|(url, vectors)| read::Meaning::at(&url, vectors));
-    let server = rpc::Server { journal, cache, drafts, secrets, thread, outside: Default::default(), meaning, python };
+    let server = rpc::Server { journal, cache, drafts, secrets, thread, outside: rpc::Outside::new(outside, mark), meaning, python };
     // Stdout is the protocol's; anything for people goes to stderr.
     let mut out = io::stdout().lock();
     for line in io::stdin().lock().lines() {
@@ -170,7 +180,7 @@ mod tests {
     #[test]
     fn the_server_is_named_its_journal_and_what_the_app_adds() {
         let named = |args: &[&str]| named(args.iter().map(|arg| (*arg).to_owned()));
-        assert_eq!(named(&["--journal", "/journals/Mine"]), Some(Named { folder: "/journals/Mine".into(), drafts: None, secrets: None, thread: None, meaning: None, python: false }));
+        assert_eq!(named(&["--journal", "/journals/Mine"]), Some(Named { folder: "/journals/Mine".into(), drafts: None, secrets: None, thread: None, meaning: None, python: false, outside: false, mark: None }));
         // In any order, as the app puts its own before the journal.
         let all = named(&["--secrets", "/config/journals/a1", "--thread", "2026-11-05.md#09:12", "--journal", "/journals/Mine", "--drafts", "Otis"]).unwrap();
         assert_eq!((all.folder.to_str(), all.drafts.as_deref(), all.secrets.as_deref().and_then(|dir| dir.to_str())), (Some("/journals/Mine"), Some("Otis"), Some("/config/journals/a1")));
@@ -182,10 +192,14 @@ mod tests {
         let meant = named(&["--journal", "/journals/Mine", "--meaning", "http://127.0.0.1:41873", "--vectors", "/cache/vectors/k"]).unwrap();
         assert_eq!(meant.meaning, Some(("http://127.0.0.1:41873".to_owned(), "/cache/vectors/k".into())));
         assert_eq!(named(&["--journal", "/j", "--meaning", "http://127.0.0.1:41873"]).unwrap().meaning, None);
-        assert_eq!(named(&["--journal", "a", "--thread", "not a day"]), Some(Named { folder: "a".into(), drafts: None, secrets: None, thread: None, meaning: None, python: false }));
+        assert_eq!(named(&["--journal", "a", "--thread", "not a day"]), Some(Named { folder: "a".into(), drafts: None, secrets: None, thread: None, meaning: None, python: false, outside: false, mark: None }));
         // Python is turned on by a flag that takes nothing after it, anywhere among the others; twice is refused.
         assert!(named(&["--python", "--journal", "/journals/Mine", "--drafts", "Otis"]).is_some_and(|all| all.python && all.drafts.as_deref() == Some("Otis")));
         assert_eq!(named(&["--journal", "/a", "--python", "--python"]), None);
         assert_eq!(named(&["--python"]), None);
+        // A session that read strangers' writing in an earlier run says so, and the run is named the file to make when it does.
+        let read = named(&["--outside", "--journal", "/journals/Mine", "--mark", "/cache/runs/read"]).unwrap();
+        assert_eq!((read.outside, read.mark), (true, Some("/cache/runs/read".into())));
+        assert_eq!(named(&["--journal", "/a", "--outside", "--outside"]), None);
     }
 }

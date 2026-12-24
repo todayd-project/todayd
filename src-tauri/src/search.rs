@@ -343,7 +343,8 @@ const ANSWER_WAIT: Duration = Duration::from_secs(12);
 /// results the search shows (`shown`, in their order, by where each is in
 /// the journal: no text is sent), with links to those it was read from
 /// (docs/epics/search-answers.md, ASK-4). `None` when they don't answer
-/// it. When it can't be asked (no pod, offline, no key or credits, a wait
+/// it. In a journal with no pod, the error `no_pod`, at which the page only
+/// offers the ask on today. When it can't be asked (offline, no key or credits, a wait
 /// past `ANSWER_WAIT`), the error, whose words the search page says in the
 /// answer's place; the results stand either way.
 #[tauri::command]
@@ -352,6 +353,10 @@ pub(crate) async fn search_answer(app: AppHandle, state: State<'_, AppState>, qu
         return Ok(None);
     }
     let root = state.journal()?.root().to_owned();
+    // A journal with no pod has no model of its own to read the results with: the page offers the ask on today, which the program picked for this computer answers, and says nothing of a pod.
+    if !crate::pod::has_pod(&crate::config_dir(&app)?, &root) {
+        return Err(journal::Error::new("no_pod", "This journal has no pod").into());
+    }
     // Why it couldn't be asked is said in the answer's place (the developer, 2026-12-12: credits run out looked like no answer).
     let Some(client) = crate::pod::client_of(&app, &root).await else { return Err(journal::Error::new("unreachable", "The pod can't be reached").into()) };
     // The device's clock: what "latest" and "next week" are counted from.

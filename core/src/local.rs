@@ -597,6 +597,13 @@ pub struct Session {
     /// session given none.
     #[serde(default)]
     standing: String,
+    /// Whether a run of the session read strangers' writing through the
+    /// journal's server (an article kept from the web): the page's words
+    /// are in the session from then on, so every later run of it starts
+    /// with the server's mark set (`todayd-mcp --outside`) and `remember`
+    /// stays refused, not only in the run that read.
+    #[serde(default)]
+    pub outside: bool,
 }
 
 fn hash(text: &str) -> String {
@@ -612,13 +619,19 @@ impl Session {
     pub fn new(program: Program, id: &str, thread: &str, day: &Outline) -> Session {
         let seen = thread.trim_end();
         let day = std::iter::once((String::new(), hash(&day.before))).chain(day.entries.iter().map(|(created, lines)| (created.clone(), hash(lines)))).collect();
-        Session { program, id: id.to_owned(), len: seen.len(), hash: hash(seen), day, standing: String::new() }
+        Session { program, id: id.to_owned(), len: seen.len(), hash: hash(seen), day, standing: String::new(), outside: false }
     }
 
     /// The session as one that was given `standing` before its prompt, or
     /// last told how it reads.
     pub fn knowing(mut self, standing: &str) -> Session {
         self.standing = if standing.is_empty() { String::new() } else { hash(standing) };
+        self
+    }
+
+    /// The session as one that has read strangers' writing, or not.
+    pub fn having_read(mut self, outside: bool) -> Session {
+        self.outside = outside;
         self
     }
 
@@ -672,6 +685,10 @@ impl Session {
         (program == self.program && hash(seen) == self.hash && !more.is_empty()).then_some(more)
     }
 }
+
+/// What a request is answered with when no program is picked to answer
+/// in a journal with no pod.
+pub const NO_AGENT: &str = "No agent is set on this computer. Pick one in settings, under This computer, and ask again.";
 
 /// Where a journal's sessions are kept, in the folder its runs happen in.
 const SESSIONS: &str = "sessions.json";
@@ -1359,6 +1376,14 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"This is yo
         keep_session(&folder, "2026-03-04 09:10", None).unwrap();
         assert_eq!(super::session(&folder, "2026-03-04 09:10"), None);
         assert_eq!(super::session(&folder, "2026-03-04 11:00").map(|s| s.id).as_deref(), Some("t-1"));
+        // That it read strangers' writing is kept with it; a record of before this was kept reads as one that didn't.
+        assert_eq!(super::session(&folder, "2026-03-04 11:00").map(|s| s.outside), Some(false));
+        keep_session(&folder, "2026-03-04 11:00", Some(Session::new(Program::Codex, "t-1", "x", &Outline::default()).having_read(true))).unwrap();
+        assert_eq!(super::session(&folder, "2026-03-04 11:00").map(|s| s.outside), Some(true));
+        let old = std::fs::read_to_string(folder.join(SESSIONS)).unwrap().replace("\"outside\": true", "\"outside\": false").replace(",\n    \"outside\": false", "");
+        assert!(!old.contains("outside"), "{old}");
+        std::fs::write(folder.join(SESSIONS), old).unwrap();
+        assert_eq!(super::session(&folder, "2026-03-04 11:00").map(|s| s.outside), Some(false));
     }
 
     #[test]

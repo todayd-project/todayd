@@ -11,6 +11,36 @@ use todayd_core::{journal::{self, Journal}, local, requests, settings};
 
 use crate::{article, days, image, logs, memory, moving, outside, post::{self, Target}, python, read, note::{self, Change}, skill, suggest, template};
 
+/// Whether strangers' writing was read. A server lasts one run, and a
+/// program's session goes on over several, with what an earlier run read
+/// still in it: so the app starts a later run's server with the mark set
+/// (`--outside`), and names a file this one makes when the mark is first
+/// set (`--mark`), which is how the app knows to.
+#[derive(Debug, Default)]
+pub struct Outside {
+    read: std::cell::Cell<bool>,
+    mark: Option<PathBuf>,
+}
+
+impl Outside {
+    pub fn new(read: bool, mark: Option<PathBuf>) -> Outside {
+        Outside { read: read.into(), mark }
+    }
+
+    pub fn get(&self) -> bool {
+        self.read.get()
+    }
+
+    /// Strangers' writing was read: never unset in a run.
+    pub fn set(&self, read: bool) {
+        if read && !self.read.replace(true) {
+            if let Some(mark) = &self.mark {
+                let _ = std::fs::write(mark, "");
+            }
+        }
+    }
+}
+
 /// What the tools work on.
 pub struct Server {
     pub journal: Journal,
@@ -33,8 +63,9 @@ pub struct Server {
     /// Whether a call so far read strangers' writing through this server
     /// (an article kept from the web): `remember` is refused after, as on
     /// the pod, so what a page says doesn't become a memory. A server
-    /// lasts one run of the program.
-    pub outside: std::cell::Cell<bool>,
+    /// lasts one run of the program; the app carries the mark from one run
+    /// of a session to the next (`Outside`).
+    pub outside: Outside,
     /// Search by meaning, when the app runs its model for this journal
     /// (`--meaning`, `--vectors`); `None` searches by words only.
     pub meaning: Option<read::Meaning>,
