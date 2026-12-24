@@ -5,6 +5,11 @@
 //! installs it only if its signature fits the public key in the config
 //! and was made for the version announced (`requireSignedVersion`).
 //!
+//! On a Mac the new version is put into the app's folder as it stands
+//! (`mac`): the plugin's own install puts a new folder in its place, and
+//! the Dock, which knows a kept app by its folder and not by its path,
+//! then showed the app a second time beside its kept icon.
+//!
 //! Only where the app can replace itself (`on`): a Mac's app, and on Linux
 //! an AppImage. A build installed by a package manager is updated by it,
 //! and a dev build is not a release.
@@ -174,13 +179,29 @@ mod desktop {
             }
         }
         set(app, |s| s.step = Step::Updating);
-        match update.download_and_install(|_, _| {}, || {}).await {
+        match put_in(&update).await {
             Ok(()) => Ok(set(app, |s| s.step = Step::Ready)),
             Err(e) => {
                 eprintln!("todayd: the update to {} was not installed: {e}", update.version);
                 Ok(set(app, |s| s.step = Step::Failed))
             }
         }
+    }
+
+    /// Downloads `update`, which the plugin checks against its signature, and installs it: on a Mac into the
+    /// app's folder as it stands, and where that can't be done, or anywhere else, as the plugin does.
+    async fn put_in(update: &tauri_plugin_updater::Update) -> tauri_plugin_updater::Result<()> {
+        let archive = update.download(|_, _| {}, || {}).await?;
+        #[cfg(target_os = "macos")]
+        if let Some(bundle) = std::env::current_exe().ok().and_then(|exe| mac::bundle(&exe)) {
+            match mac::install(&bundle, &archive) {
+                Ok(true) => return Ok(()),
+                // Nothing was changed: the plugin's way, which can ask for an administrator.
+                Ok(false) => {}
+                Err(e) => eprintln!("todayd: the update wasn't put into the app's folder as it stands: {e}"),
+            }
+        }
+        update.install(archive)
     }
 
     /// `todayd --update`: looks, installs what it finds, and says what it did. No window.
@@ -207,7 +228,7 @@ mod desktop {
                     eprintln!("todayd --update: {current} is up to date");
                     true
                 }
-                Ok(Some(update)) => match update.download_and_install(|_, _| {}, || {}).await {
+                Ok(Some(update)) => match put_in(&update).await {
                     Ok(()) => {
                         eprintln!("todayd --update: {current} updated to {}", update.version);
                         true
@@ -223,6 +244,177 @@ mod desktop {
                 }
             }
         })
+    }
+}
+
+/// A Mac's install that keeps the app's folder.
+///
+/// The Dock keeps an app by its folder's identity, not by its path. The
+/// plugin's install puts a new `Todayd.app` where the old one was, so
+/// after an update the kept icon pointed at a folder that was gone and the
+/// running app got a second icon beside it (the developer's Dock at the
+/// update to 0.3.1, 2026-12-24: the kept tile's reference to the app was
+/// stale). Here the folder stays and what is in it, `Contents`, is
+/// exchanged for the new version's in one step.
+#[cfg(target_os = "macos")]
+mod mac {
+    use std::{
+        ffi::CString,
+        io,
+        os::unix::{ffi::OsStrExt, fs::MetadataExt},
+        path::{Component, Path, PathBuf},
+    };
+
+    /// The app's folder that the program `exe` runs from (`Todayd.app/Contents/MacOS/todayd`).
+    pub(super) fn bundle(exe: &Path) -> Option<PathBuf> {
+        let contents = exe.parent()?.parent()?;
+        let bundle = contents.parent()?;
+        (contents.file_name()? == "Contents" && bundle.extension()? == "app").then(|| bundle.to_owned())
+    }
+
+    /// Puts the app in `archive` (a release's `.app.tar.gz`, its signature checked by the caller) into the
+    /// folder `bundle`. `Ok(false)` when this way isn't open, with nothing changed: the archive holds more
+    /// than `Contents`, no folder on the app's volume can be written to unpack in, or the exchange is refused
+    /// (an app only an administrator may change, a volume that can't exchange two folders).
+    pub(super) fn install(bundle: &Path, archive: &[u8]) -> io::Result<bool> {
+        let contents = bundle.join("Contents");
+        if !std::fs::symlink_metadata(bundle)?.is_dir() || !std::fs::symlink_metadata(&contents)?.is_dir() {
+            return Ok(false);
+        }
+        // The exchange is within one volume: unpacked in the system's temporary folder when it is on the app's, else beside the app.
+        let volume = std::fs::metadata(bundle)?.dev();
+        let places = [Some(std::env::temp_dir()), bundle.parent().map(Path::to_owned)];
+        let Some(staged) = places.into_iter().flatten().filter(|dir| dir.metadata().is_ok_and(|m| m.dev() == volume)).find_map(|dir| tempfile::Builder::new().prefix("todayd-update-").tempdir_in(dir).ok()) else {
+            return Ok(false);
+        };
+        let mut unpacked = tar::Archive::new(flate2::read::GzDecoder::new(archive));
+        for entry in unpacked.entries()? {
+            let mut entry = entry?;
+            // Under the archive's one folder (`Todayd.app`), and nowhere above it.
+            let path: PathBuf = entry.path()?.components().skip(1).collect();
+            let mut parts = path.components();
+            match parts.next() {
+                None => continue,
+                Some(Component::Normal(first)) if first == "Contents" => {}
+                Some(_) => return Ok(false),
+            }
+            if !parts.all(|part| matches!(part, Component::Normal(_))) {
+                return Err(io::Error::new(io::ErrorKind::InvalidData, format!("the archive names a file outside the app: {}", path.display())));
+            }
+            let to = staged.path().join(&path);
+            if let Some(parent) = to.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            entry.unpack(&to)?;
+        }
+        let new = staged.path().join("Contents");
+        if !std::fs::symlink_metadata(&new).is_ok_and(|meta| meta.is_dir()) {
+            return Ok(false);
+        }
+        if let Err(e) = exchange(&new, &contents) {
+            eprintln!("todayd: the app's contents can't be exchanged in its folder ({e})");
+            return Ok(false);
+        }
+        // The folder's time tells the system to read the app again (its version, its icon), as the plugin does. The old contents go with `staged`.
+        let _ = std::process::Command::new("/usr/bin/touch").arg(bundle).status();
+        Ok(true)
+    }
+
+    /// Exchanges two folders of one volume in one step: neither path is ever empty.
+    fn exchange(one: &Path, other: &Path) -> io::Result<()> {
+        let (one, other) = (CString::new(one.as_os_str().as_bytes())?, CString::new(other.as_os_str().as_bytes())?);
+        // SAFETY: two NUL-terminated strings that outlive the call, which only reads them.
+        if unsafe { libc::renamex_np(one.as_ptr(), other.as_ptr(), libc::RENAME_SWAP) } == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        /// A release's archive: `Todayd.app` with `files` in it, each a path and its text.
+        fn archive(files: &[(&str, &str)]) -> Vec<u8> {
+            let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast()));
+            for (path, text) in files {
+                let mut header = tar::Header::new_gnu();
+                header.set_size(text.len() as u64);
+                header.set_mode(0o755);
+                header.set_cksum();
+                tar.append_data(&mut header, format!("Todayd.app/{path}"), text.as_bytes()).unwrap();
+            }
+            tar.into_inner().unwrap().finish().unwrap()
+        }
+
+        /// An installed app, version "old", in a folder of its own.
+        fn installed() -> (tempfile::TempDir, PathBuf) {
+            let dir = tempfile::tempdir().unwrap();
+            let bundle = dir.path().join("Todayd.app");
+            std::fs::create_dir_all(bundle.join("Contents/MacOS")).unwrap();
+            std::fs::write(bundle.join("Contents/MacOS/todayd"), "old").unwrap();
+            std::fs::write(bundle.join("Contents/only-in-old"), "old").unwrap();
+            (dir, bundle)
+        }
+
+        #[test]
+        fn the_apps_folder_is_found_from_its_program() {
+            assert_eq!(bundle(Path::new("/Applications/Todayd.app/Contents/MacOS/todayd")), Some(PathBuf::from("/Applications/Todayd.app")));
+            assert_eq!(bundle(Path::new("/repo/target/release/todayd")), None);
+            assert_eq!(bundle(Path::new("/Contents/MacOS/todayd")), None);
+        }
+
+        #[test]
+        fn an_update_keeps_the_apps_folder_and_changes_all_that_is_in_it() {
+            let (dir, bundle) = installed();
+            let folder = std::fs::metadata(&bundle).unwrap().ino();
+            assert!(install(&bundle, &archive(&[("Contents/MacOS/todayd", "new"), ("Contents/Info.plist", "0.3.2")])).unwrap());
+            // The same folder, which is what the Dock keeps an app by; in it the new version alone.
+            assert_eq!(std::fs::metadata(&bundle).unwrap().ino(), folder);
+            assert_eq!(std::fs::read_to_string(bundle.join("Contents/MacOS/todayd")).unwrap(), "new");
+            assert_eq!(std::fs::read_to_string(bundle.join("Contents/Info.plist")).unwrap(), "0.3.2");
+            assert!(!bundle.join("Contents/only-in-old").exists());
+            // Nothing is left beside the app, and its program can be started.
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(bundle.join("Contents/MacOS/todayd")).unwrap().permissions().mode() & 0o111, 0o111);
+            let beside: Vec<_> = std::fs::read_dir(dir.path()).unwrap().map(|entry| entry.unwrap().file_name()).collect();
+            assert_eq!(beside, ["Todayd.app"]);
+        }
+
+        #[test]
+        fn an_archive_that_is_more_than_the_apps_contents_is_left_to_the_plugin() {
+            let (_dir, bundle) = installed();
+            assert!(!install(&bundle, &archive(&[("Contents/MacOS/todayd", "new"), ("Extras/readme", "more")])).unwrap());
+            assert!(!install(&bundle, &archive(&[("readme", "no contents")])).unwrap());
+            assert_eq!(std::fs::read_to_string(bundle.join("Contents/MacOS/todayd")).unwrap(), "old");
+            assert!(bundle.join("Contents/only-in-old").exists());
+        }
+
+        #[test]
+        fn an_archive_that_names_a_file_outside_the_app_changes_nothing() {
+            let (dir, bundle) = installed();
+            // `tar` refuses `..` in a name it is given, so the name is written into the header as it is.
+            let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast()));
+            let mut header = tar::Header::new_gnu();
+            let name = b"Todayd.app/Contents/../../outside";
+            header.as_old_mut().name[..name.len()].copy_from_slice(name);
+            header.set_size(3);
+            header.set_mode(0o644);
+            header.set_cksum();
+            tar.append(&header, &b"out"[..]).unwrap();
+            let archive = tar.into_inner().unwrap().finish().unwrap();
+            assert!(install(&bundle, &archive).is_err());
+            assert_eq!(std::fs::read_to_string(bundle.join("Contents/MacOS/todayd")).unwrap(), "old");
+            assert!(!dir.path().join("outside").exists());
+        }
+
+        #[test]
+        fn an_app_that_cant_be_changed_is_left_to_the_plugin() {
+            use std::os::unix::fs::PermissionsExt;
+            let (_dir, bundle) = installed();
+            std::fs::set_permissions(&bundle, std::fs::Permissions::from_mode(0o555)).unwrap();
+            let done = install(&bundle, &archive(&[("Contents/MacOS/todayd", "new")]));
+            std::fs::set_permissions(&bundle, std::fs::Permissions::from_mode(0o755)).unwrap();
+            assert!(!done.unwrap());
+            assert_eq!(std::fs::read_to_string(bundle.join("Contents/MacOS/todayd")).unwrap(), "old");
+        }
     }
 }
 

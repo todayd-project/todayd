@@ -21,7 +21,8 @@
 #
 # The rehearsal, before anything can be published: an older build of the same commit, pointed at this
 # folder, must refuse a manifest that names another version than the one signed, and then update itself
-# to the release with `--update` and come out with the same signature as the release's app.
+# to the release with `--update`, in the same folder (the Dock keeps an app by its folder), and come out
+# with the same signature as the release's app.
 #
 # Needs, on this Mac and never in the repository:
 #   APPLE_SIGNING_IDENTITY                  a Developer ID Application identity (mise.local.toml)
@@ -93,7 +94,9 @@ rehearse() { # <out dir> <version> <archive name> <old app>
 
   say "Rehearsal: the old app updates itself to $v"
   manifest "$v" "$url" "$out/$archive.sig" > "$served/latest.json"
+  local folder; folder=$(stat -f %i "$old")
   "$bin" --update || die "the old app did not update"
+  [[ $(stat -f %i "$old") == "$folder" ]] || die "the update put a new folder in the app's place: the Dock would show the app twice (update.rs, mac)"
   [[ $(plist_version "$old") == "$v" ]] || die "the old app is $(plist_version "$old") after its update, not $v"
   codesign --verify --deep --strict "$old" || die "the updated app's signature is broken"
   [[ $(requirement "$old") == "$(requirement "$out/Todayd.app")" ]] || die "the updated app's signature names another signer than the release's: the keychain would ask again"
