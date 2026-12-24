@@ -441,6 +441,38 @@ fn said(on: bool, local_open: bool, downloaded: bool, stage: Option<&Stage>) -> 
     }
 }
 
+/// The line under a search's results in a local journal while search by
+/// meaning isn't helping it (the developer, 2026-12-24: say it is off
+/// where I search, with results or without), and the words of its link to
+/// the switch; `action` is empty where there is nothing to do but wait.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Nudge {
+    text: String,
+    action: String,
+}
+
+/// `None` where there is nothing to say: a computer the model can't run
+/// on, a pod's journal (its search by meaning is the pod's), or all ready.
+fn nudge(offered: bool, local_open: bool, on: bool, stage: Option<&Stage>) -> Option<Nudge> {
+    if !offered || !local_open {
+        return None;
+    }
+    let said = |text: &str, action: &str| Some(Nudge { text: text.to_owned(), action: action.to_owned() });
+    match (on, stage) {
+        (false, _) => said("Searched by words only.", "Turn on search by meaning"),
+        (true, Some(Stage::Ready)) => None,
+        (true, Some(Stage::Failed(_))) => said("Searched by words only: search by meaning isn't working.", "See why"),
+        (true, _) => said("Searched by words only: search by meaning is getting ready.", ""),
+    }
+}
+
+/// What the search page says of search by meaning now, if anything.
+#[tauri::command(async)]
+pub fn meaning_nudge(app: AppHandle) -> Option<Nudge> {
+    let stage = app.state::<Meaning>().inner.lock().unwrap().kept.as_ref().map(|kept| kept.stage.clone());
+    nudge(runtime::program().is_some(), local_open(&app).is_some(), on(&app), stage.as_ref())
+}
+
 fn settings(app: &AppHandle) -> MeaningSettings {
     let (on, local) = (on(app), local_open(app));
     let stage = app.state::<Meaning>().inner.lock().unwrap().kept.as_ref().map(|kept| kept.stage.clone());
@@ -510,5 +542,23 @@ mod tests {
         assert!(idle(Some(IDLE), 0));
         assert!(idle(None, 0));
         assert!(!idle(Some(IDLE * 3), 1));
+    }
+
+    #[test]
+    fn a_search_says_search_by_meaning_is_off_only_in_a_local_journal_that_could_have_it() {
+        let off = nudge(true, true, false, None).unwrap();
+        assert_eq!((off.text.as_str(), off.action.as_str()), ("Searched by words only.", "Turn on search by meaning"));
+        // On: nothing once ready; while it downloads or starts, that it is coming, with nothing to click.
+        assert_eq!(nudge(true, true, true, Some(&Stage::Ready)), None);
+        for coming in [None, Some(&Stage::Starting), Some(&Stage::Downloading(What::Model, 1, 2))] {
+            let said = nudge(true, true, true, coming).unwrap();
+            assert!(said.text.ends_with("is getting ready.") && said.action.is_empty(), "{said:?}");
+        }
+        assert_eq!(nudge(true, true, true, Some(&Stage::Failed(Trouble::Start("no".to_owned())))).unwrap().action, "See why");
+        // A pod's journal, or a computer the model can't run on: nothing, on or off.
+        for on in [false, true] {
+            assert_eq!(nudge(true, false, on, None), None);
+            assert_eq!(nudge(false, true, on, None), None);
+        }
     }
 }

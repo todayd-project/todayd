@@ -1896,6 +1896,7 @@ pub fn run() {
             local::local_agent_set,
             meaning::meaning_settings,
             meaning::meaning_set,
+            meaning::meaning_nudge,
             update::update_status,
             update::update_check,
             update::update_install,

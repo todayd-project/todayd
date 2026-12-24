@@ -53,7 +53,7 @@ const PALETTES: [Prefs["palette"], string][] = [
 const hourText = (h: number) => `${String(h).padStart(2, "0")}:00${h === 0 ? " (midnight)" : ""}`;
 
 /** Where settings opens: `join` at Pod with Join with an invitation… open (a device with no pod). */
-export type SettingsSection = "general" | "join";
+export type SettingsSection = "general" | "join" | "tools";
 
 /**
  * Settings show one section at a time, picked from a list at the panel's left on a computer and from tabs on a
@@ -165,7 +165,7 @@ export function Settings({
   };
   const panel = useRef<HTMLDivElement>(null);
   // The section shown on a computer.
-  const [pane, setPane_] = useState<Pane>(section === "join" ? "pod" : lastPane);
+  const [pane, setPane_] = useState<Pane>(section === "join" ? "pod" : section === "tools" ? "tools" : lastPane);
   const setPane = (to: Pane) => {
     lastPane = to;
     setPane_(to);

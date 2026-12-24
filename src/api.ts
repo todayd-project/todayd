@@ -1448,6 +1448,8 @@ export const api = {
   meaningSettings: () => invoke<MeaningSettings>("meaning_settings"),
   /** Turns it on or off. On, the model is downloaded and run only while a local journal is open. */
   meaningSet: (on: boolean) => invoke<MeaningSettings>("meaning_set", { on }),
+  /** The line under a search's results while search by meaning isn't helping it in a local journal; `null` when there is nothing to say. */
+  meaningNudge: () => invoke<MeaningNudge | null>("meaning_nudge"),
   /** Turns Python on or off for this computer's agent: it takes with the next thing asked. */
   localPythonSet: (on: boolean) => invoke<LocalAbilities>("local_python_set", { on }),
   /** Picks the program (`null`: none) and names the agent. */
@@ -1591,6 +1593,8 @@ export type LocalAbility = { name: string; title: string; short: string; here: s
 /** `python`: the one with a switch (`name` "python"); `unavailable` says why it can't run on this computer, when it can't. */
 export type LocalAbilities = { works: LocalAbility[]; pod: string[]; python: { on: boolean; unavailable: string | null } };
 /** Search by meaning on this computer: whether it can run here, the switch, and a line on how far it is (`failed`: on what went wrong). */
+/** `action`: the words of the link to the switch in settings; empty where there is only to wait. */
+export type MeaningNudge = { text: string; action: string };
 export type MeaningSettings = { offered: boolean; on: boolean; line: string; failed: boolean };
 
 export type DevicePod = { address: string; name: string; device: string; private: boolean; hosted?: boolean; insecure: boolean; journals: number };
