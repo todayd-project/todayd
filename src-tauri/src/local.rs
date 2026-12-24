@@ -13,7 +13,9 @@
 //!
 //! Which program answers, and the agent's name, are this computer's
 //! (`state.json`, beside its preferences): the program is the computer's,
-//! and one pick serves its local journals. Off until one is picked.
+//! and one pick serves its local journals. Off until one is picked. So are
+//! the model it answers with and the depth of its thought, kept for each
+//! program, so that a change of program and back loses neither.
 
 use std::{
     collections::HashMap,
@@ -41,6 +43,13 @@ use crate::{AppState, config_dir, pod, prefs};
 const PROGRAM: &str = "local_agent";
 /// The agent's name in them.
 const NAME: &str = "local_agent_name";
+/// The model each program answers with, by the program's id: a name of the
+/// program's, or "" for the program's own choice. A program with none kept
+/// is given the middle model of those it offers (`local::preferred`).
+const MODELS: &str = "local_agent_models";
+/// The depth of thought each program is asked for, by its id; the middle
+/// one where none is kept (`local::effort`).
+const EFFORTS: &str = "local_agent_efforts";
 /// Its name until I give it one: the one a pod offers.
 const DEFAULT_NAME: &str = "Iris";
 
@@ -59,6 +68,27 @@ fn picked(dir: &Path) -> Option<Program> {
 
 fn name(dir: &Path) -> String {
     prefs::value(dir, NAME).and_then(|v| v.as_str().map(str::trim).filter(|n| !n.is_empty()).map(str::to_owned)).unwrap_or_else(|| DEFAULT_NAME.to_owned())
+}
+
+/// What is kept under `key` for `program`.
+fn kept(dir: &Path, key: &str, program: Program) -> Option<String> {
+    Some(prefs::value(dir, key)?.get(program.id())?.as_str()?.to_owned())
+}
+
+fn keep(dir: &Path, key: &str, program: Program, value: &str) -> Result<()> {
+    let mut all = prefs::value(dir, key).filter(Value::is_object).unwrap_or_else(|| json!({}));
+    all[program.id()] = json!(value);
+    prefs::set_value(dir, key, all)
+}
+
+/// The model a run of `program`, installed as `file`, is given: the one
+/// kept, or the middle one of those it offers; `None` leaves the program
+/// its own choice, which I picked or which is all there is until I pick.
+async fn model(dir: &Path, program: Program, file: &Path) -> Option<String> {
+    match kept(dir, MODELS, program) {
+        Some(name) => Some(name).filter(|name| local::model_name(name)),
+        None => local::preferred(&local::models(program, file).await),
+    }
 }
 
 /// Whether the journal at `root` is answered here: it has no pod.
@@ -150,14 +180,16 @@ async fn answer(app: &AppHandle, journal: &Journal, date: &str, program: Program
     };
     let writing = |tools: Vec<String>| AnswerState::Writing { replies: Vec::new(), post: asked.post, tools, thinking: None, stop: true };
     tell(writing(Vec::new()));
-    let result = match (local::find(program), mcp(), folder(app, journal.root())) {
+    let result = match (local::find(program), mcp(), folder(app, journal.root()), config_dir(app)) {
         (None, ..) => Err(Failure::NotFound),
-        (_, None, _) => Err(Failure::Other("todayd-mcp, which gives it the journal, wasn't found beside the app".to_owned())),
-        (_, _, Err(e)) => Err(Failure::Other(e.message)),
-        (Some(file), Some(mcp), Ok(folder)) => {
+        (_, None, ..) => Err(Failure::Other("todayd-mcp, which gives it the journal, wasn't found beside the app".to_owned())),
+        (_, _, Err(e), _) | (_, _, _, Err(e)) => Err(Failure::Other(e.message)),
+        (Some(file), Some(mcp), Ok(folder), Ok(dir)) => {
+            let model = model(&dir, program, &file).await;
+            let effort = local::effort(program, kept(&dir, EFFORTS, program).as_deref());
             let now = Local::now();
             let prompt = local::prompt(&now.format("%Y-%m-%d").to_string(), &now.format("%A").to_string(), date, &asked.thread);
-            let ask = Ask { program: &file, mcp: &mcp, journal: journal.root(), folder: &folder, name, prompt: &prompt };
+            let ask = Ask { program: &file, mcp: &mcp, journal: journal.root(), folder: &folder, name, prompt: &prompt, model: model.as_deref(), effort };
             let mut tools: Vec<String> = Vec::new();
             let progress = |Progress::Tool(words)| {
                 // What it does now, once while it goes on doing it.
@@ -247,34 +279,93 @@ pub struct ProgramFound {
 }
 
 /// This computer's local agent as settings shows it: the programs Todayd
-/// knows and whether each is here, which is picked, and the name.
+/// knows and whether each is here, which is picked, and the name; and of
+/// the picked one, the model a run is given ("" for the program's own
+/// choice), those it offers, and the depth of thought with those it takes
+/// (none for a program with no such setting).
 #[derive(Debug, Serialize)]
 pub struct LocalAgentSettings {
     programs: Vec<ProgramFound>,
     picked: Option<&'static str>,
     name: String,
+    model: String,
+    models: Vec<String>,
+    effort: Option<&'static str>,
+    efforts: &'static [&'static str],
 }
 
-#[tauri::command(async)]
-pub fn local_agent_settings(app: AppHandle) -> Result<LocalAgentSettings> {
+#[tauri::command]
+pub async fn local_agent_settings(app: AppHandle) -> Result<LocalAgentSettings> {
     let dir = config_dir(&app)?;
     let programs = Program::ALL.into_iter().map(|p| ProgramFound { id: p.id(), title: p.title(), provider: p.provider(), found: local::find(p).is_some(), sign_in: p.sign_in() }).collect();
-    Ok(LocalAgentSettings { programs, picked: picked(&dir).map(Program::id), name: name(&dir) })
+    let picked = picked(&dir);
+    let (mut model, mut models) = (String::new(), Vec::new());
+    if let Some(program) = picked {
+        if let Some(file) = local::find(program) {
+            models = local::models(program, &file).await;
+        }
+        model = kept(&dir, MODELS, program).or_else(|| local::preferred(&models)).unwrap_or_default();
+    }
+    let effort = picked.and_then(|program| local::effort(program, kept(&dir, EFFORTS, program).as_deref()));
+    Ok(LocalAgentSettings { programs, picked: picked.map(Program::id), name: name(&dir), model, models, effort, efforts: picked.map_or(&[], Program::efforts) })
 }
 
-/// Picks the program (`null` for none) and names the agent.
-#[tauri::command(async)]
-pub fn local_agent_set(app: AppHandle, program: Option<String>, name: Option<String>) -> Result<LocalAgentSettings> {
+/// Picks the program (`null` for none) and names the agent; and, of the
+/// program picked, the model ("" for the program's own choice) and the
+/// depth of thought, each left as it is when not given.
+#[tauri::command]
+pub async fn local_agent_set(app: AppHandle, program: Option<String>, name: Option<String>, model: Option<String>, effort: Option<String>) -> Result<LocalAgentSettings> {
     let dir = config_dir(&app)?;
-    match program.as_deref() {
-        None => prefs::set_value(&dir, PROGRAM, Value::Null)?,
-        Some(id) => {
-            let program = Program::from_id(id).ok_or_else(|| Error::new("invalid", format!("Not an agent program Todayd knows: {id}")))?;
-            prefs::set_value(&dir, PROGRAM, json!(program.id()))?;
-        }
-    }
+    let program = match program.as_deref() {
+        None => None,
+        Some(id) => Some(Program::from_id(id).ok_or_else(|| Error::new("invalid", format!("Not an agent program Todayd knows: {id}")))?),
+    };
+    prefs::set_value(&dir, PROGRAM, program.map_or(Value::Null, |program| json!(program.id())))?;
     if let Some(name) = name {
         prefs::set_value(&dir, NAME, json!(name.trim()))?;
     }
-    local_agent_settings(app)
+    if let Some(program) = program {
+        if let Some(model) = model.as_deref().map(str::trim) {
+            if !model.is_empty() && !local::model_name(model) {
+                return Err(Error::new("invalid", format!("Not a model's name: {model}")));
+            }
+            keep(&dir, MODELS, program, model)?;
+        }
+        if let Some(effort) = effort.as_deref() {
+            if !program.efforts().contains(&effort) {
+                return Err(Error::new("invalid", format!("{} has no such effort: {effort}", program.title())));
+            }
+            keep(&dir, EFFORTS, program, effort)?;
+        }
+    }
+    local_agent_settings(app).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A model and an effort are kept for each program; a program with no
+    /// model kept is given the middle one of those it offers, and one I
+    /// emptied is left its own choice.
+    #[tokio::test]
+    async fn a_model_and_an_effort_are_kept_for_each_program() {
+        let dir = tempfile::tempdir().unwrap();
+        let claude = Path::new("/nowhere/claude");
+        assert_eq!(kept(dir.path(), MODELS, Program::Claude), None);
+        assert_eq!(model(dir.path(), Program::Claude, claude).await.as_deref(), Some("sonnet"));
+        // Devin can't be asked here, so nothing is offered: its own choice until I pick.
+        assert_eq!(model(dir.path(), Program::Devin, Path::new("/nowhere/devin")).await, None);
+
+        keep(dir.path(), MODELS, Program::Claude, "opus").unwrap();
+        keep(dir.path(), MODELS, Program::Devin, "swe-1-6-fast").unwrap();
+        keep(dir.path(), EFFORTS, Program::Claude, "high").unwrap();
+        assert_eq!(model(dir.path(), Program::Claude, claude).await.as_deref(), Some("opus"));
+        assert_eq!(model(dir.path(), Program::Devin, Path::new("/nowhere/devin")).await.as_deref(), Some("swe-1-6-fast"));
+        assert_eq!(local::effort(Program::Claude, kept(dir.path(), EFFORTS, Program::Claude).as_deref()), Some("high"));
+
+        keep(dir.path(), MODELS, Program::Claude, "").unwrap();
+        assert_eq!(model(dir.path(), Program::Claude, claude).await, None);
+        assert_eq!(kept(dir.path(), MODELS, Program::Devin).as_deref(), Some("swe-1-6-fast"));
+    }
 }

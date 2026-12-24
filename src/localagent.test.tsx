@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 //
 // Settings' agent of this computer (LocalAgent.tsx; docs/epics/local-agent.md, LOCAL-4): the programs Todayd
-// knows with whether each is here, the pick kept, and the name asked for only once a program is picked.
+// knows with whether each is here, the pick kept, and the name asked for only once a program is picked; then the
+// picked program's model, with a line asking for one where none is picked, and its effort where it takes one.
 
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -14,9 +15,9 @@ const calls: string[] = [];
 vi.mock("./api", () => ({
   api: {
     localAgentSettings: () => Promise.resolve(kept),
-    localAgentSet: (program: string | null, name: string) => {
-      calls.push(`set ${program} ${name}`);
-      kept = { ...kept, picked: program, name: name.trim() || "Iris" };
+    localAgentSet: (program: string | null, name: string, more?: { model?: string; effort?: string }) => {
+      calls.push(`set ${program} ${name}${more ? ` ${JSON.stringify(more)}` : ""}`);
+      kept = { ...kept, picked: program, name: name.trim() || "Iris", model: more?.model ?? kept.model, effort: more?.effort ?? kept.effort };
       return Promise.resolve(kept);
     },
   },
@@ -39,6 +40,10 @@ beforeEach(() => {
     ],
     picked: null,
     name: "Iris",
+    model: "sonnet",
+    models: ["sonnet", "opus"],
+    effort: "medium",
+    efforts: ["low", "medium", "high"],
   };
   const host = document.createElement("div");
   document.body.append(host);
@@ -94,5 +99,42 @@ describe("the agent of this computer in settings", () => {
     await act(async () => field.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
     expect(calls).toEqual(["set claude Otis"]);
     expect(nameField()!.value).toBe("Otis");
+  });
+
+  const modelField = () => document.querySelector<HTMLInputElement>('input[aria-label="The agent\'s model"]');
+  const effort = () => document.querySelector<HTMLSelectElement>('select[aria-label="The agent\'s effort"]');
+  const type = async (field: HTMLInputElement, value: string) => {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, value);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => field.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+  };
+
+  it("shows the picked program's model with those it offers, and its effort, and keeps a change of either", async () => {
+    kept.picked = "claude";
+    await act(async () => root.render(<LocalAgentSettings />));
+    expect(modelField()!.value).toBe("sonnet");
+    expect([...document.querySelectorAll("datalist option")].map((o) => (o as HTMLOptionElement).value)).toEqual(["sonnet", "opus"]);
+    expect(text()).not.toContain("Pick a model");
+    expect([effort()!.value, ...[...effort()!.options].map((o) => o.textContent)]).toEqual(["medium", "Low", "Medium", "High"]);
+    await type(modelField()!, " opus ");
+    await act(async () => {
+      effort()!.value = "high";
+      effort()!.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(calls).toEqual(['set claude Iris {"model":"opus"}', 'set claude Iris {"effort":"high"}']);
+    expect([modelField()!.value, effort()!.value]).toEqual(["opus", "high"]);
+  });
+
+  it("asks me to pick a model where none is, and shows no effort for a program without one", async () => {
+    kept = { ...kept, picked: "devin", model: "", models: ["swe-1-6-fast"], effort: null, efforts: [] };
+    await act(async () => root.render(<LocalAgentSettings />));
+    expect(modelField()!.value).toBe("");
+    expect(text()).toContain("Pick a model: a mid-tier reasoning model is recommended. Until then Devin answers with its own choice.");
+    expect(effort()).toBeNull();
+    await type(modelField()!, "swe-1-6-fast");
+    expect(calls).toEqual(['set devin Iris {"model":"swe-1-6-fast"}']);
+    expect(text()).not.toContain("Pick a model");
   });
 });

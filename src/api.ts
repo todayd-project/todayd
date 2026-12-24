@@ -138,6 +138,11 @@ export type LocalAgentSettings = {
   programs: { id: string; title: string; provider: string; found: boolean; sign_in: string }[];
   picked: string | null;
   name: string;
+  /** Of the picked program: the model a run is given ("" for the program's own choice), those it offers, and the depth of thought with those it takes (none for a program without the setting). */
+  model: string;
+  models: string[];
+  effort: string | null;
+  efforts: string[];
 };
 
 export type Prefs = {
@@ -1438,7 +1443,7 @@ export const api = {
   /** This computer's local agent as settings shows it: the programs Todayd knows, the one picked, the name. */
   localAgentSettings: () => invoke<LocalAgentSettings>("local_agent_settings"),
   /** Picks the program (`null`: none) and names the agent. */
-  localAgentSet: (program: string | null, name: string) => invoke<LocalAgentSettings>("local_agent_set", { program, name }),
+  localAgentSet: (program: string | null, name: string, more?: { model?: string; effort?: string }) => invoke<LocalAgentSettings>("local_agent_set", { program, name, ...more }),
   /** Starts the picked program on each request of the day `date` that was sent. Nothing for a pod's journal. */
   localAsk: (date: string) => invoke<void>("local_ask", { date }),
   /** Names the agent, picks its model or sends its key to the pod; rejects with `agent` and why. */

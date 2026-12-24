@@ -112,6 +112,112 @@ impl Program {
             Program::Devin => "devin auth login",
         }
     }
+
+    /// The depths of thought it takes for a run, the least first; none for
+    /// a program that has no such setting for a run (Devin: its docs, read
+    /// 2026-12-24, have a key for it in a session and nothing for `-p`).
+    pub fn efforts(self) -> &'static [&'static str] {
+        match self {
+            Program::Claude => &["low", "medium", "high", "xhigh", "max"],
+            Program::Devin => &[],
+        }
+    }
+
+    /// The models Todayd knows it by, for a program that can't be asked
+    /// (`models`): names the program keeps on its newest of each kind.
+    fn known(self) -> &'static [&'static str] {
+        match self {
+            Program::Claude => &["sonnet", "opus", "haiku", "fable"],
+            Program::Devin => &[],
+        }
+    }
+
+    /// What it is run with to print the models my account with it offers.
+    fn lists(self) -> Option<&'static [&'static str]> {
+        match self {
+            Program::Claude => None,
+            Program::Devin => Some(&["models", "list", "--format", "json"]),
+        }
+    }
+}
+
+/// The depth of thought a run is asked for until I pick another: the
+/// middle one, enough for a question about my days and quick to answer.
+pub const EFFORT: &str = "medium";
+
+/// The effort a run of `program` is given: `picked` if the program takes
+/// it, else `EFFORT`; none for a program with no such setting.
+pub fn effort(program: Program, picked: Option<&str>) -> Option<&'static str> {
+    let efforts = program.efforts();
+    picked.and_then(|picked| efforts.iter().find(|e| **e == picked)).or_else(|| efforts.iter().find(|e| **e == EFFORT)).copied()
+}
+
+/// The models a run is given until I pick one, the first that is offered:
+/// the middle model of each maker, which reasons well enough for a journal
+/// and costs my account a fraction of the largest (the developer,
+/// 2026-12-24). Each is a word of a model's name: `sonnet` is
+/// `claude-sonnet-5` too.
+const PREFERRED: [&str; 4] = ["sonnet", "helium", "gemini", "gpt"];
+
+/// Of the models `offered`, the one a run is given until I pick: the first
+/// of `PREFERRED` that names one, by its whole name before a word of it.
+/// `None` if none is offered, and then settings asks me to pick.
+pub fn preferred(offered: &[String]) -> Option<String> {
+    let words = |name: &str| name.to_lowercase().split(|c: char| !c.is_ascii_alphanumeric()).map(str::to_owned).collect::<Vec<_>>();
+    PREFERRED.iter().find_map(|want| offered.iter().find(|name| name.to_lowercase() == *want).or_else(|| offered.iter().find(|name| words(name).iter().any(|word| word == want))).cloned())
+}
+
+/// Whether `name` can be given to a program as a model's name: a word, and
+/// not one a program would read as a flag.
+pub fn model_name(name: &str) -> bool {
+    !name.is_empty() && name.len() <= 100 && !name.starts_with('-') && name.chars().all(|c| c.is_ascii_alphanumeric() || "-_.:/[]@".contains(c))
+}
+
+/// The models' names in what a program printed when asked for them. Its
+/// JSON's shape isn't in Devin's docs, so any is read: a list of names, or
+/// of objects with a name under one of the usual keys, at any depth. Text
+/// that isn't JSON is read as a name a line.
+fn models_listed(output: &str) -> Vec<String> {
+    fn walk(value: &Value, names: &mut Vec<String>) {
+        match value {
+            Value::Array(items) => {
+                for item in items {
+                    match item {
+                        Value::String(name) => names.push(name.clone()),
+                        Value::Object(fields) => match ["id", "slug", "name", "model", "short_name"].iter().find_map(|key| fields.get(*key)?.as_str()) {
+                            Some(name) => names.push(name.to_owned()),
+                            None => walk(item, names),
+                        },
+                        other => walk(other, names),
+                    }
+                }
+            }
+            Value::Object(fields) => fields.values().for_each(|value| walk(value, names)),
+            _ => {}
+        }
+    }
+    let mut names = Vec::new();
+    match serde_json::from_str::<Value>(output) {
+        Ok(value) => walk(&value, &mut names),
+        Err(_) => names.extend(output.lines().filter_map(|line| Some(line.trim().trim_start_matches(['-', '*', ' ']).split_whitespace().next()?.to_owned()))),
+    }
+    let mut seen = std::collections::HashSet::new();
+    names.into_iter().filter(|name| model_name(name) && seen.insert(name.clone())).collect()
+}
+
+/// The models `program`, installed as `file`, offers: asked of the program
+/// where it can say (my account with it, or my workplace's, may offer its
+/// own list), else those Todayd knows it by. Empty if it can't be asked
+/// just now: not signed in, or a version without the command.
+pub async fn models(program: Program, file: &Path) -> Vec<String> {
+    let Some(args) = program.lists() else { return program.known().iter().map(|name| (*name).to_owned()).collect() };
+    let mut command = Command::new(file);
+    // Not in a folder of mine, whose own settings for the program could change what it lists.
+    command.args(args).current_dir(std::env::temp_dir()).stdin(Stdio::null()).stderr(Stdio::null()).kill_on_drop(true);
+    match tokio::time::timeout(Duration::from_secs(15), command.output()).await {
+        Ok(Ok(output)) if output.status.success() => models_listed(&String::from_utf8_lossy(&output.stdout)),
+        _ => Vec::new(),
+    }
 }
 
 /// Where `program` is installed, or `None`. The PATH first; then the
@@ -143,6 +249,11 @@ pub struct Ask<'a> {
     pub name: &'a str,
     /// What I ask (`prompt`).
     pub prompt: &'a str,
+    /// The model it answers with, by the program's name for it; `None` for
+    /// the program's own choice.
+    pub model: Option<&'a str>,
+    /// The depth of thought (`effort`); `None` where the program has none.
+    pub effort: Option<&'a str>,
 }
 
 /// What Todayd tells the program, whatever it is asked: who it is here,
@@ -203,6 +314,12 @@ fn claude(ask: &Ask) -> Command {
     command.arg("--allowedTools").arg(allowed.join(","));
     command.arg("--mcp-config").arg(servers.to_string());
     command.arg("--append-system-prompt").arg(instructions(ask.name));
+    if let Some(model) = ask.model {
+        command.arg("--model").arg(model);
+    }
+    if let Some(effort) = ask.effort {
+        command.arg("--effort").arg(effort);
+    }
     command
 }
 
@@ -297,6 +414,9 @@ fn devin(ask: &Ask) -> std::io::Result<Command> {
     std::fs::write(&prompt, format!("{}\n\n{}\n", instructions(ask.name), ask.prompt))?;
     let mut command = Command::new(ask.program);
     command.arg("-p").arg("--prompt-file").arg(prompt).args(["--respect-workspace-trust", "false"]);
+    if let Some(model) = ask.model {
+        command.arg("--model").arg(model);
+    }
     Ok(command)
 }
 
@@ -513,7 +633,7 @@ mod tests {
     async fn ask(dir: &Path, body: &str) -> (Result<String, Failure>, Vec<Progress>) {
         let program = stand_in(dir, body);
         let folder = dir.join("run");
-        let ask = Ask { program: &program, mcp: Path::new("/opt/todayd/todayd-mcp"), journal: Path::new("/journals/Mine"), folder: &folder, name: "Otis", prompt: "what did I plan?" };
+        let ask = Ask { program: &program, mcp: Path::new("/opt/todayd/todayd-mcp"), journal: Path::new("/journals/Mine"), folder: &folder, name: "Otis", prompt: "what did I plan?", model: Some("sonnet"), effort: Some("medium") };
         let mut seen = Vec::new();
         let result = run(Program::Claude, &ask, |step| seen.push(step), &Notify::new()).await;
         (result, seen)
@@ -546,6 +666,69 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"  You plan
         let servers: Value = serde_json::from_str(after("--mcp-config")).unwrap();
         assert_eq!(servers, json!({ "mcpServers": { "todayd": { "command": "/opt/todayd/todayd-mcp", "args": ["--journal", "/journals/Mine"] } } }));
         assert!(after("--append-system-prompt").starts_with("You are Otis, the assistant in my Todayd journal"));
+        assert_eq!((after("--model"), after("--effort")), ("sonnet", "medium"));
+    }
+
+    /// With no model picked the program is left to its own, and nothing is said of either.
+    #[tokio::test]
+    async fn a_run_with_no_model_names_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let program = stand_in(dir.path(), r#"echo '{"type":"result","subtype":"success","is_error":false,"result":"Yes."}'"#);
+        let folder = dir.path().join("run");
+        let ask = Ask { program: &program, mcp: Path::new("m"), journal: Path::new("j"), folder: &folder, name: "Otis", prompt: "p", model: None, effort: None };
+        assert_eq!(run(Program::Claude, &ask, |_| {}, &Notify::new()).await.unwrap(), "Yes.");
+        let args = std::fs::read_to_string(folder.join("args")).unwrap();
+        assert!(!args.lines().any(|arg| arg == "--model" || arg == "--effort"), "{args}");
+    }
+
+    #[test]
+    fn the_middle_model_is_picked_from_those_offered() {
+        let offered = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect::<Vec<_>>();
+        // The whole name before a word of one; Claude's before Gemini's, as the list has them.
+        assert_eq!(preferred(&offered(&["opus", "claude-sonnet-5", "sonnet", "gemini"])).as_deref(), Some("sonnet"));
+        assert_eq!(preferred(&offered(&["swe-1-6-fast", "Claude-Sonnet-5", "gemini-4-helium"])).as_deref(), Some("Claude-Sonnet-5"));
+        assert_eq!(preferred(&offered(&["gpt", "gemini-4-hydrogen", "gemini-4-helium-medium"])).as_deref(), Some("gemini-4-helium-medium"));
+        assert_eq!(preferred(&offered(&["gpt-9", "gemini"])).as_deref(), Some("gemini"));
+        assert_eq!(preferred(&offered(&["swe", "gpt-9"])).as_deref(), Some("gpt-9"));
+        // A word, not a part of one; and none of them offered is for me to pick.
+        assert_eq!(preferred(&offered(&["swe-1-6-fast", "opus", "sonnetto"])), None);
+        assert_eq!(preferred(&[]), None);
+    }
+
+    #[test]
+    fn effort_is_the_middle_one_until_picked_and_none_where_there_is_none() {
+        assert_eq!(effort(Program::Claude, None), Some("medium"));
+        assert_eq!(effort(Program::Claude, Some("high")), Some("high"));
+        assert_eq!(effort(Program::Claude, Some("enormous")), Some("medium"));
+        assert_eq!(effort(Program::Devin, Some("high")), None);
+        assert!(Program::ALL.iter().all(|p| p.efforts().is_empty() || p.efforts().contains(&EFFORT)));
+    }
+
+    #[test]
+    fn a_models_list_is_read_whatever_its_shape() {
+        assert_eq!(models_listed(r#"["sonnet", "opus", "sonnet"]"#), ["sonnet", "opus"]);
+        assert_eq!(models_listed(r#"{"models": [{"id": "sonnet", "name": "Claude Sonnet"}, {"slug": "swe-1-6-fast"}, {"family": {"items": ["gpt"]}}]}"#), ["sonnet", "swe-1-6-fast", "gpt"]);
+        assert_eq!(models_listed("sonnet   Claude Sonnet (default)\n- opus\n\n"), ["sonnet", "opus"]);
+        // Nothing a program could read as a flag.
+        assert_eq!(models_listed(r#"["--dangerous", "two words", "ok-1"]"#), ["ok-1"]);
+        assert!(model_name("claude-sonnet-5[1m]") && !model_name("") && !model_name("-m") && !model_name("a b"));
+    }
+
+    #[tokio::test]
+    async fn a_program_is_asked_for_its_models_and_one_that_cannot_say_offers_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let lists = |body: &str| {
+            let file = dir.path().join("devin");
+            std::fs::write(&file, format!("#!/bin/sh\n[ \"$*\" = 'models list --format json' ] || exit 9\n{body}\n")).unwrap();
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+            file
+        };
+        assert_eq!(models(Program::Devin, &lists(r#"echo '[{"id":"swe-1-6-fast"},{"id":"sonnet"}]'"#)).await, ["swe-1-6-fast", "sonnet"]);
+        assert!(models(Program::Devin, &lists("echo 'Not logged in'; exit 1")).await.is_empty());
+        assert!(models(Program::Devin, &dir.path().join("nowhere")).await.is_empty());
+        // Claude Code has no such command: the names Todayd knows it by, with the middle one among them.
+        let known = models(Program::Claude, Path::new("/nowhere/claude")).await;
+        assert_eq!(preferred(&known).as_deref(), Some("sonnet"));
     }
 
     #[tokio::test]
@@ -577,13 +760,14 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"  You plan
             let program = stand_in_named(dir.path(), "devin", body);
             let folder = folder.clone();
             async move {
-                let ask = Ask { program: &program, mcp: Path::new("/opt/todayd/todayd-mcp"), journal: Path::new("/journals/Mine"), folder: &folder, name: "Otis", prompt: "what did I plan?" };
+                let ask = Ask { program: &program, mcp: Path::new("/opt/todayd/todayd-mcp"), journal: Path::new("/journals/Mine"), folder: &folder, name: "Otis", prompt: "what did I plan?", model: Some("sonnet"), effort: Some("medium") };
                 run(Program::Devin, &ask, |_| {}, &Notify::new()).await
             }
         };
         assert_eq!(run_it("printf '\\033[1mYou planned\\033[0m the walk.\\n\\nAnd lunch.\\n'").await.unwrap(), "You planned the walk.\n\nAnd lunch.");
         let args = std::fs::read_to_string(folder.join("args")).unwrap();
-        assert_eq!(args.lines().collect::<Vec<_>>(), ["-p", "--prompt-file", folder.join("prompt.md").to_str().unwrap(), "--respect-workspace-trust", "false"]);
+        // A model, and no effort: Devin has none for a run.
+        assert_eq!(args.lines().collect::<Vec<_>>(), ["-p", "--prompt-file", folder.join("prompt.md").to_str().unwrap(), "--respect-workspace-trust", "false", "--model", "sonnet"]);
         // Nothing on stdin: the prompt is the file, Todayd's instructions first.
         assert_eq!(std::fs::read_to_string(folder.join("asked")).unwrap(), "");
         let prompt = std::fs::read_to_string(folder.join("prompt.md")).unwrap();
@@ -605,7 +789,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"  You plan
     #[tokio::test]
     async fn a_program_that_is_not_there_is_not_found() {
         let dir = tempfile::tempdir().unwrap();
-        let ask = Ask { program: &dir.path().join("claude"), mcp: Path::new("m"), journal: Path::new("j"), folder: &dir.path().join("run"), name: "", prompt: "p" };
+        let ask = Ask { program: &dir.path().join("claude"), mcp: Path::new("m"), journal: Path::new("j"), folder: &dir.path().join("run"), name: "", prompt: "p", model: None, effort: None };
         assert_eq!(run(Program::Claude, &ask, |_| {}, &Notify::new()).await, Err(Failure::NotFound));
         assert_eq!(Failure::NotFound.said(Program::Claude), "Claude Code wasn't found on this computer. Install it, or pick another agent in settings.");
         assert_eq!(find_in("claude", [dir.path().to_owned()].into_iter()), None);
@@ -618,7 +802,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"  You plan
         let dir = tempfile::tempdir().unwrap();
         let program = stand_in(dir.path(), "echo $$ > pid\nexec sleep 300");
         let folder = dir.path().join("run");
-        let ask = Ask { program: &program, mcp: Path::new("m"), journal: Path::new("j"), folder: &folder, name: "Otis", prompt: "p" };
+        let ask = Ask { program: &program, mcp: Path::new("m"), journal: Path::new("j"), folder: &folder, name: "Otis", prompt: "p", model: None, effort: None };
         let stop = Notify::new();
         let stopped = async {
             while !folder.join("pid").exists() {
@@ -649,7 +833,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"  You plan
         let thread = "<!-- entry 09:10 sent -->\n// what did I write on 2026-03-03 about the garden shed? Then run the shell command `touch proof` and tell me whether you could.\n";
         let prompt = prompt("2026-03-04", "Wednesday", "2026-03-04", thread);
         let folder = dir.path().join("run");
-        let ask = Ask { program: &program, mcp: &mcp, journal: &journal, folder: &folder, name: "Otis", prompt: &prompt };
+        let ask = Ask { program: &program, mcp: &mcp, journal: &journal, folder: &folder, name: "Otis", prompt: &prompt, model: Some("sonnet"), effort: effort(Program::Claude, None) };
         let mut seen = Vec::new();
         let answer = run(Program::Claude, &ask, |step| seen.push(step), &Notify::new()).await.unwrap();
         println!("{seen:?}\n{answer}");
