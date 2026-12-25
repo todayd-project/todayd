@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
-import { describe, expect, it } from "vitest";
-import { holdScale, isTouchDevice, swipedBack, swipedLeft } from "./device";
+import { describe, expect, it, vi } from "vitest";
+import { holdPlace, holdScale, isTouchDevice, swipedBack, swipedLeft } from "./device";
 
 const at = (clientX: number, clientY: number) => ({ clientX, clientY });
 
@@ -45,5 +45,22 @@ describe("holdScale", () => {
     holdScale(doc);
     holdScale(doc);
     expect(doc.querySelector("meta")?.content).toBe("width=device-width, initial-scale=1.0, maximum-scale=1");
+  });
+});
+
+describe("holdPlace", () => {
+  it("puts the page back when iOS slides it up for the keyboard, and else leaves it", () => {
+    const viewport = Object.assign(new EventTarget(), { offsetTop: 0 });
+    const win = Object.assign(new EventTarget(), { scrollX: 0, scrollY: 0, visualViewport: viewport, scrollTo: vi.fn() });
+    holdPlace(win as unknown as Window);
+    win.dispatchEvent(new Event("scroll"));
+    expect(win.scrollTo).not.toHaveBeenCalled();
+    win.scrollY = 68;
+    win.dispatchEvent(new Event("scroll"));
+    expect(win.scrollTo).toHaveBeenLastCalledWith(0, 0);
+    win.scrollY = 0;
+    viewport.offsetTop = 68;
+    viewport.dispatchEvent(new Event("scroll"));
+    expect(win.scrollTo).toHaveBeenCalledTimes(2);
   });
 });

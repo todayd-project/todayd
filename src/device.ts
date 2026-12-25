@@ -20,6 +20,20 @@ export function holdScale(doc: Document) {
   if (meta && !meta.content.includes("maximum-scale")) meta.content += ", maximum-scale=1";
 }
 
+/**
+ * Keeps the page itself where it is on an iPhone; what is long scrolls inside it. The page already ends at the
+ * keyboard's top (`ios.rs`), and iOS slides it up besides, as if the keyboard lay over the line touched: the date
+ * went off the top, and as much blank room stood between the row of buttons and the keyboard (2026-12-25). The
+ * editor keeps the line being typed in sight by itself (`followWindow`, Editor.tsx).
+ */
+export function holdPlace(win: Window) {
+  const back = () => {
+    if (win.scrollX || win.scrollY || win.visualViewport?.offsetTop) win.scrollTo(0, 0);
+  };
+  win.addEventListener("scroll", back);
+  win.visualViewport?.addEventListener("scroll", back);
+}
+
 /** A window too narrow for two panes side by side (Tailwind's `max-sm`). */
 export const isNarrow = () => window.matchMedia?.("(width < 40rem)").matches ?? false;
 

@@ -3,7 +3,7 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import { Crashed } from "./Crashed";
 import { api } from "./api";
-import { holdScale, isIOS } from "./device";
+import { holdPlace, holdScale, isIOS } from "./device";
 import { watchPresence } from "./present";
 // The app's own fonts, upright and italic (latin, greek, cyrillic,
 // vietnamese; about 1 MB in all): Inter for the text, JetBrains Mono for
@@ -23,7 +23,10 @@ import "./index.css";
 // what I do here, not by the app being open.
 watchPresence(() => void api.podPresent().catch(() => {}));
 
-if (isIOS) holdScale(document);
+if (isIOS) {
+  holdScale(document);
+  holdPlace(window);
+}
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
