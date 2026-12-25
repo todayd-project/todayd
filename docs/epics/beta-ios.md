@@ -84,6 +84,12 @@ A build on TestFlight (`beta-distribution.md`, SHIP-1).
 
 Done when: an invitee installs it from their invitation.
 
+**Releases** (`scripts/ios-release.sh`, 2026-12-25; nothing sent yet): `build` makes the commit checked out and looks it over, `check` has Apple look it over, `upload` sends it after a typed yes. `build --try` signs for the team's own phones and can't be sent. The version is the workspace's; the build is the number of commits, since `tauri ios build --build-number` appends to the version and makes four parts where Apple takes three.
+
+- **Once, by the account's holder**: the app made in App Store Connect with the bundle ID `dev.todayd.app`; an App Store Connect API key (Users and Access, Integrations; the App Manager role), its file at `~/.appstoreconnect/private_keys/AuthKey_<ID>.p8`; and `APPLE_DEVELOPMENT_TEAM`, `APPLE_API_KEY` and `APPLE_API_ISSUER` in `~/.config/todayd/ios/release.env`. None of it goes in the repository.
+- **The privacy manifest** (`gen/apple/todayd_iOS/PrivacyInfo.xcprivacy`) says why the app uses what Apple asks a reason for: the dates and sizes of files, in its own folder and of a file picked to attach. That is all a release uses (`nm -u` on its program); a debug build names more, which a release leaves out. Look again when a dependency is added.
+- **Open**: the encryption question App Store Connect asks of each build (the app seals a journal by itself), and the store's privacy answers. TestFlight isn't for children under 13.
+
 Wave 2:
 
 ### IOS-6 Shared from another app

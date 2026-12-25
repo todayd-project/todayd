@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		010DFAF7F5E4E81E1FBDCF4A /* assets in Resources */ = {isa = PBXBuildFile; fileRef = EFD101A3F9E2B1A33C651A63 /* assets */; };
 		1659D832900F5044ED2555C0 /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 615933CC20428FD4A4D7D598 /* UIKit.framework */; };
+		1D11791238518B1E8DE39E5B /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = D7BBB4B96EC253C13042680A /* PrivacyInfo.xcprivacy */; };
 		21A57EE32051246DFEB561D8 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 750B5BE28E256A3CA7E61D06 /* LaunchScreen.storyboard */; };
 		23B5CB558836821080E64979 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A7D12814217CDEC690F02412 /* Assets.xcassets */; };
 		2840B33865652B2F81DAF5B1 /* CoreGraphics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8D8C94E43A33569CB9AAE30A /* CoreGraphics.framework */; };
@@ -50,11 +51,13 @@
 		A7D12814217CDEC690F02412 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		AAA0EA0667DA75ACB519496E /* private.rs */ = {isa = PBXFileReference; path = private.rs; sourceTree = "<group>"; };
 		B9EBC4C3E728D638524DDA07 /* lib.rs */ = {isa = PBXFileReference; path = lib.rs; sourceTree = "<group>"; };
+		BC57BC100F37A3B849A9D0F9 /* arrivals.rs */ = {isa = PBXFileReference; path = arrivals.rs; sourceTree = "<group>"; };
 		BD71E53AC68915C399E4F7C5 /* links.rs */ = {isa = PBXFileReference; path = links.rs; sourceTree = "<group>"; };
 		C6760CBF04888B837A362918 /* wake.rs */ = {isa = PBXFileReference; path = wake.rs; sourceTree = "<group>"; };
 		CB716978F66FCE929936FC08 /* spelling.rs */ = {isa = PBXFileReference; path = spelling.rs; sourceTree = "<group>"; };
 		D43C73D9F3DD2C85794B4965 /* prefs.rs */ = {isa = PBXFileReference; path = prefs.rs; sourceTree = "<group>"; };
 		D67DD6F1EADAF588A4E33EC8 /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };
+		D7BBB4B96EC253C13042680A /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		EEFC2C3A746BE58E74E8F335 /* Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Security.framework; path = System/Library/Frameworks/Security.framework; sourceTree = SDKROOT; };
 		EFD101A3F9E2B1A33C651A63 /* assets */ = {isa = PBXFileReference; lastKnownFileType = folder; path = assets; sourceTree = SOURCE_ROOT; };
 		F76F4851552E3ABC55E91F81 /* search.rs */ = {isa = PBXFileReference; path = search.rs; sourceTree = "<group>"; };
@@ -133,6 +136,7 @@
 		99AF324A47ABE0727280627F /* src */ = {
 			isa = PBXGroup;
 			children = (
+				BC57BC100F37A3B849A9D0F9 /* arrivals.rs */,
 				8709B13F2AC959E6A199FF42 /* ios.rs */,
 				B9EBC4C3E728D638524DDA07 /* lib.rs */,
 				BD71E53AC68915C399E4F7C5 /* links.rs */,
@@ -161,6 +165,7 @@
 			isa = PBXGroup;
 			children = (
 				98CDB547FF7529A9EE526D15 /* Info.plist */,
+				D7BBB4B96EC253C13042680A /* PrivacyInfo.xcprivacy */,
 				3731B891FC38AB1939507275 /* todayd_iOS.entitlements */,
 			);
 			path = todayd_iOS;
@@ -248,6 +253,7 @@
 			files = (
 				23B5CB558836821080E64979 /* Assets.xcassets in Resources */,
 				21A57EE32051246DFEB561D8 /* LaunchScreen.storyboard in Resources */,
+				1D11791238518B1E8DE39E5B /* PrivacyInfo.xcprivacy in Resources */,
 				010DFAF7F5E4E81E1FBDCF4A /* assets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -314,7 +320,7 @@
 				"LIBRARY_SEARCH_PATHS[arch=arm64]" = "$(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
 				"LIBRARY_SEARCH_PATHS[arch=x86_64]" = "$(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
 				PRODUCT_BUNDLE_IDENTIFIER = dev.todayd.app;
-				PRODUCT_NAME = "Todayd";
+				PRODUCT_NAME = Todayd;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				VALID_ARCHS = arm64;
@@ -464,7 +470,7 @@
 				"LIBRARY_SEARCH_PATHS[arch=arm64]" = "$(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
 				"LIBRARY_SEARCH_PATHS[arch=x86_64]" = "$(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
 				PRODUCT_BUNDLE_IDENTIFIER = dev.todayd.app;
-				PRODUCT_NAME = "Todayd";
+				PRODUCT_NAME = Todayd;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				VALID_ARCHS = arm64;
