@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type LocalAgentSettings as Info } from "./api";
+import { TriggersField } from "./Agent";
 import { errorText } from "./Pairing";
 
 /** Sent on the window when this computer's agent is picked or renamed. */
@@ -22,7 +23,12 @@ const EFFORTS: Record<string, string> = { low: "Low", medium: "Medium", high: "H
  * offered it is empty, the program answers with its own choice, and a line asks me to pick. The effort is shown
  * only for a program that takes one.
  */
-export function LocalAgentSettings(props: { onChange?: () => void }) {
+export function LocalAgentSettings(props: {
+  onChange?: () => void;
+  /** What starts a log that asks it in the open journal, while that journal is this computer's own; with `onTriggers`, shown to change. */
+  triggers?: string[];
+  onTriggers?: (triggers: string[]) => void;
+}) {
   const [info, setInfo] = useState<Info | null>(null);
   const [name, setName] = useState("");
   const [model, setModel] = useState("");
@@ -83,6 +89,19 @@ export function LocalAgentSettings(props: { onChange?: () => void }) {
               onBlur={() => name.trim() !== info.name && void save(info.picked, name)}
             />
           </label>
+          {/* As a pod's agent has it (Agent.tsx): the journal's own words, `//`, its name and Hey until changed. It was
+              missing here, so a journal with no pod could only be asked with the defaults (the developer, 2026-12-25). */}
+          {props.triggers && props.onTriggers && (
+            <>
+              <div className="flex items-center gap-3 pt-2">
+                <span className="flex-1">Ask with</span>
+                <div className="flex w-64 max-w-full">
+                  <TriggersField name={info.name} triggers={props.triggers} onSave={props.onTriggers} />
+                </div>
+              </div>
+              <p className="pt-1 text-xs text-muted">A log that starts with one of these asks {info.name}, in any case. Up to three, for this journal; its name follows a rename.</p>
+            </>
+          )}
           <label className="flex items-center gap-3 pt-2">
             <span className="flex-1">Model</span>
             <input

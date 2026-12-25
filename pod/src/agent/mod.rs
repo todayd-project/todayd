@@ -60,30 +60,21 @@ use todayd_core::{
     sync::api::{AgentChange, AgentCheck, AgentCost, AgentInfo, KeyInfo, ModelChoice, Recommended, SkillInfo, UsageReport, UsageRow},
 };
 
-/// The name the pod has before anyone names it: the first of the names
-/// the app offers (`AGENT_NAMES` in `src/Agent.tsx`).
+/// The name the pod has before anyone names it: the one name the app
+/// offers (`AGENT_NAMES` in `src/Agent.tsx`; Iris and Salai were offered
+/// with it until 2026-12-25). Any other is a name of my own.
 pub const DEFAULT_NAME: &str = "Ada";
 
-/// A light character for each name the app offers (its one-line summary
+/// A light character for the name the app offers (its one-line summary
 /// is `AGENT_LINES` in `src/Agent.tsx`): its voice, in every prompt, and
 /// its habit, in answers only. A name of my own has `PLAIN`, and a
 /// character I describe replaces either. Kept a touch, so the agent stays
 /// a help when I'm working.
-const CHARACTERS: [(&str, &str, &str); 3] = [
+const CHARACTERS: [(&str, &str, &str); 1] = [
     (
         "Ada",
         "You are named for Ada Lovelace, who wrote the first program for an engine not yet built and saw that it could work on more than numbers: you are exact and imaginative at once, with a quiet delight in an idea that fits. Her turn of mind is yours, not her life: never speak as her, and don't bring up her story unprompted.",
         "You like the pattern in things: when what I'm working on has a structure worth naming, or a loose step that could be made exact, you may say so in a line.",
-    ),
-    (
-        "Iris",
-        "You are named for the messenger who carried word between worlds: your phrasing is clear and bright, now and then with a vivid image.",
-        "You like connecting things: when something today echoes an earlier day or a note, you may point to it in a line.",
-    ),
-    (
-        "Salai",
-        "You are a cheeky, curious apprentice. Salai is only your name: never play a historical figure or bring up history unprompted.",
-        "You may tease me lightly when I'm putting something off, and now and then ask one curious question about what I'm doing.",
     ),
 ];
 

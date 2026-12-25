@@ -23,7 +23,9 @@ const TOOLS: [title: string, Icon: LucideIcon, run: Command, keys?: string][] = 
 /**
  * The note's editing tools, shown while the note has the focus: on a phone a
  * row above the keyboard, standing in for Ctrl+Enter and the right-click menu;
- * on the desktop floating over the note's foot. A reply has no button here:
+ * on the desktop floating over the note's foot, no wider than leaves the
+ * New entry button's corner free (in a narrow window it ran under the
+ * button, 2026-12-25; it scrolls sideways there). A reply has no button here:
  * "Reply…" is by the text it answers (entries.ts). Each button cancels its
  * `mousedown`: that is the event that would move the focus out of the note
  * (and on a phone close the keyboard).
@@ -53,7 +55,7 @@ export function EditBar(props: {
       className={
         isPhone
           ? "flex shrink-0 items-center overflow-x-auto border-t border-line bg-panel px-1"
-          : "absolute bottom-8 left-1/2 z-10 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center overflow-x-auto rounded-lg border border-line bg-panel p-1 shadow-lg"
+          : "absolute bottom-8 left-1/2 z-10 flex max-w-[calc(100%-11rem)] -translate-x-1/2 items-center overflow-x-auto rounded-lg border border-line bg-panel p-1 shadow-lg"
       }
       onMouseDown={(e) => e.preventDefault()}
     >

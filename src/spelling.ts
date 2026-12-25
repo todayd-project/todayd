@@ -2,13 +2,15 @@ import type { EditorState, Range } from "@codemirror/state";
 import { syntaxTree } from "@codemirror/language";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import { api } from "./api";
-import { parseMarker } from "./entries";
+import { authorOf, isAgent, parseMarker } from "./entries";
 
 // Spell check (English only): misspelled words in the visible text get a
 // wavy underline. Rust answers for words (spelling.rs); this file decides
 // which words to ask about and draws the result.
 //
-// Not checked: entry header lines, code (inline and blocks), link targets,
+// Not checked: what the agent wrote (its posts and replies: the words are
+// not mine to correct, and the names in them were underlined in red all down
+// a day, 2026-12-25), entry header lines, code (inline and blocks), link targets,
 // bare URLs, image links, HTML comments, and words that are all capitals
 // (IMG), have capitals inside (CodeMirror), contain digits, or touch
 // non-English letters (Hangul, so `AI에게` is skipped whole). The word being
@@ -91,9 +93,20 @@ export function wordsIn(state: EditorState, from: number, to: number): Word[] {
     },
   });
   const words: Word[] = [];
+  // Whose post the stretch starts in: the marker line above it says.
+  let agent = false;
+  for (let n = doc.lineAt(from).number - 1; n >= 1; n--) {
+    const marker = parseMarker(doc.line(n).text);
+    if (marker) {
+      agent = isAgent(authorOf(marker.rest) ?? "");
+      break;
+    }
+  }
   for (let pos = from; pos <= to; ) {
     const line = doc.lineAt(pos);
-    if (!parseMarker(line.text)) {
+    const marker = parseMarker(line.text);
+    if (marker) agent = isAgent(authorOf(marker.rest) ?? "");
+    else if (!agent) {
       for (const m of line.text.matchAll(RUN)) {
         const start = line.from + m.index!;
         const end = start + m[0].length;

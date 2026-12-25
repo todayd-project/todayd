@@ -3060,7 +3060,7 @@ export default function App() {
           closes it. Always there so the dimming fades; it takes no taps while
           the list is shut. */}
       <div
-        className={`absolute inset-0 z-10 bg-black/50 transition-opacity duration-300 sm:hidden ${
+        className={`absolute inset-0 z-10 bg-(--color-scrim) transition-opacity duration-300 sm:hidden ${
           dayList === "closed" ? "pointer-events-none opacity-0" : "opacity-100"
         }`}
         onTouchStart={(e) => (swipeStart.current = e.touches[0])}
@@ -3483,15 +3483,19 @@ export default function App() {
                 {/* The date and the search field centred on each other (the developer,
                     2026-11-08: both on the phone and the desktop; set on the date's baseline
                     first, the field sat high on the phone). */}
-                <div className="flex items-center gap-3">
+                <div className="@container flex items-center gap-3">
                   <h1
+                    // A computer's short title is cut without dots: at its own width to a fraction of a pixel, which
+                    // is where the search field's giving way leaves it, WebKit drew "Friday, Dec …" for a title
+                    // that fits (measured 2026-12-25: the text 221.29px in a box of 221.30).
                     className={`min-w-0 truncate font-bold transition-all duration-200 ${keyboardUp ? "text-sm" : "text-3xl max-sm:text-xl"} ${
                       isToday ? "" : "text-muted"
-                    }`}
+                    } ${isPhone ? "" : "@max-xl:text-clip"}`}
                   >
-                    <span className="max-sm:hidden">{open.title}</span>
-                    {/* A narrow window has little room: "Tuesday, Nov 3". */}
-                    <span className="sm:hidden">{open.title.replace(/, (\w{3})\w*/, ", $1")}</span>
+                    {/* Little room: "Tuesday, Nov 3". By the page's own width as well as the window's: with the
+                        pane pinned, a window of 800px left the page 520 and the month was cut, "Friday, Dece…" (2026-12-25). */}
+                    <span className="max-sm:hidden @max-xl:hidden">{open.title}</span>
+                    <span className="sm:@xl:hidden">{open.title.replace(/, (\w{3})\w*/, ", $1")}</span>
                   </h1>
                   {isToday && <DayEndsSoon date={open.date} dayStart={() => session.current.dayStart} />}
                   {/* A past day's addendum (PD-3): one more thread at its end, open at any

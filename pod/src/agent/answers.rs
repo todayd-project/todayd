@@ -1561,16 +1561,19 @@ mod tests {
     }
 
     #[test]
-    fn a_name_offered_brings_its_character_a_name_of_my_own_the_plain_one_and_mine_wins() {
-        let salai = Ready { name: "Salai".into(), ..ready() };
-        let answer = character(&salai, Role::Thread);
-        assert!(answer.contains("cheeky, curious apprentice") && answer.contains("putting something off"), "{answer}");
-        let section = crate::agent::sections::character_for_test(&salai, "yesterday");
-        assert!(section.contains("cheeky, curious apprentice") && !section.contains("putting something off"), "{section}");
+    fn the_name_offered_brings_its_character_a_name_of_my_own_the_plain_one_and_mine_wins() {
+        let ada = Ready { name: "Ada".into(), ..ready() };
+        let answer = character(&ada, Role::Thread);
+        assert!(answer.contains("named for Ada Lovelace") && answer.contains("pattern in things"), "{answer}");
+        let section = crate::agent::sections::character_for_test(&ada, "yesterday");
+        assert!(section.contains("named for Ada Lovelace") && !section.contains("pattern in things"), "{section}");
         let plain = character(&ready(), Role::Thread);
-        assert!(!plain.contains("apprentice") && plain.contains("warm and plain-spoken") && plain.contains("left undone"), "{plain}");
-        let mine = character(&Ready { character: Some("Dry, a bit grumpy".into()), ..salai }, Role::Thread);
-        assert!(mine.contains("as I described it: \"Dry, a bit grumpy\"") && !mine.contains("apprentice"), "{mine}");
+        assert!(!plain.contains("Lovelace") && plain.contains("warm and plain-spoken") && plain.contains("left undone"), "{plain}");
+        // A name that was offered until 2026-12-25 is a name of my own now.
+        let salai = character(&Ready { name: "Salai".into(), ..ready() }, Role::Thread);
+        assert!(!salai.contains("apprentice") && salai.contains("warm and plain-spoken"), "{salai}");
+        let mine = character(&Ready { character: Some("Dry, a bit grumpy".into()), ..ada }, Role::Thread);
+        assert!(mine.contains("as I described it: \"Dry, a bit grumpy\"") && !mine.contains("Lovelace"), "{mine}");
     }
 
     #[test]

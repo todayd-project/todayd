@@ -54,8 +54,8 @@ const EFFORTS: &str = "local_agent_efforts";
 /// Whether the agent may run Python on this computer (`run_python`, in a
 /// sandbox: `todayd_mcp`'s `python`): off until I turn it on.
 const PYTHON: &str = "local_python";
-/// Its name until I give it one: the one a pod offers.
-const DEFAULT_NAME: &str = "Iris";
+/// Its name until I give it one: the one a pod has (`DEFAULT_NAME` in `pod/src/agent/mod.rs`).
+const DEFAULT_NAME: &str = "Ada";
 
 /// Tries at a write of the day: the editor may save it between our read
 /// and our write (`journal::write_text`, by the file's mtime).

@@ -6378,6 +6378,7 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "flate2",
+ "gtk",
  "image",
  "jni 0.22.4",
  "keyring",

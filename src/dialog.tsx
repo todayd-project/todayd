@@ -92,7 +92,7 @@ export function Dialogs() {
   if (!pending) return null;
   const button = "rounded px-3 py-1";
   return (
-    <div data-ask className={`fixed inset-0 ${LAYER.top} flex items-start justify-center bg-black/50 p-6 pt-32`} onMouseDown={() => answer(false)}>
+    <div data-ask className={`fixed inset-0 ${LAYER.top} flex items-start justify-center bg-(--color-scrim) p-6 pt-32`} onMouseDown={() => answer(false)}>
       <div
         role="alertdialog"
         aria-label={pending.title}
@@ -188,7 +188,7 @@ export function Modal({
 
   return createPortal(
     <UnsavedContext.Provider value={register}>
-      <div data-modal className={`fixed inset-0 ${LAYER.box} flex justify-center bg-black/50 ${className}`} onMouseDown={(e) => void outside(e)}>
+      <div data-modal className={`fixed inset-0 ${LAYER.box} flex justify-center bg-(--color-scrim) ${className}`} onMouseDown={(e) => void outside(e)}>
         {children}
       </div>
     </UnsavedContext.Provider>,

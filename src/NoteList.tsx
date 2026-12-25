@@ -497,24 +497,24 @@ export function NoteList({ notes, pane = NO_PANE, trail = [], onTrail, active, o
           {/* The index shown as a note, for a heading or a line of mine in it: rare, so small and last, in one place at
               every level (the developer, 2026-11-14: on the back row inside an index, at the list's end at the top). */}
           <div className="mt-2 flex items-center">
-            {/* The whole of the notes as one graph (TI-7): on the pen's line and as faint. At the top index only, since it
+            {/* The whole of the notes as one graph (TI-7): on the pen's line and as quiet (less faint since 2026-12-25: at a third they were hard to find). At the top index only, since it
                 is the whole journal's and not the index's shown (the developer, 2026-11-15; first at every level). */}
             {onGraph && atTop && (
               <button
                 title="Show every note as a graph"
                 aria-label="Show the graph of notes"
-                className={`grid shrink-0 place-items-center rounded-full text-muted opacity-35 hover:bg-accent/12 hover:text-fg hover:opacity-100 focus-visible:opacity-100 h-(--row) ${isPhone ? "w-10" : "w-7"}`}
+                className={`grid shrink-0 place-items-center rounded-full text-muted opacity-70 hover:bg-accent/12 hover:text-fg hover:opacity-100 focus-visible:opacity-100 h-(--row) ${isPhone ? "w-10" : "w-7"}`}
                 onClick={onGraph}
               >
                 <GraphIcon size={isPhone ? 18 : 15} />
               </button>
             )}
-            {/* A new index, with the index's other controls and as faint: made far less often than a note (the developer,
+            {/* A new index, with the index's other controls and as quiet: made far less often than a note (the developer,
                 2026-11-29; first beside New note at the top). Its icon is an index row's folder with a plus. */}
             <button
               title={atTop ? "New index: a list of notes and other indexes" : `New index in ${shown?.title ?? "this index"}`}
               aria-label="New index"
-              className={`ml-auto ${rowTool} opacity-35 hover:opacity-100 focus-visible:opacity-100`}
+              className={`ml-auto ${rowTool} opacity-70 hover:opacity-100 focus-visible:opacity-100`}
               onClick={() => setAdding("index")}
             >
               <FolderPlus size={icon} />
@@ -590,7 +590,7 @@ function AsNote({ index, onOpen }: { index: NoteIndex; onOpen: () => void }) {
       title={index.review ? "Changes from another device to review: open it as text" : index.name === TOP_INDEX ? "Open as text, to edit its lines by hand" : "Open as text, to edit its lines by hand or delete it"}
       aria-label={index.review ? `${index.title} has changes to review: open it as text` : `Open ${index.title} as text`}
       // Faint until pointed at (the developer, 2026-11-14: most of the time it isn't needed); plain to see when there is something to review.
-      className={`grid shrink-0 place-items-center rounded-full hover:bg-accent/12 ${index.review ? "text-warning" : "text-muted opacity-35 hover:text-fg hover:opacity-100 focus-visible:opacity-100"} h-(--row) ${isPhone ? "w-10" : "w-7"}`}
+      className={`grid shrink-0 place-items-center rounded-full hover:bg-accent/12 ${index.review ? "text-warning" : "text-muted opacity-70 hover:text-fg hover:opacity-100 focus-visible:opacity-100"} h-(--row) ${isPhone ? "w-10" : "w-7"}`}
       onClick={onOpen}
     >
       <SquarePen size={isPhone ? 18 : 14} />

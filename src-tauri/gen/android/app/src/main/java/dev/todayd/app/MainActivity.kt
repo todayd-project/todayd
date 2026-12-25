@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.view.View
+import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import java.io.File
 import org.json.JSONArray
@@ -16,6 +17,7 @@ import org.json.JSONObject
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 
 class MainActivity : TauriActivity() {
   // Android's word that the default network changed (a tunnel's end, Wi-Fi
@@ -42,6 +44,31 @@ class MainActivity : TauriActivity() {
   // grows or shrinks with no change of its own.
   override fun onWebViewCreate(webView: WebView) {
     webView.settings.textZoom = 100
+    webView.addJavascriptInterface(Bars(), "TodaydBars")
+  }
+
+  // The room the page is kept clear of, behind the system's bars, is the
+  // window's own: it took the phone's dark or light, so a light page on a
+  // dark phone stood between two black bands (seen 2026-12-25, when a new
+  // install became light whatever the phone). The page says its colour and
+  // whether it is dark (`src/prefs.ts`), and the bars' icons follow. It
+  // can do nothing else through this.
+  inner class Bars {
+    @JavascriptInterface
+    fun set(color: String, dark: Boolean) {
+      val parsed = try {
+        android.graphics.Color.parseColor(color)
+      } catch (e: IllegalArgumentException) {
+        return
+      }
+      runOnUiThread {
+        val content = findViewById<View>(android.R.id.content)
+        content.setBackgroundColor(parsed)
+        val bars = WindowInsetsControllerCompat(window, content)
+        bars.isAppearanceLightStatusBars = !dark
+        bars.isAppearanceLightNavigationBars = !dark
+      }
+    }
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {

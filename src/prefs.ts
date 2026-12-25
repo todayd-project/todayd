@@ -18,6 +18,14 @@ const DEFAULTS: Prefs = { text_size: 16, theme: "system", palette: "paper", sect
 /** Matches when the desktop asks for a dark look (GTK's dark preference on Linux). */
 const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
 
+/** A colour of the page as Android reads one, `#rrggbb`; `null` for anything else, and the bands are left as they are. Exported for checks. */
+export function barColor(css: string): string | null {
+  const value = css.trim().toLowerCase();
+  if (/^#[0-9a-f]{6}$/.test(value)) return value;
+  const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/.exec(value);
+  return short ? `#${short[1]}${short[1]}${short[2]}${short[2]}${short[3]}${short[3]}` : null;
+}
+
 /**
  * A React hook: loads the preferences, keeps the page styled to match, and
  * returns them with a setter that saves one and applies it at once. `dark`
@@ -56,6 +64,10 @@ export function usePrefs(onError: (e: unknown) => void) {
     if (isPhone) {
       root.style.setProperty("--spacing", "4px");
       root.style.setProperty("--row", "32px");
+      // The bands behind the phone's own bars take the page's colour (`MainActivity.kt`, `Bars`).
+      const bars = (window as { TodaydBars?: { set(color: string, dark: boolean): void } }).TodaydBars;
+      const color = barColor(getComputedStyle(root).getPropertyValue("--color-bg"));
+      if (bars && color) bars.set(color, dark);
     }
   }, [dark, prefs.palette, prefs.text_size]);
 

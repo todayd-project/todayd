@@ -38,4 +38,14 @@ describe("the spelling underlines", () => {
     views.push(v2);
     await vi.waitFor(() => expect(v2.contentDOM.querySelector(".cm-misspelled")?.textContent).toBe("teh"));
   });
+
+  it("leaves the agent's words alone, and takes mine up again after them", async () => {
+    const { wordsIn } = await import("./spelling");
+    const doc = '<!-- entry 07:00 -->\nteh question\n<!-- reply 07:01 by a1 "Juno" -->\nteh answer\n\nmore of teh answer\n<!-- reply 07:02 -->\nteh thanks\n';
+    const state = EditorState.create({ doc });
+    expect(wordsIn(state, 0, doc.length).map((w) => w.text)).toEqual(["teh", "question", "teh", "thanks"]);
+    // A stretch that starts inside the agent's reply (a viewport's does): still its words.
+    const inside = doc.indexOf("more of");
+    expect(wordsIn(state, inside, doc.length).map((w) => w.text)).toEqual(["teh", "thanks"]);
+  });
 });

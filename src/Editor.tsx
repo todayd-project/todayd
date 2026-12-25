@@ -25,6 +25,7 @@ import { hideMarkup, markLinkKinds, OPEN_LINK_EVENT, setTriggers } from "./marku
 import { whenOnline } from "./online";
 import { inTable, tables } from "./tables";
 import { copyLabel, copyLinkAt, headingAt, linkHome, pasteFromRoot } from "./copylink";
+import { emptyDay } from "./emptyday";
 import { selectedText } from "./comment";
 import { openContextMenu } from "./ContextMenu";
 import { postMenu } from "./postmenu";
@@ -191,11 +192,12 @@ const theme = EditorView.theme(
     // their left, in the links' blue rather than the accent.
     // A writer's name larger than the header's time: it says whose words follow.
     ".cm-entry-author": { fontWeight: "600", fontSize: "1.2em", color: "var(--color-fg)" },
-    ".cm-agent-header .cm-entry-author": { color: "var(--color-link)" },
+    // The agent's name is in the text's own colour, as mine is: in the links' blue it made that
+    // colour mean two things on a page of links (2026-12-25). Its line at the left keeps it.
     ".cm-agent-header, .cm-agent-line": { borderLeftColor: "color-mix(in srgb, var(--color-link) 45%, var(--color-line))" },
-    ".cm-agent-line": { backgroundColor: "color-mix(in srgb, var(--color-link) 5%, transparent)" },
-    // An entry the agent posted (the post skill): its tint, without a thread's indent.
-    ".cm-agent-entry-line": { backgroundColor: "color-mix(in srgb, var(--color-link) 5%, transparent)" },
+    // No fill behind the agent's words, in a thread or in an entry it posted (the post
+    // skill): its name and the line at a reply's left say whose they are. A tint behind
+    // every line made a long day a wall of slabs (2026-12-25; a reminder keeps its own).
     // A reminder come due (entries.ts): the accent instead of the agent's blue,
     // a bar at its left, and a bell with the word in its header.
     ".cm-agent-entry-line.cm-reminder-line": {
@@ -606,7 +608,9 @@ const theme = EditorView.theme(
     // The "new" header above the empty line where a new entry is written (entries.ts).
     ".cm-new-label": { color: "var(--color-accent)" },
     // The time in a muted accent: a warm mark for each entry, quieter than the text.
-    ".cm-entry-time": { fontWeight: "600", fontVariantNumeric: "tabular-nums", color: "var(--color-accent)", whiteSpace: "nowrap", flexShrink: "0" },
+    // The quiet text's colour, not the accent: a day has a time on every entry and reply,
+    // and in the accent they were the page's loudest thing (2026-12-25).
+    ".cm-entry-time": { fontWeight: "600", fontVariantNumeric: "tabular-nums", color: "var(--color-muted)", whiteSpace: "nowrap", flexShrink: "0" },
     // Copy link's word, where the time was for a moment (copylink.ts); a note's line, a moment's tint.
     ".cm-link-copied": { fontWeight: "500" },
     ".cm-link-copied-line": { backgroundColor: "color-mix(in srgb, var(--color-accent) 15%, transparent)", transition: "background-color 0.3s" },
@@ -794,7 +798,19 @@ const theme = EditorView.theme(
     // opened the link even while writing (the developer, from the phone, 2026-12-09). A tap on it goes to
     // the text under it, where it counts as the link's words (`drawnAt` in links.ts): it opens the link
     // by the words' own rule, while reading.
-    ".cm-link-kind": { display: "inline-flex", verticalAlign: "-0.05em", marginLeft: "0.25em", color: "color-mix(in srgb, var(--color-link) 80%, transparent)", cursor: "pointer", ...(isPhone ? { pointerEvents: "none" } : {}) },
+    // Where a link goes (markup.ts). On a phone, after the words and always there. On a
+    // computer it takes no room in the line and is drawn only while the pointer is in its
+    // paragraph, small and raised at the link's end as a footnote's mark is: three kinds
+    // of icon after the links of a sentence were noise in running text (2026-12-25).
+    ".cm-link-kind": isPhone
+      ? { display: "inline-flex", verticalAlign: "-0.05em", marginLeft: "0.25em", color: "color-mix(in srgb, var(--color-link) 80%, transparent)", cursor: "pointer", pointerEvents: "none" }
+      : { display: "inline-block", position: "relative", width: "0", height: "0", color: "color-mix(in srgb, var(--color-link) 80%, transparent)", cursor: "pointer" },
+    ...(isPhone
+      ? {}
+      : {
+          ".cm-link-kind svg": { position: "absolute", left: "1px", bottom: "0.5em", width: "0.7em", height: "0.7em", padding: "2px", boxSizing: "content-box", opacity: "0", transition: "opacity 120ms" },
+          ".cm-line:hover .cm-link-kind svg": { opacity: "1" },
+        }),
     ".cm-link-kind:hover": { color: "var(--color-link)" },
     // A request's `//` (markup.ts): a sparkle in the agent's blue.
     ".cm-md-ask": { display: "inline-flex", verticalAlign: "-0.1em", marginRight: "0.35em", color: "var(--color-link)" },
@@ -1381,6 +1397,8 @@ export function Editor({
               // A post's link, to copy (copylink.ts); on a phone, a long press on its header (postmenu.ts).
               // Not a post of a note's thread: no link opens one yet.
               threadsOf !== undefined ? [] : linkHome.of({ day: date }),
+              // An empty day says what goes there (emptyday.ts); a note's thread has its own word.
+              threadsOf !== undefined ? [] : emptyDay,
               postMenu(onError),
               openNoteFacet.of((name) => openNoteRef.current?.(name)),
               noteDotMenuFacet.of((note, created, at) => noteDotMenuRef.current?.(note, created, at)),

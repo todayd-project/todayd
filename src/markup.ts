@@ -57,6 +57,9 @@ const gone = Decoration.replace({});
  */
 export const setTriggers = StateEffect.define<string[]>();
 
+/** What starts a post that asks the agent, as last given; none before it is. */
+export const askTriggers = (state: EditorState): string[] => state.field(triggersField, false) ?? [];
+
 const triggersField = StateField.define<string[]>({
   create: () => ["//", "Hey"],
   update: (value, tr) => tr.effects.reduce((v, e) => (e.is(setTriggers) ? e.value : v), value),
@@ -235,13 +238,13 @@ class ContextWidget extends WidgetType {
 /** Lucide's "book-open", the mark of an article read in the app. */
 export const BOOK_OPEN = '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>';
 
-/** Lucide's icons for where a link goes: the left pane's tabs' (notebook-pen, layers, bell-dot), and a globe for the web. */
+/** Lucide's icons for where a link goes: the left pane's tabs' (notebook-pen, file-text, bell-dot), and a globe for the web. */
 const KIND_ICONS: Record<LinkKind, { icon: string; title: string }> = {
   day: {
     title: "A day's log",
     icon: NOTEBOOK_PEN,
   },
-  note: { title: "A note", icon: '<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/>' },
+  note: { title: "A note", icon: '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>' },
   reminders: {
     title: "A reminder list",
     icon: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M11.68 2.009A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673c-.824-.85-1.678-1.731-2.21-3.348"/><circle cx="18" cy="5" r="3"/>',

@@ -41,7 +41,7 @@
   /* Editor colours (Editor.tsx). */
   --color-selection: #4f3d2c;
   --color-code: #a9c99b;
-  /* Links, images' and the web's: apart from the accent of times and headings. */
+  /* Links, images' and the web's: apart from the accent of headings and the chosen row. */
   --color-link: #7fa3e0;
   /* A note's chat: apart from the document's text beside it (the
      developer's finding, 2026-11-09). */
@@ -88,6 +88,10 @@
   /* The day list's line between weeks (DayList.tsx): a neutral grey, a step
      brighter than the neutral section colour so it reads on the panel. */
   --color-week-line: #7c7c79;
+  /* What dims the page behind a box over it (dialog.tsx). Black at half on
+     a dark page; a quarter on a light one, where half turned the whole
+     page a muddy grey (2026-12-25). */
+  --color-scrim: rgb(0 0 0 / 0.5);
 }
 
 :root[data-theme="light"] {
@@ -104,14 +108,20 @@
   --color-section-orange: #d47f45;
   --color-section-pink: #d07aa8;
   --color-week-line: #a8a8a5;
+  --color-scrim: rgb(0 0 0 / 0.25);
 }
 
 /* 3. The colour sets. Sunrise is the one a page starts with: its dark
    values are part 1 and its light block names no set, so the other sets'
-   blocks, which name theirs, win over it. */
+   blocks, which name theirs, win over it.
+
+   Each block also holds for an element that names a set inside the page
+   (`data-palette` on it): settings draws each set's swatch in the set's own
+   colours that way, with no colour written there (2026-12-25). */
 
 /* Sunrise, light. */
-:root[data-theme="light"] {
+:root[data-theme="light"],
+:root[data-theme="light"] [data-palette="sunrise"] {
   --color-bg: #fcf9f4;
   --color-panel: #f4efe7;
   --color-line: #e4ddd2;
@@ -129,8 +139,28 @@
   --color-search-hit: #f7e3a1;
 }
 
+/* Sunrise, dark, on an element inside a page of another set: part 1's values again. */
+:root[data-theme="dark"] [data-palette="sunrise"] {
+  --color-bg: #1d1a17;
+  --color-panel: #27231f;
+  --color-line: #3b352f;
+  --color-hover: #342e29;
+  --color-fg: #ebe5dc;
+  --color-muted: #a1978b;
+  --color-accent: #f19e54;
+  --color-danger: #e5645f;
+  --color-selection: #4f3d2c;
+  --color-code: #a9c99b;
+  --color-link: #7fa3e0;
+  --color-chat: #c3cfdc;
+  --color-warning: #e5a54b;
+  --color-misspelled: #e06c75;
+  --color-search-hit: #5e5124;
+}
+
 /* Dusk: purple-tinted greys and an orchid accent (2026-11-22). */
-:root[data-palette="dusk"][data-theme="dark"] {
+:root[data-palette="dusk"][data-theme="dark"],
+:root[data-theme="dark"] [data-palette="dusk"] {
   --color-bg: #1b1820;
   --color-panel: #25212c;
   --color-line: #3a3344;
@@ -148,7 +178,8 @@
   --color-search-hit: #5e5124;
 }
 
-:root[data-palette="dusk"][data-theme="light"] {
+:root[data-palette="dusk"][data-theme="light"],
+:root[data-theme="light"] [data-palette="dusk"] {
   --color-bg: #faf8fc;
   --color-panel: #f1edf5;
   --color-line: #e0d9e8;
@@ -168,7 +199,8 @@
 
 /* Slate: cool blue-greys and a teal accent; links a periwinkle, apart from
    the teal, and the chat a warm grey, apart from the cool text (2026-11-22). */
-:root[data-palette="slate"][data-theme="dark"] {
+:root[data-palette="slate"][data-theme="dark"],
+:root[data-theme="dark"] [data-palette="slate"] {
   --color-bg: #171b1f;
   --color-panel: #1f252b;
   --color-line: #313a42;
@@ -186,7 +218,8 @@
   --color-search-hit: #5e5124;
 }
 
-:root[data-palette="slate"][data-theme="light"] {
+:root[data-palette="slate"][data-theme="light"],
+:root[data-theme="light"] [data-palette="slate"] {
   --color-bg: #f7f9fa;
   --color-panel: #edf1f3;
   --color-line: #d9e0e5;
@@ -207,7 +240,8 @@
 /* Sky: blue-tinted greys and a bright sky-blue accent; links a violet,
    apart from the blue (2026-12-07, in Moss's place: the developer found its
    green too green and dark). */
-:root[data-palette="sky"][data-theme="dark"] {
+:root[data-palette="sky"][data-theme="dark"],
+:root[data-theme="dark"] [data-palette="sky"] {
   --color-bg: #171a1f;
   --color-panel: #1f242b;
   --color-line: #323a45;
@@ -225,7 +259,8 @@
   --color-search-hit: #5e5124;
 }
 
-:root[data-palette="sky"][data-theme="light"] {
+:root[data-palette="sky"][data-theme="light"],
+:root[data-theme="light"] [data-palette="sky"] {
   --color-bg: #f7fafd;
   --color-panel: #edf3f9;
   --color-line: #d8e2ec;
@@ -243,16 +278,20 @@
   --color-search-hit: #f7e3a1;
 }
 
-/* Paper: neutral greys, near black and white, and one ink, a blue; links a
-   teal, apart from it. (A red ink was thought of first: a reminder past its
-   time is red.) (2026-11-22) */
-:root[data-palette="paper"][data-theme="dark"] {
-  --color-bg: #191919;
-  --color-panel: #222222;
-  --color-line: #363636;
-  --color-hover: #2e2e2e;
-  --color-fg: #e8e8e6;
-  --color-muted: #9a9a97;
+/* Paper: greys near black and white, and one ink, a blue; links a teal,
+   apart from it. (A red ink was thought of first: a reminder past its time
+   is red.) (2026-11-22) The greys lean a little warm and stop short of
+   pure white and black, the page an off-white and the ink a dark grey:
+   white with near-black ink read as stark, and the dark look as a code
+   editor's (2026-12-25, the set a new install starts with). */
+:root[data-palette="paper"][data-theme="dark"],
+:root[data-theme="dark"] [data-palette="paper"] {
+  --color-bg: #1f1e1d;
+  --color-panel: #272625;
+  --color-line: #3a3937;
+  --color-hover: #32312f;
+  --color-fg: #dcdad6;
+  --color-muted: #9c9a95;
   --color-accent: #8fb0f5;
   --color-danger: #e5645f;
   --color-selection: #2f3f5c;
@@ -264,14 +303,15 @@
   --color-search-hit: #5e5124;
 }
 
-:root[data-palette="paper"][data-theme="light"] {
-  --color-bg: #ffffff;
-  --color-panel: #f5f5f4;
-  --color-line: #e2e2e0;
-  --color-hover: #ebebe9;
-  --color-fg: #1f1f1e;
-  --color-muted: #6b6b68;
-  --color-accent: #2f55b8;
+:root[data-palette="paper"][data-theme="light"],
+:root[data-theme="light"] [data-palette="paper"] {
+  --color-bg: #fbfaf8;
+  --color-panel: #f3f1ed;
+  --color-line: #e3e0da;
+  --color-hover: #eae7e1;
+  --color-fg: #2a2927;
+  --color-muted: #6e6b66;
+  --color-accent: #3566d6;
   --color-danger: #c4382f;
   --color-selection: #d6e2fb;
   --color-code: #4b7a40;

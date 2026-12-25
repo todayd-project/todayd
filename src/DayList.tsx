@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { BellDot, BookOpen, CalendarDays, ChevronDown, Layers, NotebookPen, Pin, Settings, X } from "lucide-react";
+import { BellDot, BookOpen, CalendarDays, ChevronDown, FileText, NotebookPen, Pin, Settings, Sun, X } from "lucide-react";
 import { DatePicker, weekOffset, type PickerView, type WeekStart } from "./DatePicker";
 import { listTitle, type Day, type JournalInfo, type ReminderList, type Note, type RecentNote, type NotesPane } from "./api";
 import { NoteList, type NoteStart, newIn } from "./NoteList";
@@ -286,7 +286,7 @@ export function DayList({ journal, today, weekStart, activeDate, onOpen, onOpenS
           <button
             title={pinned ? "Unpin: let the pane hide by itself" : "Pin: keep the pane open"}
             aria-pressed={pinned}
-            className={`rounded-full p-1 hover:bg-accent/12 hover:text-fg ${pinned ? "text-accent" : ""}`}
+            className="rounded-full p-1 hover:bg-accent/12 hover:text-fg"
             onClick={onPin}
           >
             <Pin size={16} className={pinned ? "fill-current" : ""} />
@@ -337,7 +337,7 @@ export function DayList({ journal, today, weekStart, activeDate, onOpen, onOpenS
         >
           <div className="flex items-center gap-1">
             <Row active={activeDate === today} onClick={() => onOpen(today)}>
-              <span className="size-2 shrink-0 rounded-full bg-accent" />
+              <Sun size={isPhone ? 16 : 14} className="shrink-0 text-accent" aria-hidden />
               <span className="font-semibold text-fg">Today</span>
             </Row>
             {/* The date picker, at the open day's year: by Today, where the pointer is, now that a month's name folds it. On a computer its box is ready for a typed date (no keyboard coming up, as on a phone). */}
@@ -419,7 +419,7 @@ function PaneTabs({ tab, onTab, today, overdue, toCheck }: { tab: PaneTab; onTab
       aria-selected={tab === id}
       // A phone: the icon over its word, a bar for the thumb. The desktop: one short line, the icon beside its word, the whole tab the pill.
       className={`group flex items-center justify-center ${
-        isPhone ? "h-16 flex-1 flex-col gap-0.5 text-[0.8125rem]" : `h-7 flex-auto gap-1.5 rounded-full px-2 text-[0.8125rem] ${tab === id ? "bg-accent/20" : "hover:bg-accent/12"}`
+        isPhone ? "h-16 flex-1 flex-col gap-0.5 text-[0.8125rem]" : `h-7 min-w-0 flex-auto gap-1 rounded-full px-1.5 text-[0.8125rem] ${tab === id ? "bg-accent/20" : "hover:bg-accent/12"}`
       } ${tab === id ? "font-semibold text-fg" : "text-muted hover:text-fg"}`}
       onClick={() => onTab(id)}
     >
@@ -430,7 +430,7 @@ function PaneTabs({ tab, onTab, today, overdue, toCheck }: { tab: PaneTab; onTab
         }`}
       >
         {icon}
-        {count > 0 && (
+        {isPhone && count > 0 && (
           <span
             aria-label={`${count} ${counted}`}
             className={`absolute rounded-full px-1 font-semibold text-bg tabular-nums ${
@@ -442,13 +442,21 @@ function PaneTabs({ tab, onTab, today, overdue, toCheck }: { tab: PaneTab; onTab
         )}
       </span>
       {label}
+      {/* A computer: the count after the word, a plain number in the accent (red when some are past). At the
+          icon's corner it lay over the word's first letters and read as a glitch (2026-12-25); a phone, whose
+          icon stands over its word, keeps it there. */}
+      {!isPhone && count > 0 && (
+        <span aria-label={`${count} ${counted}`} className={`-ml-0.5 text-xs font-semibold tabular-nums ${urgent ? "text-danger" : "text-accent"}`}>
+          {count}
+        </span>
+      )}
     </button>
   );
   return (
     // In the page's colour, not the list's, so the tabs read apart from the days.
-    <div role="tablist" className={`flex shrink-0 gap-1 border-line bg-bg ${isPhone ? "border-t p-1.5" : "border-b px-1.5 py-1"}`}>
+    <div role="tablist" className={`flex shrink-0 border-line bg-bg ${isPhone ? "gap-1" : "gap-0.5"} ${isPhone ? "border-t p-1.5" : "border-b px-1 py-1"}`}>
       {item("days", "Days", <NotebookPen size={isPhone ? 24 : 15} />)}
-      {item("notes", "Notes", <Layers size={isPhone ? 24 : 15} />, toCheck, toCheck === 1 ? "note with new logs" : "notes with new logs")}
+      {item("notes", "Notes", <FileText size={isPhone ? 24 : 15} />, toCheck, toCheck === 1 ? "note with new logs" : "notes with new logs")}
       {item("reminders", "Reminders", <BellDot size={isPhone ? 24 : 15} />, today, "due now or soon", overdue)}
     </div>
   );
@@ -567,7 +575,7 @@ function Row(props: { active: boolean; onClick: () => void; onHold?: () => void;
  */
 function JournalName({ journal, onSwitch, onForget }: Pick<Props, "journal" | "onSwitch" | "onForget">) {
   const name = (
-    <span className={`truncate font-semibold text-fg ${isPhone ? "text-lg" : ""}`} title={journal.root}>
+    <span className={`truncate font-semibold text-fg ${isPhone ? "text-lg" : ""}`}>
       {journal.name}
     </span>
   );

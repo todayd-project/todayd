@@ -83,7 +83,9 @@ export function JournalMenu({
     <div ref={box} className={`flex min-w-0 ${menuClassName ? "" : "relative"}`} onKeyDown={onKeyDown}>
       <button
         className={`flex min-w-0 items-center gap-1 rounded-full px-1 py-0.5 hover:bg-accent/12 ${buttonClassName}`}
-        title="Switch journal"
+        // Not while its menu is open: the tip lay over the menu's first row (2026-12-25). A journal's path is each row's.
+        title={open ? undefined : "Switch journal"}
+        aria-label="Switch journal"
         aria-expanded={open}
         onClick={() => {
           if (!open) void load();
@@ -104,7 +106,7 @@ export function JournalMenu({
               <button
                 key={k.path}
                 data-journal
-                title={k.path}
+                // No tip with its path: it stayed over the pane after the row was chosen and the menu gone (2026-12-25).
                 className={row}
                 onClick={() => {
                   setOpen(false);

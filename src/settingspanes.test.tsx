@@ -56,7 +56,7 @@ let root: Root;
 const prefs: Prefs = { text_size: 16, theme: "system" } as Prefs;
 const none = () => {};
 
-async function open(over: { settings?: unknown; onEditTemplate?: (name: string) => void } = {}) {
+async function open(over: { settings?: unknown; onEditTemplate?: (name: string) => void; update?: boolean } = {}) {
   await act(async () =>
     root.render(
       <Settings
@@ -80,11 +80,12 @@ async function open(over: { settings?: unknown; onEditTemplate?: (name: string) 
         onJournalClosed={none}
         onSync={pending as never}
         onClose={none}
+        {...(over.update ? { update: { current: "0.3.0", step: "idle", version: null } as never, updateActions: { check: none, install: none, notes: none, restart: none } as never } : {})}
       />,
     ),
   );
 }
-const tabs = () => [...document.querySelectorAll('nav[aria-label="Sections"] button')].map((b) => b.textContent);
+const tabs = () => [...document.querySelectorAll('nav[aria-label="Sections"] button:not([data-pane-group])')].map((b) => b.textContent);
 const shown = () => [...document.querySelectorAll("[data-pane]")].filter((p) => !p.classList.contains("hidden")).map((p) => p.getAttribute("data-pane"));
 async function pick(title: string) {
   const tab = [...document.querySelectorAll('nav[aria-label="Sections"] button')].find((b) => b.textContent === title) as HTMLElement;
@@ -106,6 +107,15 @@ const aPod = { address: "https://pod.example", name: "pod.example", device: "des
 const headings = () => [...document.querySelectorAll("[data-pane-group]")].map((p) => p.textContent);
 
 describe("settings' sections", () => {
+  // First: no section has been picked yet in this window (`lastPane`).
+  it("open in the open journal's group, with both", async () => {
+    phone = false;
+    has = { known: [local("Garden log"), podded("My Journal", true)], device: aPod };
+    await open();
+    expect(shown()).toEqual(["pod"]);
+    expect(tabs()).toEqual(["Pod", "Journals", "Day", "Agent", "Tools", "Appearance"]);
+  });
+
   it("are a flat list with local journals only", async () => {
     phone = false;
     has = { known: [local("My Journal", true)], device: null };
@@ -123,12 +133,50 @@ describe("settings' sections", () => {
     expect(headings()).toEqual([]);
   });
 
-  it("are in two groups with both, each under its heading, Appearance outside them", async () => {
+  it("are in two groups with both, one open at a time, Appearance outside them", async () => {
     phone = false;
     has = { known: [local("Garden log", true), podded("My Journal")], device: aPod };
     await open();
-    expect(tabs()).toEqual(["Journals", "Day", "Agent", "Tools", "Pod", "Journals", "Day", "Agent", "Tools", "Appearance"]);
     expect(headings()).toEqual(["This computer", "The pod"]);
+    // The group of the section shown is open; the other is its name alone.
+    expect(tabs()).toEqual(["Journals", "Day", "Agent", "Tools", "Appearance"]);
+    const heading = (name: string) => [...document.querySelectorAll<HTMLElement>("[data-pane-group]")].find((b) => b.textContent === name)!;
+    await act(async () => heading("The pod").click());
+    expect(tabs()).toEqual(["Pod", "Journals", "Day", "Agent", "Tools", "Appearance"]);
+    expect(shown()).toEqual(["pod"]);
+    // Appearance leaves the group that was open as it is.
+    await pick("Appearance");
+    expect(tabs()).toEqual(["Pod", "Journals", "Day", "Agent", "Tools", "Appearance"]);
+    expect(heading("The pod").getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("shows the app's version and its update on a computer, not on a phone: a phone's app isn't updated from here", async () => {
+    phone = false;
+    has = { known: [local("My Journal", true)], device: null };
+    await open({ update: true });
+    expect(document.querySelector("[data-update-row]")?.textContent).toContain("Check for updates");
+    await act(async () => root.unmount());
+    document.body.innerHTML = "";
+    const host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    phone = true;
+    await open({ update: true });
+    expect(document.querySelector("[data-update-row]")).toBeNull();
+  });
+
+  it("offers the theme, the colours and the clock as choices in view, each applied at a click", async () => {
+    phone = false;
+    has = { known: [local("My Journal", true)], device: null };
+    await open();
+    await pick("Appearance");
+    const group = (name: string) => [...document.querySelectorAll(`[data-pane="appearance"] [role="radiogroup"][aria-label="${name}"] [role="radio"]`)] as HTMLElement[];
+    expect(group("Theme").map((b) => b.textContent)).toEqual(["Light", "Dark", "Same as the desktop"]);
+    expect(group("Colours").map((b) => b.textContent)).toEqual(["Paper", "Sunrise", "Dusk", "Slate", "Sky"]);
+    // Each colour set is drawn in its own colours.
+    expect(group("Colours").map((b) => b.getAttribute("data-palette"))).toEqual(["paper", "sunrise", "dusk", "slate", "sky"]);
+    expect(group("Clock").map((b) => b.textContent)).toEqual(["17:00", "5:00 pm"]);
+    expect(document.querySelector('[data-pane="appearance"] select[class]')?.closest("label")?.textContent).toContain("Text size");
   });
 
   it("show the pod's group, Pod alone, once I ask to connect to one", async () => {
@@ -137,7 +185,8 @@ describe("settings' sections", () => {
     await open();
     const connect = [...document.querySelectorAll('[data-pane="journals"] button')].find((b) => b.textContent === "Connect to a pod…") as HTMLElement;
     await act(async () => connect.click());
-    expect(tabs()).toEqual(["Journals", "Day", "Agent", "Tools", "Pod", "Appearance"]);
+    // The pod's group is the open one now, this computer's its name alone.
+    expect(tabs()).toEqual(["Pod", "Appearance"]);
     expect(headings()).toEqual(["This computer", "The pod"]);
     expect(shown()).toContain("pod");
   });

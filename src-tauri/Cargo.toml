@@ -72,3 +72,6 @@ tempfile.workspace = true
 # The webview's CORS allowlist, which lets journal:// images load (lib.rs).
 # The same crate and version wry already builds against.
 webkit2gtk = { version = "2.0", features = ["v2_34"] }
+# This program's GTK theme, which a `<select>`'s list is drawn in (lib.rs, `system_theme`).
+# The same crate and version tao already builds against.
+gtk = "0.18"

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { buttonClass, codeHint, errorText, journalWhere, PairForm, shortTime } from "./Pairing";
 import { SharedNotes } from "./NoteShare";
-import { LoaderCircle, X } from "lucide-react";
+import { ChevronRight, LoaderCircle, X } from "lucide-react";
 import { ask, Modal, useUnsaved } from "./dialog";
 import { isPhone } from "./device";
 import { StorageSettings } from "./Storage";
@@ -37,17 +37,17 @@ const HOURS = Array.from({ length: 24 }, (_, h) => h);
 /** Text sizes offered for the note, in pixels (prefs.rs accepts 12 to 28). */
 const TEXT_SIZES = [12, 13, 14, 15, 16, 17, 18, 20, 22, 24, 26, 28];
 const THEMES: [Prefs["theme"], string][] = [
-  ["system", isPhone ? "Same as the phone" : "Same as the desktop"],
-  ["dark", "Dark"],
   ["light", "Light"],
+  ["dark", "Dark"],
+  ["system", isPhone ? "Same as the phone" : "Same as the desktop"],
 ];
 /** The colour sets (colors.css; `PALETTES` in prefs.rs), each with a dark and a light look. */
-const PALETTES: [Prefs["palette"], string][] = [
-  ["sunrise", "Sunrise (warm, apricot)"],
-  ["dusk", "Dusk (purple, orchid)"],
-  ["slate", "Slate (cool, teal)"],
-  ["sky", "Sky (blue)"],
-  ["paper", "Paper (plain, blue ink)"],
+const PALETTES: [value: Prefs["palette"], name: string, said: string][] = [
+  ["paper", "Paper", "Plain, blue ink"],
+  ["sunrise", "Sunrise", "Warm, apricot"],
+  ["dusk", "Dusk", "Purple, orchid"],
+  ["slate", "Slate", "Cool, teal"],
+  ["sky", "Sky", "Blue"],
 ];
 
 const hourText = (h: number) => `${String(h).padStart(2, "0")}:00${h === 0 ? " (midnight)" : ""}`;
@@ -75,8 +75,8 @@ export function paneGroups(local: boolean, pod: boolean | "joining", phone: bool
   groups.push(["", [["appearance", "Appearance"]]]);
   return groups;
 }
-/** The section last shown, for the next time settings opens in this window. */
-let lastPane: Pane = "journals";
+/** The section last shown, for the next time settings opens in this window; `null` before any was picked. */
+let lastPane: Pane | null = null;
 
 const WEEKDAYS: JournalSettings["week_start"][] = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 const capitalized = (s: string) => s[0].toUpperCase() + s.slice(1);
@@ -165,7 +165,7 @@ export function Settings({
   };
   const panel = useRef<HTMLDivElement>(null);
   // The section shown on a computer.
-  const [pane, setPane_] = useState<Pane>(section === "join" ? "pod" : section === "tools" ? "tools" : lastPane);
+  const [pane, setPane_] = useState<Pane | null>(section === "join" ? "pod" : section === "tools" ? "tools" : lastPane);
   const setPane = (to: Pane) => {
     lastPane = to;
     setPane_(to);
@@ -209,7 +209,9 @@ export function Settings({
   const loaded = known !== null && device !== undefined;
   const groups = loaded ? paneGroups(locals.length > 0 || !openOnPod || hasPod !== true, hasPod, isPhone) : [];
   const both = groups.length === 3;
-  const shown: Pane | null = !loaded ? null : groups.some(([, panes]) => panes.some(([id]) => id === pane)) ? pane : groups[0][1][0][0];
+  // The section picked, while it is listed; before any was, the first of the open journal's group: with a
+  // pod's journal open, settings opened on this computer's journals, the other group (2026-12-25).
+  const shown: Pane | null = !loaded ? null : pane !== null && groups.some(([, panes]) => panes.some(([id]) => id === pane)) ? pane : groups[both && openOnPod ? 1 : 0][1][0][0];
   // A section stays in the page while another shows, hidden, so a half-typed field in it isn't lost and
   // what it asked the pod isn't asked again.
   const paneClass = (id: Pane) => (id === shown ? "empty:hidden" : "hidden");
@@ -217,6 +219,13 @@ export function Settings({
   const [phoneGroup, setPhoneGroup] = useState(0);
   const tabGroup = both ? (shown === "appearance" ? phoneGroup : groups.findIndex(([, panes]) => panes.some(([id]) => id === shown))) : 0;
   const tabs = both ? [...groups[tabGroup][1], ...groups[2][1]] : groups.flatMap(([, panes]) => panes);
+  // A computer with both groups: one is open at a time, the other its name alone (2026-12-25: ten rows, two
+  // of each name, to find Appearance under). The one of the section shown; with Appearance, the one before it,
+  // and at first the open journal's.
+  const inGroup = groups.findIndex(([title, panes]) => title !== "" && panes.some(([id]) => id === shown));
+  const lastGroup = useRef<number | null>(null);
+  if (inGroup >= 0) lastGroup.current = inGroup;
+  const openGroup = lastGroup.current ?? (openOnPod ? 1 : 0);
   const openName = settings?.name ?? journal.name;
   const openJournal = (path: string) => onSwitchJournal(() => api.openKnownJournal(path), true);
 
@@ -304,7 +313,7 @@ export function Settings({
             one band in the note's colour, set apart from the body (the developer, 2026-11-21). */}
         <div className={`flex shrink-0 items-center px-4 ${isPhone ? "h-14 bg-bg" : "h-11 border-b border-line"}`}>
           <h2 className={`flex-1 font-semibold ${isPhone ? "text-lg" : ""}`}>Settings</h2>
-          <button title="Close (Esc)" className={`rounded text-muted hover:bg-hover hover:text-fg ${isPhone ? "p-2" : "p-1"}`} onClick={onClose}>
+          <button aria-label="Close" className={`rounded text-muted hover:bg-hover hover:text-fg ${isPhone ? "p-2" : "p-1"}`} onClick={onClose}>
             <X size={isPhone ? 22 : 16} />
           </button>
         </div>
@@ -353,12 +362,22 @@ export function Settings({
               // stood out too much): its name small and muted as a section's title, its sections set in under it,
               // a line between the groups and before Appearance, which stands at the names' level.
               <div key={group} className={both ? `pb-2 ${i > 0 ? "mt-2 border-t border-line pt-3" : "pt-1"}` : "mb-3"} data-group={group}>
-                {both && group && <p className="px-2 pb-1 text-xs font-semibold tracking-wide text-muted uppercase" data-pane-group>{group}</p>}
-                {panes.map(([id, title]) => (
+                {both && group && (
+                  <button
+                    className="flex w-full items-center gap-1 rounded px-2 py-1 text-left text-xs font-semibold tracking-wide text-muted uppercase hover:text-fg"
+                    aria-expanded={i === openGroup}
+                    data-pane-group
+                    onClick={() => setPane(panes[0][0])}
+                  >
+                    <ChevronRight size={12} className={`shrink-0 transition-transform ${i === openGroup ? "rotate-90" : ""}`} />
+                    {group}
+                  </button>
+                )}
+                {(!both || !group || i === openGroup) && panes.map(([id, title]) => (
                   <button
                     key={id}
                     aria-current={shown === id}
-                    className={`block rounded py-1 pr-2 text-left ${both && group ? "ml-3 w-[calc(100%-0.75rem)] pl-3" : "w-full pl-2"} ${
+                    className={`block rounded py-1 pr-2 text-left ${both && group ? "ml-4 w-[calc(100%-1rem)] pl-2" : "w-full pl-2"} ${
                       shown === id ? "bg-hover text-fg" : "text-muted hover:bg-hover hover:text-fg"
                     }`}
                     onClick={() => setPane(id)}
@@ -414,7 +433,8 @@ export function Settings({
           {/* This computer's agent: a program on it answers in a journal that isn't on a pod (docs/epics/local-agent.md). */}
           {!isPhone && (
             <div data-pane="agent" className={paneClass("agent")}>
-              <LocalAgentSettings />
+              {/* The ask words are the open journal's: shown by the agent that answers in it. */}
+              <LocalAgentSettings triggers={openOnPod ? undefined : settings?.triggers} onTriggers={onTriggers} />
             </div>
           )}
           {!isPhone && (
@@ -474,7 +494,7 @@ export function Settings({
           </div>
           {/* Asked again for a new pod. */}
           <div data-pane="pod-agent" className={paneClass("pod-agent")}>
-            <AgentSettings key={`agent ${device?.address}`} onInfo={heardAgent} onOpenMemory={onOpenMemory} triggers={settings?.triggers} onTriggers={onTriggers} keepPrompts={settings?.keep_prompts} onKeepPrompts={onKeepPrompts} />
+            <AgentSettings key={`agent ${device?.address}`} onInfo={heardAgent} onOpenMemory={onOpenMemory} triggers={openOnPod ? settings?.triggers : undefined} onTriggers={onTriggers} keepPrompts={settings?.keep_prompts} onKeepPrompts={onKeepPrompts} />
           </div>
           <div data-pane="pod-tools" className={paneClass("pod-tools")}>
             {device != null && <ToolsSettings key={`tools ${device?.address}`} connections={openOnPod} template={settings?.template ?? null} onInfo={heardAgent} />}
@@ -482,6 +502,10 @@ export function Settings({
 
           <div data-pane="appearance" className={paneClass("appearance")}>
           <Section title="Appearance">
+            {/* Of every row here, so over them: it stood under the last, as if said of that one (2026-12-25). */}
+            <p className="mb-3 text-xs text-muted">
+              Applied at once, and saved on {isPhone ? "this phone" : "this computer"} rather than in the journal folder.
+            </p>
             <label className="flex items-center gap-3">
               <span className="flex-1">Text size</span>
               <select
@@ -498,52 +522,53 @@ export function Settings({
                 )}
               </select>
             </label>
-            <label className="mt-4 flex items-center gap-3">
+            {/* A few choices, all in view: pills, as the agent's names are, and each colour set drawn in its own
+                colours. They were the system's dropdowns, grey slabs of three widths (2026-12-25). */}
+            <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1.5">
               <span className="flex-1">Theme</span>
-              <select
-                className="rounded border border-line bg-bg px-2 py-1"
-                value={prefs.theme}
-                onChange={(e) => onPref("theme", e.target.value as Prefs["theme"])}
-              >
-                {THEMES.map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="mt-4 flex items-center gap-3">
+              <Pills label="Theme" value={prefs.theme} options={THEMES} onChange={(theme) => onPref("theme", theme)} />
+            </div>
+            <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1.5">
               <span className="flex-1">Colours</span>
-              <select
-                className="rounded border border-line bg-bg px-2 py-1"
-                value={prefs.palette}
-                onChange={(e) => onPref("palette", e.target.value as Prefs["palette"])}
-              >
-                {PALETTES.map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
+              <div role="radiogroup" aria-label="Colours" className="flex flex-wrap gap-1.5">
+                {PALETTES.map(([value, name, said]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={prefs.palette === value}
+                    data-palette={value}
+                    title={`${name}: ${said.toLowerCase()}`}
+                    className={`flex w-16 flex-col items-center gap-1 rounded-lg border bg-bg px-1 pt-2 pb-1 text-xs text-fg ${
+                      prefs.palette === value ? "border-accent ring-1 ring-accent" : "border-line hover:border-muted"
+                    }`}
+                    onClick={() => onPref("palette", value)}
+                  >
+                    <span className="flex items-center gap-1" aria-hidden>
+                      <span className="size-3 rounded-full bg-accent" />
+                      <span className="h-1 w-5 rounded-full bg-muted" />
+                    </span>
+                    {name}
+                  </button>
                 ))}
-              </select>
-            </label>
-            <label className="mt-4 flex items-center gap-3">
+              </div>
+            </div>
+            <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1.5">
               <span className="flex-1">Clock</span>
-              <select
-                className="rounded border border-line bg-bg px-2 py-1"
+              <Pills
+                label="Clock"
                 value={prefs.clock_12 ? "12" : "24"}
-                onChange={(e) => onPref("clock_12", e.target.value === "12")}
-              >
-                <option value="24">24-hour (17:00)</option>
-                <option value="12">12-hour (5:00 pm)</option>
-              </select>
-            </label>
+                options={[
+                  ["24", "17:00"],
+                  ["12", "5:00 pm"],
+                ]}
+                onChange={(clock) => onPref("clock_12", clock === "12")}
+              />
+            </div>
             <label className="mt-4 flex items-center gap-3">
               <span className="flex-1">Days listed before "Earlier"</span>
               <DaysShown value={prefs.days_shown} onChange={(n) => onPref("days_shown", n)} />
             </label>
-            <p className="mt-1.5 text-xs text-muted">
-              Applied at once, and saved on {isPhone ? "this phone" : "this computer"} rather than in the journal folder.
-            </p>
             {/* What a day's first start shows while the pod wakes (Starting.tsx), to look at without waiting for a morning. */}
             <div className="mt-4 flex items-center gap-3">
               <span className="flex-1">The drawings shown while a day starts</span>
@@ -552,8 +577,9 @@ export function Settings({
               </span>
             </div>
           </Section>
-          {/* The version running and its update (Update.tsx). */}
-          {update && updateActions && (
+          {/* The version running and its update (Update.tsx). A computer's only: a phone's app is updated by a
+              store or by hand, and "Check for updates" there did nothing (the developer, 2026-12-25). */}
+          {!isPhone && update && updateActions && (
             <div className="mt-6">
               <Section title="This app">
                 <UpdateRow status={update} actions={updateActions} />
@@ -1958,6 +1984,26 @@ function SyncProblems({ status }: { status: PodStatus }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** One choice of a few, each a pill and the chosen one filled, as the agent's names are (Agent.tsx). */
+function Pills<T extends string>(props: { label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (value: T) => void }) {
+  return (
+    <div role="radiogroup" aria-label={props.label} className="flex flex-wrap gap-1.5">
+      {props.options.map(([value, text]) => (
+        <button
+          key={value}
+          type="button"
+          role="radio"
+          aria-checked={value === props.value}
+          className={`rounded-full border px-3 py-0.5 ${value === props.value ? "border-accent bg-accent text-bg" : "border-line text-fg hover:bg-hover"}`}
+          onClick={() => props.onChange(value)}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
   );
 }
 

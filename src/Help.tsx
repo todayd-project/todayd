@@ -124,7 +124,7 @@ export function Help() {
       >
         <div className={`flex shrink-0 items-center border-b border-line px-4 ${isPhone ? "h-14" : "h-11"}`}>
           <h2 className={`flex-1 font-semibold ${isPhone ? "text-lg" : ""}`}>Help</h2>
-          <button title="Close (Esc)" aria-label="Close" className={`rounded text-muted hover:bg-hover hover:text-fg ${isPhone ? "p-2" : "p-1"}`} onClick={() => setShown(false)}>
+          <button aria-label="Close" className={`rounded text-muted hover:bg-hover hover:text-fg ${isPhone ? "p-2" : "p-1"}`} onClick={() => setShown(false)}>
             <X size={isPhone ? 22 : 16} />
           </button>
         </div>

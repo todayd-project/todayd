@@ -86,6 +86,24 @@ describe("the agent of this computer in settings", () => {
     expect(nameField()).toBeNull();
   });
 
+  it("shows what starts a log that asks it, the open journal's, and saves a change; not for a journal on a pod", async () => {
+    kept.picked = "claude";
+    const saved: string[][] = [];
+    await act(async () => root.render(<LocalAgentSettings triggers={["//", "{name}", "Hey"]} onTriggers={(list) => saved.push(list)} />));
+    const words = () => [...document.querySelectorAll<HTMLInputElement>("input[aria-label^='Trigger']")];
+    // Its name as it is now, kept as `{name}` so a rename carries it.
+    expect(words().map((w) => w.value)).toEqual(["//", "Iris", "Hey"]);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(words()[2], "Yo");
+      words()[2].dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => [...document.querySelectorAll("button")].find((b) => b.textContent === "Save")!.click());
+    expect(saved).toEqual([["//", "{name}", "Yo"]]);
+    // The open journal is a pod's: its ask words are by the pod's agent, not here.
+    await act(async () => root.render(<LocalAgentSettings onTriggers={() => {}} />));
+    expect(words()).toEqual([]);
+  });
+
   it("saves a new name when its field is left, and not one unchanged", async () => {
     kept.picked = "claude";
     await act(async () => root.render(<LocalAgentSettings />));

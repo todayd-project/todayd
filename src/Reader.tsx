@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { EditorView } from "@codemirror/view";
-import { ArrowLeft, BookOpen, Check, Layers, Link2, LoaderCircle, MessageSquareQuote, NotebookPen, SquareArrowOutUpRight, Trash2, Undo2 } from "lucide-react";
+import { ArrowLeft, BookOpen, Check, FileText, Link2, LoaderCircle, MessageSquareQuote, NotebookPen, SquareArrowOutUpRight, Trash2, Undo2 } from "lucide-react";
 import { api, isApiError, type Article, type ArticlePage, type DayLink, type LinkFrom, type SectionView } from "./api";
 import { ARTICLES_CHANGED, articleLink, articleSectionLink, minutes, plain, setKept, setOnWeb, setReadable } from "./articles";
 import { commentQuote, selectionIn } from "./comment";
@@ -458,7 +458,7 @@ function ArticleReader({ name, section, passage, back, underList, onBack, onOpen
                     {from.map((f) => (
                       <li key={f.path}>
                         <button className="flex h-7 max-w-full items-center gap-2 rounded-full px-2 text-left hover:bg-hover" onClick={() => onOpenFrom(f.path)}>
-                          <span className="grid w-4 shrink-0 place-items-center text-muted">{f.path.startsWith("notes/") ? <Layers size={13} /> : <NotebookPen size={13} />}</span>
+                          <span className="grid w-4 shrink-0 place-items-center text-muted">{f.path.startsWith("notes/") ? <FileText size={13} /> : <NotebookPen size={13} />}</span>
                           <span className="truncate text-fg">{f.title}</span>
                         </button>
                       </li>

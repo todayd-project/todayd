@@ -67,10 +67,11 @@ export function lowCredits(c: { left: number } | undefined): boolean {
 }
 
 /**
- * Names offered for the agent, the pod's own first (`DEFAULT_NAME` in
- * `pod/src/agent/mod.rs`); "Other…" takes any name.
+ * The name offered for the agent, the pod's own (`DEFAULT_NAME` in
+ * `pod/src/agent/mod.rs`); "Other…" takes any name. One since 2026-12-25
+ * (the developer: Iris and Salai were offered with it).
  */
-export const AGENT_NAMES = ["Ada", "Iris", "Salai"];
+export const AGENT_NAMES = ["Ada"];
 
 /**
  * Each name's character in one line, shown once it is chosen: a summary of
@@ -78,8 +79,6 @@ export const AGENT_NAMES = ["Ada", "Iris", "Salai"];
  */
 export const AGENT_LINES: Record<string, string> = {
   Ada: "Exact and imaginative, after Ada Lovelace; names the pattern in what you're working on.",
-  Iris: "Clear and bright; links today to earlier days and notes.",
-  Salai: "A cheeky, curious apprentice; teases you a little when you put things off.",
 };
 
 /** A name of my own's character until I describe one (the pod's `PLAIN`). */
@@ -101,7 +100,7 @@ function characterLine(info: AgentInfo): string {
  * `{name}`, so a rename carries it along. Saved with Save or Enter, as the
  * character is.
  */
-function TriggersField(props: { name: string; triggers: string[]; onSave: (triggers: string[]) => void }) {
+export function TriggersField(props: { name: string; triggers: string[]; onSave: (triggers: string[]) => void }) {
   const { name, triggers, onSave } = props;
   const shown = (list: string[]) => [0, 1, 2].map((i) => (list[i] === "{name}" ? name : (list[i] ?? "")));
   const [draft, setDraft] = useState(() => shown(triggers));

@@ -72,3 +72,24 @@ describe("the text size", () => {
     page().removeProperty("--row");
   });
 });
+
+describe("the bands behind a phone's own bars", () => {
+  it("take the page's colour and say whether it is dark, at the start and at a change of theme", async () => {
+    const { barColor } = await import("./prefs");
+    expect([barColor(" #FBFAF8 "), barColor("#fff"), barColor("rgb(1 2 3)"), barColor("")]).toEqual(["#fbfaf8", "#ffffff", null, null]);
+    const told: [string, boolean][] = [];
+    (window as { TodaydBars?: unknown }).TodaydBars = { set: (color: string, dark: boolean) => told.push([color, dark]) };
+    try {
+      phone = true;
+      document.documentElement.style.setProperty("--color-bg", "#1f1e1d");
+      await open();
+      expect(told.at(-1)).toEqual(["#1f1e1d", true]);
+      document.documentElement.style.setProperty("--color-bg", "#fbfaf8");
+      await act(async () => setPref("theme", "light"));
+      expect(told.at(-1)).toEqual(["#fbfaf8", false]);
+    } finally {
+      delete (window as { TodaydBars?: unknown }).TodaydBars;
+      saved = { ...saved, theme: "dark" };
+    }
+  });
+});

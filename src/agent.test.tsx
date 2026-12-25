@@ -114,10 +114,13 @@ describe("naming the agent", () => {
   };
   it("names it with one tap, then shows the basics, who it is and what it is for in a dialog of five pages", async () => {
     await render(<AgentNameBanner />);
-    expect(text()).toContain("AdaIrisSalai");
-    await click("Salai");
-    expect(calls).toEqual([`change {"name":"Salai"}`]);
-    const dialog = () => document.querySelector('[role="dialog"][aria-label="Meet Salai"]');
+    // One name offered, and any of my own (Iris and Salai were offered with it until 2026-12-25).
+    expect(text()).toContain("AdaOther…");
+    expect(button("Iris")).toBeUndefined();
+    expect(button("Salai")).toBeUndefined();
+    await click("Ada");
+    expect(calls).toEqual([`change {"name":"Ada"}`]);
+    const dialog = () => document.querySelector('[role="dialog"][aria-label="Meet Ada"]');
     const shown = () => dialog()!.querySelector('[aria-hidden="false"]')!.textContent!;
     expect(dialog()).toBeTruthy();
     // Writing first, with the log's few marks; then a thread; then the agent; then how to start.
@@ -129,17 +132,17 @@ describe("naming the agent", () => {
     expect(shown()).toContain("Add to it later");
     expect(shown()).toContain("Reply…");
     await next(1);
-    expect(shown()).toContain("Meet Salai");
-    expect(shown()).toContain("A cheeky, curious apprentice");
+    expect(shown()).toContain("Meet Ada");
+    expect(shown()).toContain("Exact and imaginative");
     // How to ask, once, as it becomes mine.
-    expect(document.querySelector("[data-agent=how]")?.textContent).toBe("Start a post with salai or // to ask Salai.");
+    expect(document.querySelector("[data-agent=how]")?.textContent).toBe("Start a post with ada or // to ask Ada.");
     await next(1);
     // What the app is for: quick thoughts become notes.
     expect(shown()).toContain("Quick thoughts become what you know");
-    expect(document.querySelector("[data-agent=idea]")?.textContent).toBe("Salai turns bursts like these into notes: a knowledge base of your own, that grows as you write.");
+    expect(document.querySelector("[data-agent=idea]")?.textContent).toBe("Ada turns bursts like these into notes: a knowledge base of your own, that grows as you write.");
     await next(1);
     // No credits on keys of one's own.
-    expect(document.querySelector("[data-agent=start]")?.textContent).toBe('Try now: "salai, what can this app do for me?" Copy');
+    expect(document.querySelector("[data-agent=start]")?.textContent).toBe('Try now: "ada, what can this app do for me?" Copy');
     expect(document.querySelector("[data-agent=how]")!.closest("[aria-hidden]")!.getAttribute("aria-hidden")).toBe("true");
     await click("Back");
     expect(shown()).toContain("Quick thoughts");
@@ -153,7 +156,7 @@ describe("naming the agent", () => {
     vi.useFakeTimers();
     try {
       await render(<AgentNameBanner />);
-      await click("Iris");
+      await click("Ada");
       const demos = () => [...document.querySelectorAll("[data-agent=demo]")];
       // Each step of the typing is set by the one before, after a render: many short turns.
       const play = async () => {
@@ -174,9 +177,9 @@ describe("naming the agent", () => {
       // Its own name in the question and over the answer, in the same thread.
       // The thread goes on from the pages before: the post and the reply whole, then the question.
       expect(demos()[2].textContent).toContain("- a day trip to Budva14:40Checked the forecast");
-      expect(demos()[2].textContent).toContain("iris, what shouldn't we miss in 4 days?");
-      expect(demos()[2].textContent).toContain("Iris14:41The Ladder of Kotor for the blossoms");
-      expect(demos()[2].getAttribute("aria-label")).toContain("Iris answers");
+      expect(demos()[2].textContent).toContain("ada, what shouldn't we miss in 4 days?");
+      expect(demos()[2].textContent).toContain("Ada14:41The Ladder of Kotor for the blossoms");
+      expect(demos()[2].getAttribute("aria-label")).toContain("Ada answers");
       // The story's end: asked to keep it, the agent makes the thread a note, each line from a post above.
       await click("Next");
       expect(demos()[3].querySelector("[data-demo=note]")).toBeNull();
@@ -190,7 +193,7 @@ describe("naming the agent", () => {
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: (t: string) => Promise.resolve(void (copied = t)) } });
     await next(1);
     await click("Copy");
-    expect(copied).toBe("iris, what can this app do for me?");
+    expect(copied).toBe("ada, what can this app do for me?");
   });
 
   it("says a hosted pod's agent starts with free credits, by number once known", async () => {
@@ -481,27 +484,35 @@ describe("the agent in settings", () => {
     expect(text()).toContain("Cost today under a cent, this month $0.25.");
   });
 
-  it("renames it: a name offered, or one of my own kept in its field, and tells the app", async () => {
-    pod = { ...unnamed, named: true };
+  it("renames it: the name offered, or one of my own kept in its field, and tells the app", async () => {
+    pod = { ...unnamed, named: true, name: "Ada" };
     const heard: string[] = [];
     await render(<AgentSettings onInfo={(info) => heard.push(info.name)} />);
-    expect(button("Iris")!.getAttribute("aria-pressed")).toBe("true");
-    const character = () => document.querySelector<HTMLInputElement>("[aria-label='Its character']")!;
-    expect(character().placeholder).toContain("links today to earlier days");
-    await click("Ada");
     expect(button("Ada")!.getAttribute("aria-pressed")).toBe("true");
+    const character = () => document.querySelector<HTMLInputElement>("[aria-label='Its character']")!;
     expect(character().placeholder).toContain("names the pattern");
     await click("Other…");
     await type(document.querySelector<HTMLInputElement>("[aria-label='A name of my own']")!, "Juno");
     await click("Name it");
-    expect(calls).toEqual([`change {"name":"Ada"}`, `change {"name":"Juno"}`]);
-    // My own name stays in its field, and no name offered is on.
+    expect(calls).toEqual([`change {"name":"Juno"}`]);
+    // My own name stays in its field, and the name offered is not on.
     expect(document.querySelector<HTMLInputElement>("[aria-label='A name of my own']")!.value).toBe("Juno");
     expect(document.querySelector("[aria-pressed=true]")).toBeNull();
     expect(character().placeholder).toContain("Warm and plain-spoken");
     expect(button("Name it")).toBeUndefined();
+    // Back to the one offered.
+    await click("Ada");
+    expect(button("Ada")!.getAttribute("aria-pressed")).toBe("true");
     // As shown first, then each rename.
-    expect(heard).toEqual(["Iris", "Ada", "Juno"]);
+    expect(heard).toEqual(["Ada", "Juno", "Ada"]);
+  });
+
+  it("keeps a name that was once offered as a name of my own", async () => {
+    pod = { ...unnamed, named: true, name: "Iris" };
+    await render(<AgentSettings onInfo={() => {}} />);
+    expect(button("Iris")).toBeUndefined();
+    expect(document.querySelector<HTMLInputElement>("[aria-label='A name of my own']")!.value).toBe("Iris");
+    expect(document.querySelector<HTMLInputElement>("[aria-label='Its character']")!.placeholder).toContain("Warm and plain-spoken");
   });
 
   it("takes a character in my words, and Reset brings its name's back", async () => {

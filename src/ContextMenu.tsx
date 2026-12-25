@@ -30,7 +30,7 @@ import {
   Copy,
   Heading,
   Italic,
-  Layers,
+  FileText,
   Link,
   Link2,
   List,
@@ -91,7 +91,7 @@ export type MenuAt = {
 
 /** The icon of Open link for a link of `kind`. */
 function openIcon(kind: LinkKind | null): LucideIcon {
-  return kind === "day" ? NotebookPen : kind === "note" ? Layers : kind === "reminders" ? BellDot : kind === "article" ? BookOpen : SquareArrowOutUpRight;
+  return kind === "day" ? NotebookPen : kind === "note" ? FileText : kind === "reminders" ? BellDot : kind === "article" ? BookOpen : SquareArrowOutUpRight;
 }
 
 function Item({ icon: Icon, label, keys, onClick }: { icon: LucideIcon; label: string; keys?: string; onClick: () => void }) {

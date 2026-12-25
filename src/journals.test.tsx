@@ -126,7 +126,7 @@ describe("the journal menu", () => {
     const done: string[] = [];
     const actions = ["+ New journal", "Get a journal from a pod…", "Import a folder…"].map((label) => ({ label, onClick: () => void done.push(label) }));
     await act(async () => root.render(menu({ always: true, actions })));
-    await act(async () => document.querySelector<HTMLButtonElement>('button[title="Switch journal"]')!.click());
+    await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Switch journal"]')!.click());
     expect(text()).toContain("On the pod · in step");
     await click("Get a journal from a pod…");
     expect(done).toEqual(["Get a journal from a pod…"]);
@@ -138,7 +138,7 @@ describe("the journal menu", () => {
     known = [mine, scratch];
     const switched: string[] = [];
     await act(async () => root.render(menu({ onSwitch: (path) => void switched.push(path) })));
-    await act(async () => document.querySelector<HTMLButtonElement>('button[title="Switch journal"]')!.click());
+    await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Switch journal"]')!.click());
     const rows = [...document.querySelectorAll<HTMLButtonElement>("[data-journal]")];
     expect(rows.map((r) => r.textContent)).toEqual(["My JournalOn the pod · in step", "ScratchThis computer only"]);
     expect(rows[0].querySelector("svg")).not.toBeNull();

@@ -192,7 +192,56 @@ fn set_pref(app: AppHandle, key: &str, value: serde_json::Value) -> Result<prefs
     if key == prefs::WAKE_CLOSED {
         wake::setting_changed(&dir);
     }
+    #[cfg(desktop)]
+    if key == prefs::THEME {
+        system_theme(&app, &prefs.theme);
+    }
     Ok(prefs)
+}
+
+/// What the system draws for the page follows the theme chosen: a `<select>`'s list is the
+/// system's, not the page's, and under a dark desktop a light page had a dark list (2026-12-25).
+/// "system" gives it back to the desktop.
+#[cfg(all(desktop, not(target_os = "linux")))]
+fn system_theme(app: &AppHandle, theme: &str) {
+    let theme = match theme {
+        "dark" => Some(tauri::Theme::Dark),
+        "light" => Some(tauri::Theme::Light),
+        _ => None,
+    };
+    for window in app.webview_windows().values() {
+        let _ = window.set_theme(theme);
+    }
+}
+
+/// On Linux the list is GTK's, drawn in this program's GTK theme. Tauri's `set_theme` only sets
+/// GTK's wish for a dark variant, which does nothing where the desktop names a dark theme outright
+/// ("Adwaita-dark"), and for "system" it clears the wish whatever the desktop had. So the theme's
+/// name is set here: for light the desktop's without its `-dark`, for dark the desktop's with the
+/// wish for dark, for "system" both as the desktop had them. This program's settings only.
+#[cfg(target_os = "linux")]
+fn system_theme(app: &AppHandle, theme: &str) {
+    let theme = theme.to_string();
+    let _ = app.run_on_main_thread(move || {
+        use gtk::{prelude::GtkSettingsExt, Settings};
+        static DESKTOP: std::sync::OnceLock<(Option<String>, bool)> = std::sync::OnceLock::new();
+        let Some(settings) = Settings::default() else { return };
+        let (name, dark) = DESKTOP.get_or_init(|| (settings.gtk_theme_name().map(|n| n.to_string()), settings.is_gtk_application_prefer_dark_theme()));
+        let Some(name) = name else { return };
+        let (name, dark) = gtk_theme(name, *dark, &theme);
+        settings.set_gtk_theme_name(Some(&name));
+        settings.set_gtk_application_prefer_dark_theme(dark);
+    });
+}
+
+/// The GTK theme's name and its wish for dark, for the desktop's own and the theme chosen.
+#[cfg(target_os = "linux")]
+fn gtk_theme(desktop: &str, desktop_dark: bool, theme: &str) -> (String, bool) {
+    match theme {
+        "light" => (desktop.strip_suffix("-dark").or_else(|| desktop.strip_suffix(":dark")).unwrap_or(desktop).to_string(), false),
+        "dark" => (desktop.to_string(), true),
+        _ => (desktop.to_string(), desktop_dark),
+    }
 }
 
 /// The app's config folder with no app running (`todayd --wake`): as
@@ -1677,6 +1726,10 @@ pub fn run() {
                 // text never takes it to a page that isn't the app's (`own_page`).
                 .on_navigation(own_page)
                 .build()?;
+            #[cfg(desktop)]
+            if let Ok(dir) = config_dir(app.handle()) {
+                system_theme(app.handle(), &prefs::read(&dir).theme);
+            }
             // Since WebKitGTK 2.54, a page served over http: (the dev server)
             // has its journal:// image requests refused before they reach
             // serve_image. Allowing the scheme by CORS lets them through;
@@ -1924,6 +1977,18 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A light page under a desktop whose GTK theme is dark by name gets that theme's light one.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_gtk_theme_follows_the_theme_chosen() {
+        assert_eq!(gtk_theme("Adwaita-dark", false, "light"), ("Adwaita".to_string(), false));
+        assert_eq!(gtk_theme("Adwaita", true, "light"), ("Adwaita".to_string(), false));
+        assert_eq!(gtk_theme("Adwaita", false, "dark"), ("Adwaita".to_string(), true));
+        // "Same as the desktop": as the desktop had it.
+        assert_eq!(gtk_theme("Adwaita-dark", false, "system"), ("Adwaita-dark".to_string(), false));
+        assert_eq!(gtk_theme("Adwaita", true, "system"), ("Adwaita".to_string(), true));
+    }
 
     #[test]
     fn a_first_journal_starts_with_the_starter_template() {

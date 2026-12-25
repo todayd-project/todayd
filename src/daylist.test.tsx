@@ -94,7 +94,7 @@ async function render(open = journal, more: Partial<ComponentProps<typeof DayLis
   );
 }
 
-const switcher = () => document.querySelector<HTMLButtonElement>('button[title="Switch journal"]');
+const switcher = () => document.querySelector<HTMLButtonElement>('button[aria-label="Switch journal"]');
 const items = () => [...document.querySelectorAll<HTMLButtonElement>("[data-journal]")];
 
 beforeEach(() => {
@@ -485,7 +485,7 @@ describe("a day's summary", () => {
 });
 
 describe("the Days, Notes and Reminders tabs (REM-1, TOP-9)", () => {
-  const tab = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((b) => b.textContent?.endsWith(name))!;
+  const tab = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((b) => b.textContent?.replace(/\d+$/, "") === name)!;
   const lists = [
     { name: "Reminders", open: 3, due: 1, today: 2, soon: 2, late: 1 },
     { name: "Work", open: 1, due: 0, today: 0, soon: 0, late: 0 },
@@ -493,7 +493,7 @@ describe("the Days, Notes and Reminders tabs (REM-1, TOP-9)", () => {
 
   it("counts today's reminders due within the hour or past on the tab, none when there are none", async () => {
     await render(journal, { lists });
-    expect(tab("Reminders").textContent).toBe("2Reminders");
+    expect(tab("Reminders").textContent).toBe("Reminders2");
     expect(tab("Days").getAttribute("aria-selected")).toBe("true");
     await render(journal, { lists: [{ name: "Reminders", open: 3, due: 2, today: 2, soon: 0, late: 0 }] });
     expect(tab("Reminders").textContent).toBe("Reminders");
@@ -502,7 +502,7 @@ describe("the Days, Notes and Reminders tabs (REM-1, TOP-9)", () => {
   it("has three tabs at the pane's top on the desktop, each an icon beside its word", async () => {
     await render(journal, { lists });
     const all = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
-    expect(all.map((t) => t.textContent)).toEqual(["Days", "Notes", "2Reminders"]);
+    expect(all.map((t) => t.textContent)).toEqual(["Days", "Notes", "Reminders2"]);
     expect(all.some((t) => t.className.includes("flex-col"))).toBe(false);
     // Above what they list: the tabs come before the first row.
     const list = document.querySelector('[role="tablist"]')!;
@@ -529,7 +529,7 @@ describe("the Days, Notes and Reminders tabs (REM-1, TOP-9)", () => {
     const rows = [...document.querySelectorAll<HTMLButtonElement>("[data-row]")];
     expect(rows.map((r) => r.textContent)).toEqual(["Reminders2 today", "Work1", "Iris's jobs2"]);
     // Not counted on the tab.
-    expect(tab("Reminders").textContent).toBe("2Reminders");
+    expect(tab("Reminders").textContent).toBe("Reminders2");
     await act(async () => rows[2].click());
     expect(openedLists).toEqual(["@jobs"]);
   });

@@ -17,7 +17,7 @@ use todayd_core::journal::{Error, Result, atomic_write};
 pub const FILE_NAME: &str = "state.json";
 
 const TEXT_SIZE: &str = "text_size";
-const THEME: &str = "theme";
+pub const THEME: &str = "theme";
 const SECTION_VIEW: &str = "section_view";
 /// The system's timer wakes the private pod for its jobs with the app
 /// closed (app-driven jobs, WAKE-6).
@@ -45,6 +45,10 @@ const THEMES: [&str; 3] = ["system", "dark", "light"];
 /// 2026-12-17; Sunrise until then).
 const PALETTE: &str = "palette";
 const PALETTES: [&str; 5] = ["sunrise", "dusk", "slate", "sky", "paper"];
+/// A new install is light, whatever the desktop or phone is set to: the page is what the app is,
+/// and on a dark desktop the first look was grey on near-black (2026-12-25; it followed the
+/// system until then). "Same as the desktop" is still a choice in settings.
+const DEFAULT_THEME: &str = "light";
 const DEFAULT_PALETTE: &str = "paper";
 
 /// Which day sections are hidden, on every day. "Show all" and "Hide all" set
@@ -88,7 +92,7 @@ pub struct Prefs {
 
 impl Default for Prefs {
     fn default() -> Self {
-        Self { text_size: DEFAULT_TEXT_SIZE, theme: "system".into(), palette: DEFAULT_PALETTE.into(), section_view: SectionView::default(), wake_closed: true, clock_12: false, pane_pinned: true, days_folded: true, days_shown: DEFAULT_DAYS_SHOWN, recent_folded: false }
+        Self { text_size: DEFAULT_TEXT_SIZE, theme: DEFAULT_THEME.into(), palette: DEFAULT_PALETTE.into(), section_view: SectionView::default(), wake_closed: true, clock_12: false, pane_pinned: true, days_folded: true, days_shown: DEFAULT_DAYS_SHOWN, recent_folded: false }
     }
 }
 
@@ -180,6 +184,10 @@ mod tests {
     fn defaults_without_a_file_or_with_bad_values() {
         let dir = TempDir::new().unwrap();
         assert_eq!(read(dir.path()), Prefs::default());
+        // A new install is light, in Paper; one that chose to follow the system still does.
+        assert_eq!((Prefs::default().theme.as_str(), Prefs::default().palette.as_str()), ("light", "paper"));
+        fs::write(dir.path().join(FILE_NAME), r#"{"theme": "system"}"#).unwrap();
+        assert_eq!(read(dir.path()).theme, "system");
         fs::write(dir.path().join(FILE_NAME), r#"{"text_size": 99, "theme": "pink", "section_view": "markets"}"#).unwrap();
         assert_eq!(read(dir.path()), Prefs::default());
         fs::write(dir.path().join(FILE_NAME), "not json").unwrap();

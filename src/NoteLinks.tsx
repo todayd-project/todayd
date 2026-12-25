@@ -11,7 +11,7 @@
 // the note (App's `takeOutOfNote`), as the X on a New row does.
 
 import { useLayoutEffect, useRef } from "react";
-import { BookOpen, Globe, Layers, NotebookPen, X } from "lucide-react";
+import { BookOpen, Globe, FileText, NotebookPen, X } from "lucide-react";
 import { readableAt, readHere } from "./articles";
 import type { LinkFrom, NoteLink, NoteLinks as Links } from "./api";
 import { isPhone } from "./device";
@@ -70,7 +70,7 @@ export function NoteFootLine({ parts, onPress }: { parts: FootPart[]; onPress: (
 /** The icon of a link's kind, as the document marks its links (`markLinkKinds`): the pane's tabs' notebook and layers, a globe for the web. */
 function KindIcon({ kind, article = false }: { kind: NoteLink["kind"]; article?: boolean }) {
   // A page with a kept article opens in the reader: its icon is the article's, not the web's (one icon a thing).
-  const Icon = kind === "note" ? Layers : kind === "web" ? (article ? BookOpen : Globe) : NotebookPen;
+  const Icon = kind === "note" ? FileText : kind === "web" ? (article ? BookOpen : Globe) : NotebookPen;
   const title = kind === "note" ? "A note" : kind === "web" ? (article ? "An article, read here" : "A web page") : kind === "log" ? "A log" : "A day";
   return (
     <span className="grid w-4 shrink-0 place-items-center text-muted" title={title} aria-label={title}>
