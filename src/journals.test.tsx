@@ -118,6 +118,20 @@ describe("the journal menu", () => {
     <JournalMenu root="/j/My Journal" label={<span>My Journal</span>} onSwitch={props.onSwitch ?? (() => {})} onRemove={async () => {}} always={props.always} actions={props.actions} />
   );
 
+  it("becomes a menu when a second journal comes from the pod, with the open one unchanged", async () => {
+    known = [{ ...scratch, path: "/j/My Journal", name: "My Journal", open: true }];
+    const switched: string[] = [];
+    await act(async () => root.render(menu({ onSwitch: (path) => void switched.push(path) })));
+    expect(button("My Journal")).toBeUndefined();
+    known = [...known, { ...mine, path: "/j/pod/My Journal", open: false }];
+    await act(async () => heardWork!({}));
+    await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Switch journal"]')!.click());
+    expect(text()).toContain("This computer only");
+    expect(text()).toContain("On the pod · in step");
+    await act(async () => document.querySelectorAll<HTMLButtonElement>("button[data-journal]")[1].click());
+    expect(switched).toEqual(["/j/pod/My Journal"]);
+  });
+
   it("is only the name with one journal, unless asked for (settings), and then holds the actions", async () => {
     await act(async () => root.render(menu({})));
     expect(button("My Journal")).toBeUndefined();

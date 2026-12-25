@@ -7,11 +7,13 @@
  * Get a journal from a pod…, Import a folder…).
  *
  * It reads the list itself (`api.knownJournals`), again each time it opens,
- * so a journal made or removed elsewhere shows.
+ * so a journal made or removed elsewhere shows; and when the pod's work with one
+ * ends: the first brought from the pod made two, and the name stayed a plain
+ * label with no way to it (the developer, 2026-12-25).
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Check, ChevronDown } from "lucide-react";
-import { api, type KnownJournal } from "./api";
+import { api, onPodWork, type KnownJournal } from "./api";
 import { isPhone } from "./device";
 import { journalWhere } from "./Pairing";
 
@@ -49,6 +51,10 @@ export function JournalMenu({
       .then(setKnown)
       .catch(() => setKnown([]));
   useEffect(() => void load(), [root]);
+  useEffect(() => {
+    const stop = onPodWork(() => void load());
+    return () => void stop.then((unlisten) => unlisten());
+  }, []);
 
   // A click anywhere outside closes the menu.
   useEffect(() => {

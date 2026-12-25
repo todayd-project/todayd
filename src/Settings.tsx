@@ -181,6 +181,11 @@ export function Settings({
   // The journals this device has, each on the pod or not: which groups show, and whose rules Day shows.
   const [known, setKnown] = useState<KnownJournal[] | null>(null);
   const loadKnown = () => void api.knownJournals().then(setKnown, () => setKnown([]));
+  // A journal the pod brought or took away while settings show (the developer, 2026-12-25).
+  useEffect(() => {
+    const stop = onPodWork(loadKnown);
+    return () => void stop.then((unlisten) => unlisten());
+  }, []);
   /** Counted up by Connect to a pod…, on a device with none: Pod shows, its join form open. */
   const [inviteAsked, setInviteAsked] = useState(section === "join" ? 1 : 0);
   // The open journal's sync with it, for its row.
@@ -474,6 +479,7 @@ export function Settings({
                 onDevice={setDevice}
                 onSync={onSync}
                 onJournalClosed={onJournalClosed}
+                onOpen={openJournal}
                 invite={inviteAsked}
                 // A journal on this device only is offered to a pod just made, one click (beta-first-start.md, START-1).
                 putUp={
@@ -1086,6 +1092,7 @@ export function DevicePodSection({
   onDevice,
   onSync,
   onJournalClosed,
+  onOpen,
   putUp,
   invite = 0,
   show,
@@ -1102,6 +1109,8 @@ export function DevicePodSection({
   onDevice: (device: DevicePod | null) => void;
   onSync: Props["onSync"];
   onJournalClosed: () => void;
+  /** Opens a journal of the pod's that is here, by its folder. */
+  onOpen: (path: string) => void;
 }) {
   /** Add a device…: the pod's code for another device, shown. */
   const [adding, setAdding] = useState(false);
@@ -1591,22 +1600,30 @@ export function DevicePodSection({
           const trouble = mine?.pod && mine.sync && mine.sync !== "in_step" ? journalWhere(mine).replace("On the pod · ", "") : null;
           return (
             <div key={journal.id} className="mt-1 first:mt-0" data-journal-id={journal.id}>
-              <label className="flex items-center gap-2 max-sm:py-1">
-                {doing ? (
-                  <LoaderCircle size={14} className="shrink-0 animate-spin text-muted" aria-label={doing} />
-                ) : (
-                  <input
-                    type="checkbox"
-                    className="shrink-0"
-                    checked={!!journal.ticked}
-                    onChange={() => void (journal.ticked ? askUntick(journal) : askTick(journal))}
-                  />
+              <div className="flex items-center gap-3">
+                <label className="flex min-w-0 flex-1 items-center gap-2 max-sm:py-1">
+                  {doing ? (
+                    <LoaderCircle size={14} className="shrink-0 animate-spin text-muted" aria-label={doing} />
+                  ) : (
+                    <input
+                      type="checkbox"
+                      className="shrink-0"
+                      checked={!!journal.ticked}
+                      onChange={() => void (journal.ticked ? askUntick(journal) : askTick(journal))}
+                    />
+                  )}
+                  <span className="truncate">{journal.name}</span>
+                  {doing && <span className="shrink-0 text-xs text-muted">{doing}</span>}
+                  {!doing && trouble && <span className="shrink-0 text-xs text-danger">{trouble}</span>}
+                  {!doing && journal.path === open && <span className="shrink-0 text-xs text-muted">open</span>}
+                </label>
+                {/* The way to it from here too, as a local journal's row has. */}
+                {!doing && journal.ticked && journal.path && journal.path !== open && (
+                  <button className={`${rowAction} shrink-0 text-xs`} onClick={() => onOpen(journal.path!)}>
+                    Open
+                  </button>
                 )}
-                <span className="truncate">{journal.name}</span>
-                {doing && <span className="shrink-0 text-xs text-muted">{doing}</span>}
-                {!doing && trouble && <span className="shrink-0 text-xs text-danger">{trouble}</span>}
-                {!doing && journal.path === open && <span className="shrink-0 text-xs text-muted">open</span>}
-              </label>
+              </div>
               {failed[journal.id] && <p className="ml-6 text-xs text-danger select-text">{failed[journal.id]}</p>}
               {leftover[journal.id] && !doing && (
                 <Leftovers

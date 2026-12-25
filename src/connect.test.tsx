@@ -191,7 +191,7 @@ let closed: number;
 /** The Pod section: it holds the device's pod and takes each change back. */
 function PodHolder({ first, invite }: { first: DevicePod | null; invite?: number }) {
   const [held, setHeld] = useState(first);
-  return <DevicePodSection device={held} open="/j/My Journal" onDevice={setHeld} onSync={onSync} onJournalClosed={() => void closed++} invite={invite} />;
+  return <DevicePodSection device={held} open="/j/My Journal" onDevice={setHeld} onSync={onSync} onJournalClosed={() => void closed++} onOpen={(path) => void calls.push(`open ${path}`)} invite={invite} />;
 }
 
 /** The journal's Sync row: it holds the status; syncs pass through (`onSync`). */
@@ -388,6 +388,18 @@ describe("the device's pod", () => {
     await toggle("j_3");
     expect(calls).toEqual(["tick j_3"]);
     expect(box("j_3")!.checked).toBe(true);
+  });
+
+  it("opens a journal of the pod's that is here, from its row; not the open one, nor one not here", async () => {
+    podJournals = [mine, test, work_];
+    await render(<PodHolder first={home} />);
+    const open = (id: string) => [...document.querySelectorAll<HTMLButtonElement>(`[data-journal-id="${id}"] button`)].find((b) => b.textContent === "Open");
+    expect(open("j_1")).toBeUndefined();
+    expect(open("j_3")).toBeUndefined();
+    await act(async () => open("j_2")!.click());
+    expect(calls).toEqual(["open /j/test-journal"]);
+    // Opening isn't unticking.
+    expect(box("j_2")!.checked).toBe(true);
   });
 
   it("says nothing of its room for a pod with no limit", async () => {
@@ -590,7 +602,7 @@ describe("the device's pod", () => {
     known = [at("/j/My Journal", "in_step"), at("/j/test-journal", "offline")];
     await render(<PodHolder first={home} />);
     expect(document.querySelector('[data-journal-id="j_1"]')?.textContent).toBe("My Journalopen");
-    expect(document.querySelector('[data-journal-id="j_2"]')?.textContent).toBe("test-journaloffline");
+    expect(document.querySelector('[data-journal-id="j_2"]')?.textContent).toBe("test-journalofflineOpen");
   });
 
   it("says when its address is plain HTTP", async () => {

@@ -33,6 +33,7 @@ vi.mock("./api", () => ({
     },
   },
   isApiError: () => false,
+  onPodWork: () => Promise.resolve(() => {}),
   listTitle: (name: string, agent?: string) => (name === "@jobs" ? `${agent ?? "The agent"}'s jobs` : name),
 }));
 const { DayList, weekOf } = await import("./DayList");
