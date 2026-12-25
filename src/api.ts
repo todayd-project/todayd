@@ -1198,6 +1198,8 @@ export const api = {
   /** Opens the found release's page in the browser. */
   updateNotes: () => invoke<void>("update_notes"),
   /** The page's background and the app's theme, for the room an iPhone's bars stand in (`ios.rs`). */
+  /** The room under the page by an iPhone's home bar, and beside it; null: as the room above the page. */
+  setFoot: (color: string | null) => invoke<void>("set_foot", { color }),
   setBars: (color: string, theme: Prefs["theme"]) => invoke<void>("set_bars", { color, theme }),
   getPrefs: () => invoke<Prefs>("get_prefs"),
   /** Changes one preference; resolves with all of them as they now are. */

@@ -335,7 +335,7 @@ export function SharedNotes({ onOpen }: { onOpen?: (name: string) => void }) {
   }, []);
 
   if (!list?.offered) return null;
-  const button = "rounded bg-hover px-2 py-0.5 whitespace-nowrap text-fg hover:bg-line disabled:opacity-50 max-sm:px-3 max-sm:py-1";
+  const button = `rounded bg-hover whitespace-nowrap text-fg hover:bg-line disabled:opacity-50 ${isPhone ? "px-3 py-1" : "px-2 py-0.5 max-sm:px-3 max-sm:py-1"}`;
   const stop = async (name: string) => {
     setBusy(name);
     setFailed(null);

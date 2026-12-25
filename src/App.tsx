@@ -71,7 +71,7 @@ import { addReminder } from "./reminders";
 import { addSharedEntry, addSharedFiles, shareBody, todaysEditor } from "./share";
 import { ReminderView } from "./ReminderView";
 import { ReminderPopups, takeNew, withNew } from "./ReminderPopup";
-import { usePrefs } from "./prefs";
+import { barColor, usePrefs } from "./prefs";
 import { copyText, noteLink } from "./copylink";
 import { commentQuote, commentWith, quoteOnDay, selectionPoint } from "./comment";
 import { type Passage, splitPassage, withPassage } from "./passage";
@@ -647,6 +647,20 @@ export default function App() {
   const fail = (e: unknown) => setError(isOffline(e) ? awayWords() : isApiError(e) ? e.message : String(e));
   /** Text size and theme: this computer's preferences, applied to the page. */
   const { prefs, dark, setPref } = usePrefs(fail);
+  // The room around the page on an iPhone (by its home bar, and beside the page on a Duo) is the page's colour, and
+  // settings is the panel's: the room follows while settings fills the page. On a wide one it is a box over the
+  // page, and a Duo opens and closes with it up. After the theme is on the page (`usePrefs`).
+  useEffect(() => {
+    if (!isIOS || !settingsOpen) return;
+    const fills = window.matchMedia("(width < 40rem)");
+    const paint = () => void api.setFoot(fills.matches ? barColor(getComputedStyle(document.documentElement).getPropertyValue("--color-panel")) : null).catch(() => {});
+    paint();
+    fills.addEventListener("change", paint);
+    return () => {
+      fills.removeEventListener("change", paint);
+      void api.setFoot(null).catch(() => {});
+    };
+  }, [settingsOpen !== null, dark, prefs.palette]);
   paneShown.current = { pane: notesPane, trail: noteTrail, recent: prefs.recent_folded ? [] : recentNotes.map((r) => r.name) };
   // The left pane pinned (the developer, 2026-11-22): open at all times on a
   // wide window, where it sits beside the page; over the page (a phone, a

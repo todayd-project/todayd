@@ -663,7 +663,7 @@ export function Settings({
             </div>
             <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1.5">
               <span className="flex-1">Colours</span>
-              <div role="radiogroup" aria-label="Colours" className="flex flex-wrap gap-1.5">
+              <div role="radiogroup" aria-label="Colours" className={isPhone ? "grid w-full grid-cols-5 gap-1.5" : "flex flex-wrap gap-1.5"}>
                 {PALETTES.map(([value, name, said]) => (
                   <button
                     key={value}
@@ -672,7 +672,7 @@ export function Settings({
                     aria-checked={prefs.palette === value}
                     data-palette={value}
                     title={`${name}: ${said.toLowerCase()}`}
-                    className={`flex w-16 flex-col items-center gap-1 rounded-lg border bg-bg px-1 pt-2 pb-1 text-xs text-fg ${
+                    className={`flex ${isPhone ? "min-w-0" : "w-16"} flex-col items-center gap-1 rounded-lg border bg-bg px-1 pt-2 pb-1 text-xs text-fg ${
                       prefs.palette === value ? "border-accent ring-1 ring-accent" : "border-line hover:border-muted"
                     }`}
                     onClick={() => onPref("palette", value)}

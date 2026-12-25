@@ -236,6 +236,18 @@ fn set_bars(window: tauri::WebviewWindow, color: &str, theme: &str) -> Result<()
     Ok(())
 }
 
+/// The colour of the room under the page by an iPhone's home bar, and beside it, while what
+/// shows there isn't in the app's background colour; none gives it back.
+#[tauri::command]
+fn set_foot(window: tauri::WebviewWindow, color: Option<&str>) -> Result<()> {
+    let color = color.map(|color| rgb(color).ok_or_else(|| Error::new("invalid", "Not a colour"))).transpose()?;
+    #[cfg(target_os = "ios")]
+    window.with_webview(move |webview| ios::paint_foot(&webview, color)).map_err(|e| Error::new("io", e.to_string()))?;
+    #[cfg(not(target_os = "ios"))]
+    let _ = (window, color);
+    Ok(())
+}
+
 /// The parts of a colour written `#rrggbb`.
 fn rgb(color: &str) -> Option<(u8, u8, u8)> {
     let hex = color.strip_prefix('#').filter(|hex| hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()))?;
@@ -1955,6 +1967,7 @@ pub fn run() {
             suggest_spelling,
             get_prefs,
             set_bars,
+            set_foot,
             set_pref,
             tool_settings,
             set_tool_setting,

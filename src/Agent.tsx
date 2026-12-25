@@ -835,8 +835,8 @@ export function AgentSettings(props: {
           ],
         ] as const
       ).map(([label, field, value, hint, recommended, choices]) => (
-        <label key={field} className="mt-3 flex items-center gap-3" title={hint}>
-          <span className="w-24 shrink-0">{label}</span>
+        <label key={field} className={PICKER} title={hint}>
+          <span className={isPhone ? undefined : "w-24 shrink-0"}>{label}</span>
           {/* One choice is no choice: said as text (Todayd's keys converse with Haiku alone, 2026-12-01). */}
           {choices.length === 1 ? (
             <span className="min-w-0 flex-1 px-2 py-1" aria-label={`${label} model`} data-agent-model={field}>
@@ -844,7 +844,7 @@ export function AgentSettings(props: {
             </span>
           ) : (
             <select
-              className="min-w-0 flex-1 rounded border border-line bg-bg px-2 py-1"
+              className={`min-w-0 rounded border border-line bg-bg px-2 py-1 ${isPhone ? "" : "flex-1"}`}
               aria-label={`${label} model`}
               value={value}
               disabled={busy !== null}
@@ -872,8 +872,8 @@ export function AgentSettings(props: {
           shown by a pod that has none. */}
       {!!info.decision_models?.length && (
         <>
-          <label className="mt-3 flex items-center gap-3" title="A quick yes or no, in a fraction of a second, for a fraction of a cent. What you ask the agent is sent to this model's provider.">
-            <span className="w-24 shrink-0">Decision</span>
+          <label className={PICKER} title="A quick yes or no, in a fraction of a second, for a fraction of a cent. What you ask the agent is sent to this model's provider.">
+            <span className={isPhone ? undefined : "w-24 shrink-0"}>Decision</span>
             {/* Always one on Todayd's keys (the developer, 2026-12-01): no None, and one model is said as text. */}
             {info.decision_required && info.decision_models.length === 1 ? (
               <span className="min-w-0 flex-1 px-2 py-1" aria-label="Decision model" data-agent-model="decision_model">
@@ -881,7 +881,7 @@ export function AgentSettings(props: {
               </span>
             ) : (
               <select
-                className="min-w-0 flex-1 rounded border border-line bg-bg px-2 py-1"
+                className={`min-w-0 rounded border border-line bg-bg px-2 py-1 ${isPhone ? "" : "flex-1"}`}
                 aria-label="Decision model"
                 value={info.decision_model ?? ""}
                 disabled={busy !== null}
@@ -997,6 +997,9 @@ function Section(props: { children: React.ReactNode }) {
     </section>
   );
 }
+
+/** A model's picker and its name: on a phone the name stands over it, since beside it a model's own name was cut short. */
+const PICKER = `mt-3 flex ${isPhone ? "flex-col items-stretch gap-1" : "items-center gap-3"}`;
 
 /**
  * A model's line in a picker: "Recommended" with the model it stands for now (CRED-2: Todayd's default on Todayd's

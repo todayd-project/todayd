@@ -7,10 +7,14 @@
  * muted links, wrapped under their row on a phone, they read as captions);
  * it goes to a line of its own only when the row has no room for it.
  */
+import { isPhone } from "./device";
 import type { ReactNode } from "react";
 
 /** A row's action: a small button, a little larger for a finger on a phone. */
-export const rowAction = "rounded bg-hover px-2 py-0.5 whitespace-nowrap text-fg hover:bg-line disabled:opacity-50 max-sm:px-3 max-sm:py-2 max-sm:text-sm";
+export const rowAction = `rounded bg-hover whitespace-nowrap text-fg hover:bg-line disabled:opacity-50 ${
+  // A finger's size by the device, not the window's width: an iPad and an open iPhone Duo are wide (2026-12-25).
+  isPhone ? "px-3 py-2 text-sm" : "px-2 py-0.5 max-sm:px-3 max-sm:py-2 max-sm:text-sm"
+}`;
 
 /** A line of such buttons under the rows they act on. */
 export const actionLine = "mt-3 flex flex-wrap items-center gap-2 text-xs";
