@@ -12,6 +12,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Prefs } from "./api";
 
 let phone = false;
+/** Who hears of the pod's work with a journal. */
+const listeners: ((work: Record<string, string>) => void)[] = [];
 /** What a question is answered. */
 let said = false;
 vi.mock("./device", () => ({
@@ -47,7 +49,7 @@ vi.mock("./api", () => ({
   api: new Proxy({}, { get: (_, name: string) => answers[name] ?? pending }),
   isApiError: () => false,
   onPodSynced: () => Promise.resolve(() => {}),
-  onPodWork: () => Promise.resolve(() => {}),
+  onPodWork: (heard: (work: Record<string, string>) => void) => (listeners.push(heard), Promise.resolve(() => {})),
   onMeaningStatus: () => Promise.resolve(() => {}),
 }));
 const { Settings } = await import("./Settings");
@@ -293,6 +295,34 @@ describe("settings' sections", () => {
       expect(document.querySelector("[data-pod-journal-remove]")).toBeNull();
     } finally {
       delete answers.podJournals;
+    }
+  });
+
+  it("say how far a journal being added is on a phone, and that I needn't wait", async () => {
+    phone = true;
+    has = { known: [local("My Journal", true)], device: aPod };
+    const work = { id: "j_2", name: "Work", here: false, local: false, ticked: false, path: null as string | null };
+    answers.podJournals = () => Promise.resolve([work]);
+    answers.podWork = () => Promise.resolve({ j_2: "bringing it here…" });
+    try {
+      await open();
+      await pick("Journals");
+      const coming = () => document.querySelector("[data-coming]")?.textContent;
+      expect(coming()).toContain("You don't have to wait");
+      await act(async () => listeners.forEach((heard) => heard({ j_2: "bringing it here… 40 of 442 files" })));
+      expect(coming()).toContain("40 of 442 files");
+      // Its photos follow: it can be opened already.
+      Object.assign(work, { ticked: true, local: true, path: "/j/Work" });
+      act(() => root.unmount());
+      root = createRoot(document.body.appendChild(document.createElement("div")));
+      answers.podWork = () => Promise.resolve({ j_2: "photos: 3 of 40" });
+      await open();
+      await pick("Journals");
+      expect(coming()).toBeUndefined();
+      expect(line("Work")[0].textContent).toBe("WorkOpen");
+    } finally {
+      delete answers.podJournals;
+      delete answers.podWork;
     }
   });
 

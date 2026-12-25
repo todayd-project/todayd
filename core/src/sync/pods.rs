@@ -27,7 +27,7 @@ use std::{fs, io, path::Path};
 use serde::{Deserialize, Serialize};
 
 use super::state::{self, State};
-use crate::{journal::{self, Error, Result}, secrets};
+use crate::{journal::{self, Error, Result}, registry, secrets};
 
 pub const FILE_NAME: &str = "pod.json";
 /// The file's format, and an invitation's.
@@ -258,9 +258,17 @@ pub fn add(dir: &Path, address: &str, device: &str, token: &str) -> Result<Pod> 
 /// its place.
 pub const ON_POD: &str = "on_pod";
 
-/// The journals connected to the pod `id`, by key, with their state.
+/// The journals of this device connected to the pod `id`, by key, with their
+/// state. A state of a journal no longer in this device's list isn't one: it
+/// was left behind, and kept the pod from being left (2026-12-25).
 pub fn journals(dir: &Path, id: &str) -> Vec<(String, State)> {
-    state::all(dir).into_iter().filter(|(_, s)| s.pod == id).collect()
+    let listed = registry::list(dir);
+    // By its folder, or its id: a folder moved is in the list before its state says so.
+    let here = |key: &str, s: &State| {
+        s.journal.is_empty()
+            || listed.iter().any(|k| k.path == s.journal || state::path_key(Path::new(&k.path)) == key || k.id.as_deref().is_some_and(|id| id == key || s.journal_id.as_deref() == Some(id)))
+    };
+    state::all(dir).into_iter().filter(|(key, s)| s.pod == id && here(key, s)).collect()
 }
 
 /// Forgets this device's pod: its token and the file, whole, so nothing of
@@ -272,6 +280,10 @@ pub fn remove(dir: &Path) -> Result<()> {
     if let Some(id) = &had.id {
         if !journals(dir, id).is_empty() {
             return Err(Error::new(ON_POD, "A journal of this device is still on the pod"));
+        }
+        // What a journal no longer here left of its sync.
+        for (key, _) in state::all(dir).into_iter().filter(|(_, s)| &s.pod == id) {
+            state::remove(dir, &key)?;
         }
         secrets::remove(dir, &token_key(id))?;
     }
@@ -329,6 +341,24 @@ mod tests {
         remove(dir.path()).unwrap();
         assert!(device(dir.path()).is_none() && token(dir.path(), &pod.id).is_none());
         assert!(!dir.path().join(FILE_NAME).exists(), "the file goes whole");
+    }
+
+    #[test]
+    fn what_a_journal_gone_left_of_its_sync_doesnt_keep_the_pod() {
+        let dir = TempDir::new().unwrap();
+        let pod = add(dir.path(), "http://127.0.0.1:7531", "desk", "tdp_1").unwrap();
+        let folder = dir.path().join("Garden");
+        fs::create_dir_all(&folder).unwrap();
+        let root = folder.to_string_lossy().into_owned();
+        registry::opened(dir.path(), &folder).unwrap();
+        let key = state::path_key(&folder);
+        state::save(dir.path(), &key, &State { pod: pod.id.clone(), journal: root.clone(), ..State::default() }).unwrap();
+        assert_eq!(remove(dir.path()).unwrap_err().kind, ON_POD, "still in the list");
+        registry::forget(dir.path(), &root).unwrap();
+        state::save(dir.path(), &key, &State { pod: pod.id.clone(), journal: root, ..State::default() }).unwrap();
+        assert!(journals(dir.path(), &pod.id).is_empty());
+        remove(dir.path()).unwrap();
+        assert!(device(dir.path()).is_none() && state::all(dir.path()).is_empty());
     }
 
     #[test]

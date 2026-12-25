@@ -857,7 +857,12 @@ async fn sync_journal_with(app: &AppHandle, root: &Path, later: bool) -> Result<
     let dir = config_dir(app)?;
     let lock = app.state::<SyncLocks>().of(root);
     let _guard = lock.lock().await;
-    let id = settings::identity(root).map(|i| i.id).unwrap_or_else(|| root.to_string_lossy().into_owned());
+    // By the pod's id for it where the folder has none yet, on its first sync: its row under the pod is by that
+    // one, and showed a spinner with no count (2026-12-25).
+    let id = settings::identity(root)
+        .map(|i| i.id)
+        .or_else(|| link(&dir, root)?.state.journal_id)
+        .unwrap_or_else(|| root.to_string_lossy().into_owned());
     let counted = AtomicBool::new(false);
     let progress = |done: usize, total: usize, attachment: bool| {
         if total < COUNTED_FROM && !later {
@@ -946,9 +951,9 @@ async fn sync_files_with(dir: &Path, root: &Path, options: &sync::Options<'_>) -
             }
         }
     }
-    state::save(dir, &key, &sync_state)?;
-    // A sync that brought the journal's id moves its files to it now.
-    settle(dir, root);
+    // A sync that brought the journal's id moves its files to it now, or finds them moved while it ran.
+    let _moving = MOVING.lock().unwrap();
+    state::finish(dir, &key, root, &sync_state)?;
     Ok(sync_state)
 }
 
@@ -2233,7 +2238,8 @@ pub struct KnownJournal {
     /// lost for less than `OFFLINE_AFTER`, and the last sync fine),
     /// `offline` (the pod can't be reached, for `OFFLINE_AFTER` now) or
     /// `failed` (the last sync stopped for another reason) or `refused`
-    /// (the pod refused this computer's token: its access was removed).
+    /// (the pod refused this computer's token: its access was removed);
+    /// `coming` until its first sync has ended.
     sync: Option<&'static str>,
     /// When a sync last reached its pod.
     reached: Option<String>,
@@ -2280,6 +2286,10 @@ pub fn known_journals(app: AppHandle, state: State<AppState>) -> Result<Vec<Know
                 let failed = l.state.last.as_ref().is_some_and(|last| last.error.is_some() && !last.unreached);
                 if l.state.last.as_ref().is_some_and(|last| last.refused) {
                     return "refused";
+                }
+                // Its first sync hasn't ended.
+                if l.state.last.is_none() {
+                    return "coming";
                 }
                 match app.state::<Live>().of(&root) {
                     Some(true) if !failed => "in_step",

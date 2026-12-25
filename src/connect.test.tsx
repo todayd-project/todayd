@@ -532,6 +532,31 @@ describe("the device's pod", () => {
     expect(button("A pod at its own address…")).toBeDefined();
   });
 
+  it("tells the app its open journal is gone only once the pod is left, and says what it came to", async () => {
+    podJournals = [mine];
+    const said: unknown[] = [];
+    const section = (key: string) => (
+      <DevicePodSection key={key} device={home} open="/j/My Journal" onDevice={() => {}} onSync={onSync} onOpen={() => {}} onJournalClosed={() => void calls.push("closed")} onOutcome={(o) => void (o && said.push(o))} />
+    );
+    await render(section("a"));
+    await manage();
+    await click("Switch pod…");
+    await click("Disconnect…");
+    expect(calls).toEqual(["saved first", "untick /j/My Journal", "leave", "closed"]);
+    expect(said).toEqual([{ text: "Disconnected from home.example.net. Its journals are still on the pod.", bad: false }]);
+
+    calls.length = 0;
+    said.length = 0;
+    podJournals = [test];
+    untickRefused["/j/test-journal"] = "Its last changes couldn't be sent: offline. Nothing was deleted";
+    await render(section("b"));
+    await manage();
+    await click("Switch pod…");
+    await click("Disconnect…");
+    expect(calls).not.toContain("leave");
+    expect(said).toEqual([{ text: expect.stringMatching(/^Not disconnected\. test-journal is still on this computer: Its last changes/), bad: true }]);
+  });
+
   it("gives a code to scan for any pod: an ordinary pod's with its pairing code to type, a private pod's with its warning", async () => {
     await render(<PodHolder key="home" first={home} />);
     await manage();

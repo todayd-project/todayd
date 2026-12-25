@@ -40,9 +40,23 @@ export function journalWhere(k: KnownJournal): string {
   // A phone's settings and day list say "On your pod" (the developer, 2026-12-25: which is which?).
   const on = isPhone ? "On your pod" : "On the pod";
   if (k.sync === "refused") return `${on} · access removed`;
-  const state = { in_step: "in step", offline: "offline", full: "the service is full", failed: "couldn't sync" }[k.sync ?? "offline"];
+  const state = { coming: "still copying", in_step: "in step", offline: "offline", full: "the service is full", failed: "couldn't sync" }[k.sync ?? "offline"];
   const since = k.sync !== "in_step" && k.reached ? `, last synced ${shortTime(k.reached)}` : "";
   return `${on} · ${state}${since}`;
+}
+
+/**
+ * Calls `then` when the pod's work with a journal starts or ends, not at each file counted: the list of journals
+ * is read again then. The way to stop.
+ */
+export function onJournalsWorked(then: () => void): () => void {
+  let last = "";
+  const stop = onPodWork((work) => {
+    const now = Object.keys(work).sort().join();
+    if (now !== last || now === "") then();
+    last = now;
+  });
+  return () => void stop.then((unlisten) => unlisten());
 }
 
 /** Where a pairing code comes from: under the fields of every form that asks for one. */

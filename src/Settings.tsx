@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { buttonClass, codeHint, errorText, journalWhere, PairForm, shortTime } from "./Pairing";
+import { buttonClass, codeHint, errorText, journalWhere, onJournalsWorked, PairForm, shortTime } from "./Pairing";
 import { SharedNotes } from "./NoteShare";
 import { Check, ChevronLeft, ChevronRight, LoaderCircle, X } from "lucide-react";
 import { ask, Modal, useUnsaved } from "./dialog";
@@ -88,6 +88,12 @@ const PAGES: Partial<Record<Pane, { title: string; up: Pane | null }>> = {
   "pod-agent": { title: "Agent", up: "pod" },
   "pod-tools": { title: "Tools", up: "pod" },
 };
+/**
+ * What leaving a pod came to, said over the settings. Kept here for a moment too: with the pod's journal open,
+ * the app opens another and settings start afresh, and nothing told whether it had worked (the developer, 2026-12-25).
+ */
+type Outcome = { text: string; bad: boolean };
+let outcomeNow: (Outcome & { at: number }) | null = null;
 /** The section last shown, for the next time settings opens in this window; `null` before any was picked. */
 let lastPane: Pane | null = null;
 
@@ -184,6 +190,7 @@ export function Settings({
     if (!isPhone) lastPane = to;
     setPane_(to);
   };
+  const [outcome, setOutcome] = useState<Outcome | null>(() => (outcomeNow && Date.now() - outcomeNow.at < 15_000 ? outcomeNow : null));
   // New journal, its form open under the journals.
   const [adding, setAdding] = useState(false);
   // Rename…, among the open journal's actions: its field over them.
@@ -195,10 +202,7 @@ export function Settings({
   const [known, setKnown] = useState<KnownJournal[] | null>(null);
   const loadKnown = () => void api.knownJournals().then(setKnown, () => setKnown([]));
   // A journal the pod brought or took away while settings show (the developer, 2026-12-25).
-  useEffect(() => {
-    const stop = onPodWork(loadKnown);
-    return () => void stop.then((unlisten) => unlisten());
-  }, []);
+  useEffect(() => onJournalsWorked(loadKnown), []);
   /** Counted up by Connect to a pod…, on a device with none: Pod shows, its join form open. */
   const [inviteAsked, setInviteAsked] = useState(section === "join" ? 1 : 0);
   // The open journal's sync with it, for its row.
@@ -438,6 +442,11 @@ export function Settings({
         )}
         {/* Each section in a box of its own (`data-pane`), one shown at a time. */}
         <div ref={body} className="min-h-0 flex-1 overflow-y-auto px-4 pb-5">
+          {outcome && (
+            <p className={`pt-4 text-sm select-text ${outcome.bad ? "text-danger" : "text-fg"}`} role="status" data-outcome>
+              {outcome.text}
+            </p>
+          )}
           {/* On a phone, a list of the pages (the developer, 2026-12-25: two rows of tabs, "Pod" in both, looked poor). */}
           {isPhone && loaded && shown === null && (
             <nav aria-label="Sections">
@@ -544,6 +553,11 @@ export function Settings({
                 }}
                 one={shown === "journal" ? at?.path : undefined}
                 onPage={toJournal}
+                onOutcome={(said) => {
+                  outcomeNow = said && { ...said, at: Date.now() };
+                  setOutcome(said);
+                  if (said && !said.bad && isPhone) setPane(null);
+                }}
                 fresh={fresh}
                 onConnected={() => {
                   if (!isPhone) return;
@@ -866,6 +880,27 @@ function DayRules(props: {
         />
       )}
     </Section>
+  );
+}
+
+/**
+ * Under a journal being brought to the phone: how far it is, and that nobody has to wait for it (the developer,
+ * 2026-12-25: a spinner alone, "I don't know whether I should wait"). The count is Rust's words ("… 40 of 442 files").
+ */
+function Coming({ words, opens }: { words: string; opens: boolean }) {
+  const count = words.match(/(\d+) of (\d+)/);
+  return (
+    <div className="border-b border-line py-2.5 text-xs text-muted" data-coming>
+      {count && (
+        <div className="mb-1.5 h-1 overflow-hidden rounded bg-hover">
+          <div className="h-full bg-accent transition-[width]" style={{ width: `${(100 * Number(count[1])) / Math.max(1, Number(count[2]))}%` }} />
+        </div>
+      )}
+      <p className="text-fg">{count ? `${count[1]} of ${count[2]} files` : "Asking the pod for it…"}</p>
+      <p className="mt-1">
+        {opens ? "It opens here when it is ready. " : ""}You don't have to wait: go back and write, and it carries on while Todayd is open.
+      </p>
+    </div>
   );
 }
 
@@ -1242,6 +1277,7 @@ export function DevicePodSection({
   fresh = false,
   onPage,
   onConnected,
+  onOutcome,
 }: {
   /** In settings, the part shown: the pod itself, or its journals (each a section of its own in the list). Both without it. */
   show?: "pod" | "journals" | "journal" | "none";
@@ -1253,6 +1289,8 @@ export function DevicePodSection({
   onPage?: (path: string) => void;
   /** This device took a pod it can pick journals of: not one just made, whose password is to be saved first. */
   onConnected?: () => void;
+  /** What leaving the pod came to; null as it is tried again. */
+  onOutcome?: (outcome: Outcome | null) => void;
   device: DevicePod | null;
   /** The open journal's folder. */
   open: string;
@@ -1347,6 +1385,18 @@ export function DevicePodSection({
   const fail = (id: string, why: string | null) => {
     setFailed((f) => ({ ...Object.fromEntries(Object.entries(f).filter(([k]) => k !== id)), ...(why ? { [id]: why } : {}) }));
   };
+  /** Why the last untick was refused, by the journal's name: said where the pod is left, away from its row. */
+  const refusal = useRef<string | null>(null);
+  /**
+   * While the pod is being left: the app hears that its open journal is gone only at the end (`release`). It
+   * opens another then, and settings start afresh: told at once, they showed the pod still there (2026-12-25).
+   */
+  const holding = useRef<{ closed: boolean } | null>(null);
+  const release = () => {
+    const held = holding.current;
+    holding.current = null;
+    if (held?.closed) onJournalClosed();
+  };
   const forgetLeftover = (id: string) => setLeftover((l) => Object.fromEntries(Object.entries(l).filter(([k]) => k !== id)));
   const refreshDevice = () => void api.podDevice().then(onDevice, () => {});
   const had = useRef(device);
@@ -1387,9 +1437,11 @@ export function DevicePodSection({
     try {
       const done = await onSync(() => api.podUntick(journal.path!, leftovers));
       if (done.moved_to) setMovedTo(done.moved_to);
-      if (done.open) onJournalClosed();
+      if (done.open && holding.current) holding.current.closed = true;
+      else if (done.open) onJournalClosed();
       return true;
     } catch (e) {
+      refusal.current = `${journal.name} is still on ${here}: ${errorText(e)}.${isApiError(e) && e.kind === "not_on_pod" && isPhone ? " Remove it from its page in Journals first." : ""}`;
       if (isApiError(e) && e.kind === "not_on_pod" && !leftovers) {
         setLeftover((l) => ({ ...l, [journal.id]: e.message }));
       } else fail(journal.id, errorText(e));
@@ -1429,7 +1481,13 @@ export function DevicePodSection({
    * to go on, or there are none; null if I cancelled.
    */
   async function askUntickAll(why: string): Promise<PodJournal[] | null> {
-    const ticked = ((await list()) ?? []).filter((j) => j.ticked);
+    const all = await list();
+    // Unreached, its journals here aren't known, nor whether the pod has all of them.
+    if (!all && device && device.journals > 0) {
+      setError(`The pod can't be reached just now, and its journals can leave ${here} only once it has all of them. Try again when it can.`);
+      return null;
+    }
+    const ticked = (all ?? []).filter((j) => j.ticked);
     if (ticked.length > 0) {
       const names = ticked.map((j) => j.name);
       const one = names.length === 1;
@@ -1491,16 +1549,25 @@ export function DevicePodSection({
   /** Disconnect…: every journal of this pod unticked, asked once, then none; `thenFile`: the pod a file defines after. */
   async function leave(thenFile = false) {
     setError(null);
-    if (!(await untickAll(thenFile ? "Switch pod?" : "Disconnect from this pod?"))) return;
+    refusal.current = null;
+    onOutcome?.(null);
+    const name = device?.name;
+    holding.current = { closed: false };
     try {
+      if (!(await untickAll(thenFile ? "Switch pod?" : "Disconnect from this pod?"))) {
+        if (refusal.current) onOutcome?.({ text: `Not disconnected. ${refusal.current}`, bad: true });
+        return;
+      }
       await api.podLeave();
       setPairing(false);
       onDevice(null);
+      if (thenFile) await loadFile();
+      else onOutcome?.({ text: `Disconnected from ${name}. Its journals are still on the pod.`, bad: false });
     } catch (e) {
-      setError(errorText(e));
-      return;
+      onOutcome?.({ text: `Not disconnected. ${errorText(e)}`, bad: true });
+    } finally {
+      release();
     }
-    if (thenFile) await loadFile();
   }
 
   /** A phone's camera on a pod's code: this pod's own again (a new image to trust), or another's to switch to. */
@@ -1514,16 +1581,22 @@ export function DevicePodSection({
       }}
       before={async (code) => {
         if (!another || code.same) return true;
-        if (!(await untickThese(leaving.current ?? []))) return false;
+        holding.current = { closed: false };
+        if (!(await untickThese(leaving.current ?? []))) {
+          release();
+          return false;
+        }
         await api.podLeave();
         return true;
       }}
       onDone={() => {
+        release();
         setPairing(false);
         refreshDevice();
       }}
       onError={(why) => {
         setError(why);
+        if (why) release();
         // The old pod may be left by now: shown as it is.
         if (why) refreshDevice();
       }}
@@ -1536,9 +1609,14 @@ export function DevicePodSection({
         action={action}
         hint={hint}
         run={async (form) => {
-          if (another && !(await untickAll("Switch pod?"))) return;
-          onDevice(await api.podPair(form.address, form.code, form.device));
-          setPairing(false);
+          holding.current = { closed: false };
+          try {
+            if (another && !(await untickAll("Switch pod?"))) return;
+            onDevice(await api.podPair(form.address, form.code, form.device));
+            setPairing(false);
+          } finally {
+            release();
+          }
         }}
       >
         {/* On a phone the camera is the short way. With a pod here already, the question about its journals
@@ -1787,18 +1865,23 @@ export function DevicePodSection({
           // Said only when something is wrong: in step is the tick alone.
           const mine = known.find((k) => k.path === journal.path);
           const trouble = mine?.pod && mine.sync && mine.sync !== "in_step" ? journalWhere(mine).replace(/^On (the|your) pod · /, "") : null;
+          // Its text is here: it can be opened while its photos follow.
+          const photos = doing?.startsWith("photos");
+          const coming = doing?.startsWith("bringing");
           if (isPhone)
             return (
               <div key={journal.id} data-journal-id={journal.id}>
                 <JournalLine
                   name={journal.name}
                   open={journal.path === open}
-                  doing={doing}
-                  trouble={trouble}
+                  doing={photos ? undefined : coming ? "adding…" : doing}
+                  trouble={doing ? null : trouble}
                   onPage={journal.ticked && journal.path ? () => onPage?.(journal.path!) : undefined}
                   onOpen={journal.ticked && journal.path ? () => onOpen(journal.path!) : undefined}
                   onAdd={journal.ticked ? undefined : () => void askTick(journal)}
                 />
+                {photos && <p className="py-1.5 text-xs text-muted">{doing}, coming while you use it</p>}
+                {coming && <Coming words={doing!} opens={fresh} />}
                 {failed[journal.id] && <p className="text-xs text-danger select-text">{failed[journal.id]}</p>}
               </div>
             );

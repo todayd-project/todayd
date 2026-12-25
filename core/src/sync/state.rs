@@ -185,6 +185,46 @@ pub(crate) fn move_key(dir: &Path, old: &str, key: &str) -> io::Result<()> {
     Ok(())
 }
 
+/// Saves the state of a sync of the journal at `root` that began under the
+/// key `was`. The journal may have gained its id meanwhile, and its files
+/// been moved to it by whoever asked for them (`settle`): what the sync
+/// wrote under the old key joins them, and nothing stays there. A second
+/// state left at the old key outlived the journal, and its pod couldn't be
+/// left for it (2026-12-25).
+pub fn finish(dir: &Path, was: &str, root: &Path, state: &State) -> io::Result<()> {
+    let key = key(root);
+    if key == was {
+        return save(dir, &key, state);
+    }
+    for of in [bases, backups, journal_dir] {
+        gather(&of(dir, was), &of(dir, &key))?;
+    }
+    save(dir, &key, state)?;
+    match fs::remove_file(path(dir, was)) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
+/// Moves what is in the folder `from` into `to`, over what is there, and
+/// takes `from` away; nothing with no such folder.
+fn gather(from: &Path, to: &Path) -> io::Result<()> {
+    if !from.is_dir() {
+        return Ok(());
+    }
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            gather(&entry.path(), &target)?;
+        } else {
+            fs::rename(entry.path(), target)?;
+        }
+    }
+    fs::remove_dir(from)
+}
+
 /// Whether `state`, found by the key of the journal at `root`, is that
 /// folder's. Not when another folder, still there, is the same journal
 /// (a copy of it on this computer): the two would share one record of
@@ -299,6 +339,26 @@ pub fn never_sync(root: &Path) -> io::Result<Vec<String>> {
 mod tests {
     use super::*;
     use tempfile::TempDir;
+
+    #[test]
+    fn a_sync_that_ends_after_its_journals_files_moved_leaves_nothing_at_the_old_key() {
+        let (config, at) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+        let (dir, root) = (config.path(), at.path());
+        let was = key(root);
+        save(dir, &was, &State { pod: "p_1".into(), ..State::default() }).unwrap();
+        // The sync brings the journal's id, and someone asks for its connection before the sync ends.
+        settings::set_identity(root, &settings::Identity { id: "j_1111111111111111".into(), name: "Garden".into() }).unwrap();
+        fs::create_dir_all(bases(dir, &was)).unwrap();
+        fs::write(bases(dir, &was).join("aa"), "one").unwrap();
+        assert_eq!(settle(dir, root).unwrap(), "j_1111111111111111");
+        fs::create_dir_all(bases(dir, &was)).unwrap();
+        fs::write(bases(dir, &was).join("bb"), "two").unwrap();
+        finish(dir, &was, root, &State { pod: "p_1".into(), rev: 7, ..State::default() }).unwrap();
+        let all = all(dir);
+        assert_eq!(all.iter().map(|(k, s)| (k.as_str(), s.rev)).collect::<Vec<_>>(), [("j_1111111111111111", 7)]);
+        let kept = bases(dir, "j_1111111111111111");
+        assert!(kept.join("aa").exists() && kept.join("bb").exists() && !bases(dir, &was).exists());
+    }
 
     #[test]
     fn saved_loaded_and_removed_per_journal() {

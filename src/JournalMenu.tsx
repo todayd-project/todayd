@@ -13,9 +13,9 @@
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Check, ChevronDown } from "lucide-react";
-import { api, onPodWork, type KnownJournal } from "./api";
+import { api, type KnownJournal } from "./api";
 import { isPhone } from "./device";
-import { journalWhere } from "./Pairing";
+import { journalWhere, onJournalsWorked } from "./Pairing";
 
 export function JournalMenu({
   root,
@@ -54,10 +54,7 @@ export function JournalMenu({
       .then(setKnown)
       .catch(() => setKnown([]));
   useEffect(() => void load(), [root]);
-  useEffect(() => {
-    const stop = onPodWork(() => void load());
-    return () => void stop.then((unlisten) => unlisten());
-  }, []);
+  useEffect(() => onJournalsWorked(() => void load()), []);
 
   // A click anywhere outside closes the menu.
   useEffect(() => {

@@ -499,7 +499,7 @@ export type KnownJournal = {
   found: boolean;
   /** The address of this device's pod when it is on it; `null`: on this device only. */
   pod: string | null;
-  sync: "in_step" | "offline" | "full" | "failed" | "refused" | null;
+  sync: "coming" | "in_step" | "offline" | "full" | "failed" | "refused" | null;
   /** When a sync last reached its pod. */
   reached: string | null;
 };
