@@ -8,7 +8,10 @@
 //! On a Mac the new version is put into the app's folder as it stands
 //! (`mac`): the plugin's own install puts a new folder in its place, and
 //! the Dock, which knows a kept app by its folder and not by its path,
-//! then showed the app a second time beside its kept icon.
+//! then showed the app a second time beside its kept icon. Its restart
+//! is the app's own too (`mac::open_after`): Tauri's starts the new
+//! version while the old one still runs, and the Dock gives a second
+//! running copy of an app an icon of its own.
 //!
 //! Only where the app can replace itself (`on`): a Mac's app, and on Linux
 //! an AppImage. A build installed by a package manager is updated by it,
@@ -320,6 +323,25 @@ mod mac {
         Ok(true)
     }
 
+    /// How long the app's end is waited for before `open_after` runs its program anyway, in tenths of a second.
+    const END_WAIT: u32 = 100;
+
+    /// Runs `program` once the process `pid` has ended: how the app starts again after an update.
+    ///
+    /// Tauri's restart runs `open -n` on the app while it still runs. The Dock then has two running copies
+    /// of one app, the kept icon taken by the old one, and gives the new one an icon of its own, which
+    /// stays when the old copy ends a moment later (the developer's Dock at the update to 0.3.3,
+    /// 2026-12-25, with the app's folder kept: the Dock's log shows a tile inserted for the launch). So the
+    /// app ends first and is opened after, as a person quitting it and clicking its icon does. The waiting
+    /// is a shell's, in a process group of its own, which outlives the app.
+    pub(super) fn open_after(pid: u32, program: &str, args: &[&std::ffi::OsStr]) -> io::Result<()> {
+        use std::os::unix::process::CommandExt;
+        use std::process::Stdio;
+        // A process that ended but wasn't collected by its parent still answers `kill -0`: the wait has an end.
+        let wait = format!(r#"n=0; while kill -0 "$1" 2>/dev/null && [ "$n" -lt {END_WAIT} ]; do sleep 0.1; n=$((n+1)); done; shift; exec "$@""#);
+        std::process::Command::new("/bin/sh").arg("-c").arg(wait).arg("sh").arg(pid.to_string()).arg(program).args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0).spawn().map(drop)
+    }
+
     /// Exchanges two folders of one volume in one step: neither path is ever empty.
     fn exchange(one: &Path, other: &Path) -> io::Result<()> {
         let (one, other) = (CString::new(one.as_os_str().as_bytes())?, CString::new(other.as_os_str().as_bytes())?);
@@ -406,6 +428,24 @@ mod mac {
         }
 
         #[test]
+        fn the_app_is_opened_again_only_once_it_has_ended() {
+            let dir = tempfile::tempdir().unwrap();
+            let opened = dir.path().join("opened");
+            // The app, still running: a process that ends when its input does.
+            let mut app = std::process::Command::new("/bin/cat").stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::null()).spawn().unwrap();
+            open_after(app.id(), "/usr/bin/touch", &[opened.as_os_str()]).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            assert!(!opened.exists(), "opened while the app still ran");
+            drop(app.stdin.take());
+            app.wait().unwrap();
+            let waited = std::time::Instant::now();
+            while !opened.exists() && waited.elapsed() < std::time::Duration::from_secs(5) {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            assert!(opened.exists(), "not opened after the app ended");
+        }
+
+        #[test]
         fn an_app_that_cant_be_changed_is_left_to_the_plugin() {
             use std::os::unix::fs::PermissionsExt;
             let (_dir, bundle) = installed();
@@ -454,6 +494,14 @@ pub(crate) async fn update_install(app: AppHandle) -> Result<Status> {
 /// Starts the app again, as the version just installed. The page saves the open note first.
 #[tauri::command]
 pub(crate) fn update_restart(app: AppHandle) {
+    // A Mac's app is opened again once this one is gone, so the Dock shows it once (`mac::open_after`).
+    #[cfg(target_os = "macos")]
+    if let Some(bundle) = std::env::current_exe().ok().and_then(|exe| mac::bundle(&exe)) {
+        match mac::open_after(std::process::id(), "/usr/bin/open", &[bundle.as_os_str()]) {
+            Ok(()) => return app.exit(0),
+            Err(e) => eprintln!("todayd: nothing to open the app once it has ended ({e}): restarting as Tauri does"),
+        }
+    }
     app.restart();
 }
 
