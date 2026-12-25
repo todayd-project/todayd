@@ -32,6 +32,15 @@ getrandom = "0.3"
 # one longer build of the dependencies after `cargo clean` or an upgrade.
 [profile.dev.package."*"]
 opt-level = 3
+debug = false
+
+# Only the lines of our own code in a debug build, which is what a panic's
+# backtrace names, and nothing of the dependencies: with all a debugger can
+# use, each build of the app's library was 900 MB, and Cargo keeps one for
+# every change of flags or dependencies (2026-12-25: 24 GB, a full disk).
+# For a debugger: CARGO_PROFILE_DEV_DEBUG=full.
+[profile.dev]
+debug = "line-tables-only"
 
 [profile.release]
 codegen-units = 1
