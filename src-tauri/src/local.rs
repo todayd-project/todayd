@@ -61,6 +61,17 @@ const DEFAULT_NAME: &str = "Iris";
 /// and our write (`journal::write_text`, by the file's mtime).
 const TRIES: usize = 5;
 
+/// How many days back a local journal's days get their subtitle and
+/// summary: yesterday and the 13 before it (the developer, 2026-12-25:
+/// each is a run on my account with the program, so the last 14 days to
+/// start, not the whole journal).
+const SUBTITLES_BACK: u32 = 14;
+/// How often the open local journal is looked at for days without a
+/// subtitle: a day that ends is given one within this.
+const SUBTITLES_EVERY: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+/// Tells the subtitles' routine to look now: a journal was opened.
+static SUBTITLES_LOOK: LazyLock<Notify> = LazyLock::new(Notify::new);
+
 /// The runs under way, each with what stops it: by journal, day and the
 /// thread's entry's time.
 static RUNNING: LazyLock<Mutex<HashMap<(PathBuf, String, String), Arc<Notify>>>> = LazyLock::new(Mutex::default);
@@ -351,6 +362,83 @@ async fn answer(app: &AppHandle, journal: &Journal, date: &str, program: Program
     tell(outcome);
     // My word on a plan in the run (`steer_workflow`) is taken now that the answer is in.
     workflows_look(app, journal.root()).await;
+}
+
+/// Gives the open local journal's past days their subtitle and summary
+/// while the app runs (docs/epics/local-agent.md, LOCAL-21), as a pod's
+/// routine does for its journals (`pod/src/agent/subtitles.rs`): at start,
+/// when a journal is opened (`look_subtitles`) and every
+/// `SUBTITLES_EVERY`, each of the last `SUBTITLES_BACK` days with a log
+/// and no subtitle or no summary is asked of the program picked, the
+/// latest first, one at a time, with no tools (`local::subtitle`). A day
+/// that failed is tried again the next day. Nothing for a journal with a
+/// pod, or with no program picked. Started once, at the app's start.
+pub(crate) fn write_subtitles(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        // Days whose subtitle failed today, by journal: tried again tomorrow.
+        let mut failed: (String, std::collections::HashSet<(PathBuf, chrono::NaiveDate)>) = (String::new(), Default::default());
+        loop {
+            subtitles_look(&app, &mut failed).await;
+            tokio::select! {
+                () = SUBTITLES_LOOK.notified() => {}
+                () = tokio::time::sleep(SUBTITLES_EVERY) => {}
+            }
+        }
+    });
+}
+
+/// Has the subtitles' routine look now.
+pub(crate) fn look_subtitles() {
+    SUBTITLES_LOOK.notify_one();
+}
+
+async fn subtitles_look(app: &AppHandle, failed: &mut (String, std::collections::HashSet<(PathBuf, chrono::NaiveDate)>)) {
+    let (Ok(dir), Ok(journal)) = (config_dir(app), app.state::<AppState>().journal()) else { return };
+    if pod::has_pod(&dir, journal.root()) {
+        return;
+    }
+    let Some(program) = picked(&dir) else { return };
+    let (Some(file), Ok(folder)) = (local::find(program), folder(app, journal.root())) else { return };
+    // Apart from a thread's runs: no file one leaves (its server's, its rules) is read here.
+    let folder = folder.join("subtitles");
+    let today = todayd_core::journal::today(settings::read(journal.root()).day_start);
+    if failed.0 != today {
+        *failed = (today.clone(), Default::default());
+    }
+    let Ok(today) = todayd_core::journal::parse_date(&today) else { return };
+    let days = {
+        let journal = journal.clone();
+        tauri::async_runtime::spawn_blocking(move || todayd_core::subtitles::wanting(&journal, today, SUBTITLES_BACK)).await.unwrap_or_default()
+    };
+    let root = journal.root().to_owned();
+    let days: Vec<_> = days.into_iter().filter(|(date, _)| !failed.1.contains(&(root.clone(), *date))).collect();
+    if days.is_empty() {
+        return;
+    }
+    let (name, model) = (name(&dir), model(&dir, program, &file).await);
+    let stop = Notify::new();
+    for (date, keep) in days {
+        // The journal may have been closed or another opened meanwhile, or the program changed.
+        if app.state::<AppState>().journal().ok().is_none_or(|open| open.root() != root) || picked(&dir) != Some(program) {
+            return;
+        }
+        let day = date.format("%Y-%m-%d").to_string();
+        let Ok(text) = journal.read_day(&day).map(|file| file.content) else { continue };
+        match local::subtitle(program, &file, &folder, &name, model.as_deref(), date, &text, &stop).await {
+            Ok((words, summary)) => {
+                let (journal, w) = (journal.clone(), (!keep).then(|| words.clone()));
+                match tauri::async_runtime::spawn_blocking(move || todayd_core::subtitles::write(&journal, date, w.as_deref(), &summary)).await {
+                    Ok(Ok(_)) => written(app, &root, &day),
+                    Ok(Err(e)) => eprintln!("todayd: could not write {day}'s subtitle: {}", e.message),
+                    Err(e) => eprintln!("todayd: could not write {day}'s subtitle: {e}"),
+                }
+            }
+            Err(why) => {
+                eprintln!("todayd: could not make {day}'s subtitle: {why}");
+                failed.1.insert((root.clone(), date));
+            }
+        }
+    }
 }
 
 /// Lets the workflows of the local journal at `root` go on

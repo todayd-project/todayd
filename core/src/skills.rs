@@ -466,7 +466,7 @@ mod tests {
     fn settings_says_what_a_local_agent_can_do_and_what_needs_a_pod() {
         let said = super::local_abilities();
         let titles: Vec<&str> = said.works.iter().map(|a| a.title.as_str()).collect();
-        assert_eq!(titles, ["Earlier days", "Search my notes", "My calendar", "The markets", "Edit my text", "Post in my log", "Remember me", "Know my notes", "My daily template", "My skills", "Delete from my day", "Look at my photos", "Addenda on past days", "Search the web", "Run Python", "Run a task of several steps"]);
+        assert_eq!(titles, ["Earlier days", "Search my notes", "My calendar", "The markets", "Edit my text", "Post in my log", "Remember me", "Know my notes", "My daily template", "My skills", "Delete from my day", "Look at my photos", "Day subtitles and summaries", "Addenda on past days", "Search the web", "Run Python", "Run a task of several steps"]);
         // The one with a switch is known by its guide's name; what of it still needs a pod is said.
         let python = said.works.iter().find(|a| a.name == "python").unwrap();
         assert!(python.title == "Run Python" && python.here.contains("no network") && python.short.ends_with("a chart.") && all().iter().any(|s| s.name == "python" && s.short.ends_with("data fetched from the web.")) && python.pod_only.contains("needs a pod"), "{python:?}");
@@ -521,8 +521,8 @@ mod tests {
     #[test]
     fn every_guide_and_skill_says_where_it_works() {
         let of = |mode| all().iter().filter(|s| s.mode() == mode).map(|s| s.name.as_str()).collect::<Vec<_>>();
-        assert_eq!(of(Mode::Both), ["earlier-days", "search-notes", "calendar", "markets", "edit-text", "post", "memory", "notes", "templates", "skills", "delete-posts", "photos", "addendum", "web", "python", "workflows"]);
-        assert_eq!(of(Mode::Pod), ["mail", "reminders", "jobs", "files", "day-subtitle", "tour", "research", "yesterday"]);
+        assert_eq!(of(Mode::Both), ["earlier-days", "search-notes", "calendar", "markets", "edit-text", "post", "memory", "notes", "templates", "skills", "delete-posts", "photos", "day-subtitle", "addendum", "web", "python", "workflows"]);
+        assert_eq!(of(Mode::Pod), ["mail", "reminders", "jobs", "files", "tour", "research", "yesterday"]);
         for skill in all() {
             match skill.mode() {
                 // Work with no tool of ours is said in words: the web's, which the program does itself.

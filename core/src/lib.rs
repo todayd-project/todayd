@@ -28,6 +28,7 @@ pub mod secrets;
 pub mod settings;
 pub mod share;
 pub mod skills;
+pub mod subtitles;
 pub mod suggestions;
 pub mod sync;
 pub mod template;

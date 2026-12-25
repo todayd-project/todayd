@@ -71,7 +71,7 @@ impl Tool for SetSubtitle {
 /// writes a tool call as text (`<invoke name="set_subtitle">`, the
 /// developer's finding, 2026-11-06) gives no subtitle.
 pub fn plain(words: &str) -> bool {
-    !words.chars().any(|c| matches!(c, '<' | '>' | '=' | '{' | '}' | '[' | ']' | '/' | '\\' | '"' | '`'))
+    todayd_core::subtitles::plain(words)
 }
 
 /// Sets `date`'s subtitle to `words` in the journal; whether there was a

@@ -137,6 +137,8 @@ pub(crate) fn open_journal(app: &AppHandle, state: &AppState, path: &Path) -> Re
     *state.journal.lock().unwrap() = Some(journal);
     // Search by meaning on this computer is for a local journal only: started for one, stopped for a pod's.
     meaning::look(app);
+    // And a local journal's past days given their subtitles by the program picked here.
+    local::look_subtitles();
     Ok(info)
 }
 
@@ -1643,6 +1645,8 @@ pub fn run() {
             pod::watch_network(app.handle());
             #[cfg(desktop)]
             pod::watch_sleep();
+            // A local journal's past days given their subtitles while the app runs (LOCAL-21).
+            local::write_subtitles(app.handle().clone());
             let handle = app.handle().clone();
             let emit: runner::Emit = Arc::new(move |event| {
                 let _ = handle.emit("section-run", event);

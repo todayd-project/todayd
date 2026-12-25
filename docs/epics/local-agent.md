@@ -12,7 +12,7 @@ Why (the developer, 2026-11-25 and 2026-12-23): the model APIs' cost is the barr
 
 In: a local journal on a computer (Linux, the Mac); what I Send in a thread; Claude Code, Devin and Codex; settings that show which agent answers and what it can do here.
 
-Out, for now: a pod journal (its agent stays the pod's); a phone; anything that runs without my Send (sections the agent fills, jobs, reminders by the agent); other users (a product on other people's subscriptions is what the providers' terms aim at, below); Todayd's own loop on an API key with no pod.
+Out, for now: a pod journal (its agent stays the pod's); a phone; anything that runs without my Send (sections the agent fills, jobs, reminders by the agent), but past days' subtitles (LOCAL-21); other users (a product on other people's subscriptions is what the providers' terms aim at, below); Todayd's own loop on an API key with no pod.
 
 ## The two modes
 
@@ -40,7 +40,7 @@ The groups are settings' own (`areas/settings.md`, "The Tools section"). "Both" 
 | Journal | Post an entry, reply in another thread | Both | `add_entry`, `reply` |
 | Journal | Look at a photo of mine | Both | `read_image` |
 | Journal | Suggest a change or a deletion of my text on a day | Both | `propose_edit`, `propose_delete` (LOCAL-13) |
-| Journal | A day's subtitle | Pod only | The pod writes it as days pass |
+| Journal | A day's subtitle and summary | Both | Past days, the last 14, by the program picked, while the app is open (LOCAL-21); setting one when I ask is the pod's |
 | Journal | An addendum on a past day | Both | `set_addendum`, `delete_addendum` (LOCAL-13) |
 | Notes | List, read, start a note; change one, which I approve | Both | `list_notes`, `read_note`, `create_note`, `edit_note` (a draft: LOCAL-5) |
 | Notes | Indexes: file a note, start one | Both | `edit_index`, `create_index` |
@@ -392,6 +392,16 @@ Status: built 2026-12-24, with tests; tried in the app: Undo all on a waiting pl
 The Workflows view and the corner's sign work in a local journal (`workflows_list` and `workflow_act` in `src-tauri/src/pod.rs` turn to the local ones; the sign no longer needs a pod online). This computer → Tools, Notes: one line on plans. In the view the whole "1 change to approve on …" is now the link (a click on its first words did nothing, found driving the app; the pod's view too).
 
 Status: built 2026-12-24; the view tried in the app (Start, the link to a waiting note). The corner's sign and the Tools line not looked at.
+
+### LOCAL-21 Past days get their subtitle and summary
+
+Found 2026-12-25 (the developer): a local journal's day list showed each day's first entry, and a past day's header had no summary; the pod's routine writes both, and nothing did here. While the app is open, a routine (`write_subtitles` in `src-tauri/src/local.rs`) looks at start, when a journal is opened and every 10 minutes: each of the last 14 days (`SUBTITLES_BACK`) with a log and no subtitle or no summary is asked of the program picked, the latest first, one at a time. The prompt, the answer's reading and the days wanted are the pod's, moved to the core (`core/src/subtitles.rs`), which the pod's routine now uses too. The run has no tools at all (`local::run_bare`: Claude Code with `--tools ""`, no server and its system prompt replaced; Codex with web search off; Devin and Antigravity with no server in their folder), at the program's lightest depth, in a folder apart from a thread's runs, with no session kept. An answer that isn't two lines is asked once more, the new run given the first answer; a day failed is tried again the next day. Settings lists it under what works here; asking for one in a thread still needs a pod (`set_subtitle`).
+
+Why 14 days and not the whole journal (the developer): each day is a run on my account with the program.
+
+Done when: the day list of a local journal shows past days' two words, and a past day's header its summary, without a Send.
+
+Status: built 2026-12-25; by tests (the runs' flags with stand-ins, the retry, the days wanted and the write) and one run of the real Claude Code with the same flags on a made-up day (no tools, no server, two lines). Not yet seen in the app.
 
 ## Open questions
 

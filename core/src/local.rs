@@ -1129,9 +1129,9 @@ fn one_line(words: &str) -> String {
 /// Runs `program` on `ask` and gives its answer. `progress` is told what
 /// it does as it does it; `stop`, notified, ends the program
 /// (`Failure::Stopped`), as does `LIMIT`.
-pub async fn run(program: Program, ask: &Ask<'_>, mut progress: impl FnMut(Progress), stop: &Notify) -> Result<String, Failure> {
+pub async fn run(program: Program, ask: &Ask<'_>, progress: impl FnMut(Progress), stop: &Notify) -> Result<String, Failure> {
     std::fs::create_dir_all(ask.folder).map_err(|e| Failure::Other(format!("its folder couldn't be made: {e}")))?;
-    let (mut command, read, sent): (Command, fn(&str) -> Step, &str) = match program {
+    let (command, read, sent): (Command, fn(&str) -> Step, &str) = match program {
         Program::Claude => (claude(ask), claude_line, ask.prompt),
         Program::Codex => (codex(ask), codex_line, ask.prompt),
         // Its prompt is a file in the folder.
@@ -1139,9 +1139,15 @@ pub async fn run(program: Program, ask: &Ask<'_>, mut progress: impl FnMut(Progr
         // Its prompt is part of a flag.
         Program::Antigravity => (agy(ask).map_err(|e| Failure::Other(format!("its files couldn't be written: {e}")))?, agy_line, ""),
     };
-    command.current_dir(ask.folder).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
+    drive(command, read, sent, ask.program, ask.folder, progress, stop).await
+}
+
+/// Starts `command` in `folder`, sends it `sent`, reads its output with
+/// `read` as it comes and gives the answer; `stop` or `LIMIT` ends it.
+async fn drive(mut command: Command, read: fn(&str) -> Step, sent: &str, program: &Path, folder: &Path, mut progress: impl FnMut(Progress), stop: &Notify) -> Result<String, Failure> {
+    command.current_dir(folder).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
     // The folders `find` looks in, for a program that starts another by name (a `node` script's interpreter).
-    if let Some(dir) = ask.program.parent() {
+    if let Some(dir) = program.parent() {
         let mut path = OsString::from(dir);
         if let Some(rest) = std::env::var_os("PATH").filter(|p| !p.is_empty()) {
             path.push(":");
@@ -1189,6 +1195,144 @@ pub async fn run(program: Program, ask: &Ask<'_>, mut progress: impl FnMut(Progr
     };
     let _ = child.kill().await;
     result
+}
+
+/// A request answered with no tools at all, for a day's subtitle and
+/// summary (`subtitle`): no journal's server, no web, no shell, no files;
+/// Todayd's instructions for a thread left out for `system`; and no
+/// session kept, where the program has a way to say so.
+pub struct Bare<'a> {
+    /// The program's file (`find`).
+    pub program: &'a Path,
+    /// The folder it runs in: Todayd's own, apart from a thread's runs, so
+    /// that no file a thread's run leaves there (a server's, its rules) is
+    /// read by this one.
+    pub folder: &'a Path,
+    /// What it is told it is and how to answer, in place of a thread's
+    /// instructions.
+    pub system: &'a str,
+    /// What it is asked.
+    pub prompt: &'a str,
+    /// The model, by the program's name for it; `None` for its own choice.
+    pub model: Option<&'a str>,
+    /// The depth of thought; `None` where the program has none.
+    pub effort: Option<&'a str>,
+}
+
+/// Claude Code with no tool: `--tools ""` takes its built-in ones away,
+/// `--strict-mcp-config` with no server given leaves it none of mine, and
+/// its own system prompt is replaced by `system`.
+fn claude_bare(ask: &Bare) -> Command {
+    let mut command = Command::new(ask.program);
+    command.args(["-p", "--output-format", "stream-json", "--verbose", "--setting-sources=", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence"]);
+    command.args(["--permission-mode", "dontAsk", "--permission-prompts", "none", "--tools", ""]);
+    command.arg("--system-prompt").arg(ask.system);
+    if let Some(model) = ask.model {
+        command.arg("--model").arg(model);
+    }
+    if let Some(effort) = ask.effort {
+        command.arg("--effort").arg(effort);
+    }
+    command
+}
+
+/// Codex with no tool: its shell and the rest switched off as for a
+/// thread, no server, no web search, and the run not kept (`--ephemeral`).
+fn codex_bare(ask: &Bare) -> Command {
+    let mut command = Command::new(ask.program);
+    command.args(["exec", "--json", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules", "--ephemeral", "-c", r#"sandbox_mode="read-only""#]);
+    for feature in ["shell_tool", "unified_exec", "plugins", "apps", "browser_use", "computer_use", "image_generation", "multi_agent", "goals", "hooks"] {
+        command.args(["--disable", feature]);
+    }
+    let mut set = |key: &str, value: Value| {
+        command.arg("-c").arg(format!("{key}={value}"));
+    };
+    set("approval_policy", json!("never"));
+    set("web_search", json!("disabled"));
+    set("developer_instructions", json!(ask.system));
+    if let Some(effort) = ask.effort {
+        set("model_reasoning_effort", json!(effort));
+    }
+    if let Some(model) = ask.model {
+        command.arg("--model").arg(model);
+    }
+    command
+}
+
+/// Devin with no tool: no server in its folder, and every tool of its own
+/// denied; `system` opens the prompt, as it has no flag for instructions.
+fn devin_bare(ask: &Bare) -> std::io::Result<Command> {
+    let dir = ask.folder.join(".devin");
+    std::fs::create_dir_all(&dir)?;
+    let rules = json!({ "permissions": { "allow": [], "deny": ["exec", "edit", "read", "grep", "glob"] } });
+    std::fs::write(dir.join("mcp_config.json"), serde_json::to_vec_pretty(&json!({ "mcpServers": {} }))?)?;
+    std::fs::write(dir.join("config.json"), serde_json::to_vec_pretty(&rules)?)?;
+    let prompt = ask.folder.join("prompt.md");
+    std::fs::write(&prompt, format!("{}\n\n{}\n", ask.system, ask.prompt))?;
+    let mut command = Command::new(ask.program);
+    command.arg("-p").arg("--prompt-file").arg(prompt).args(["--respect-workspace-trust", "false"]);
+    if let Some(model) = ask.model {
+        command.arg("--model").arg(model);
+    }
+    Ok(command)
+}
+
+/// Antigravity with no tool: no server in its folder, `system` as its
+/// rules' file, and the shell, every file and the web refused.
+fn agy_bare(ask: &Bare) -> std::io::Result<Command> {
+    let dir = ask.folder.join(".agents");
+    std::fs::create_dir_all(&dir)?;
+    std::fs::write(dir.join("mcp_config.json"), serde_json::to_vec_pretty(&json!({ "mcpServers": {} }))?)?;
+    std::fs::write(dir.join("AGENTS.md"), ask.system)?;
+    let rules = json!({ "permissions": { "allow": [], "deny": ["command(*)", "write_file(*)", "read_file(*)", "execute_url(*)", "read_url(*)"] } });
+    let mut command = Command::new(ask.program);
+    command.args(["--output-format", "stream-json", "--no-server", "--disable-slash-commands", "--settings"]).arg(rules.to_string());
+    if let Some(model) = ask.model {
+        command.arg("--model").arg(model);
+        if let Some(effort) = ask.effort.filter(|_| family(Program::Antigravity, model) == model) {
+            command.arg("--effort").arg(effort);
+        }
+    }
+    command.arg(format!("--print={}", ask.prompt));
+    Ok(command)
+}
+
+/// Runs `program` on `ask` with no tools and gives its answer.
+pub async fn run_bare(program: Program, ask: &Bare<'_>, stop: &Notify) -> Result<String, Failure> {
+    std::fs::create_dir_all(ask.folder).map_err(|e| Failure::Other(format!("its folder couldn't be made: {e}")))?;
+    let (command, read, sent): (Command, fn(&str) -> Step, &str) = match program {
+        Program::Claude => (claude_bare(ask), claude_line, ask.prompt),
+        Program::Codex => (codex_bare(ask), codex_line, ask.prompt),
+        Program::Devin => (devin_bare(ask).map_err(|e| Failure::Other(format!("its files couldn't be written: {e}")))?, plain_line, ""),
+        Program::Antigravity => (agy_bare(ask).map_err(|e| Failure::Other(format!("its files couldn't be written: {e}")))?, agy_line, ""),
+    };
+    drive(command, read, sent, ask.program, ask.folder, |_| {}, stop).await
+}
+
+/// The lightest depth of thought `program` takes, for a subtitle: two
+/// words and a sentence need little.
+pub fn light(program: Program) -> Option<&'static str> {
+    program.efforts().first().copied()
+}
+
+/// Asks `program` for `date`'s subtitle and summary, from its file `text`
+/// (`subtitles`), as the pod's routine asks its model: with no tools, and
+/// once more, told what was wrong, when the first answer isn't one. The
+/// second run is new (none is kept), so it is given the first answer.
+#[allow(clippy::too_many_arguments)]
+pub async fn subtitle(program: Program, file: &Path, folder: &Path, name: &str, model: Option<&str>, date: chrono::NaiveDate, text: &str, stop: &Notify) -> Result<(String, String), String> {
+    let system = crate::subtitles::system(name);
+    let asked = crate::subtitles::request(date, text);
+    let ask = Bare { program: file, folder, system: &system, prompt: &asked, model, effort: light(program) };
+    let answer = run_bare(program, &ask, stop).await.map_err(|why| why.said(program))?;
+    let why = match crate::subtitles::two_lines(&answer) {
+        Ok(found) => return Ok(found),
+        Err(why) => why,
+    };
+    let again = format!("{asked}\n\nYou answered:\n<answer>\n{}\n</answer>\n\n{}", answer.trim(), crate::subtitles::again(&why));
+    let ask = Bare { prompt: &again, ..ask };
+    let answer = run_bare(program, &ask, stop).await.map_err(|why| why.said(program))?;
+    crate::subtitles::two_lines(&answer)
 }
 
 #[cfg(all(test, unix))]
@@ -1980,5 +2124,81 @@ echo '{"event":"result","result":{"conversation_id":"c-1","status":"SUCCESS","re
         assert_eq!(Program::from_id("devin"), Some(Program::Devin));
         assert_eq!(Program::from_id("nope"), None);
         assert_eq!(serde_json::to_string(&Program::Claude).unwrap(), "\"claude\"");
+    }
+
+    /// A subtitle's run has no tool, no server and no session, whatever
+    /// the program: Claude Code's built-in tools taken away and its system
+    /// prompt replaced; Codex's web search off and the run not kept; Devin
+    /// and Antigravity given no server in their folder and their tools
+    /// refused.
+    #[tokio::test]
+    async fn a_subtitles_run_is_given_no_tools() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("subtitles");
+        let args = || std::fs::read_to_string(folder.join("args")).unwrap().lines().map(str::to_owned).collect::<Vec<_>>();
+        let after = |args: &[String], flag: &str| args[args.iter().position(|a| a == flag).unwrap_or_else(|| panic!("{flag} in {args:?}")) + 1].clone();
+        fn bare<'a>(program: &'a Path, folder: &'a Path) -> Bare<'a> {
+            Bare { program, folder, system: "You are Otis, giving a day its subtitle.", prompt: "<day>x</day>", model: Some("haiku"), effort: light(Program::Claude) }
+        }
+
+        let claude = stand_in(dir.path(), r#"echo '{"type":"result","subtype":"success","is_error":false,"result":"Bulb Season\nYou ordered bulbs."}'"#);
+        assert_eq!(run_bare(Program::Claude, &bare(&claude, &folder), &Notify::new()).await.unwrap(), "Bulb Season\nYou ordered bulbs.");
+        let seen = args();
+        assert_eq!(after(&seen, "--tools"), "");
+        assert_eq!(after(&seen, "--system-prompt"), "You are Otis, giving a day its subtitle.");
+        assert_eq!((after(&seen, "--model"), after(&seen, "--effort")), ("haiku".to_owned(), "low".to_owned()));
+        assert!(["--strict-mcp-config", "--no-session-persistence", "--setting-sources="].iter().all(|flag| seen.iter().any(|a| a == flag)));
+        assert!(!seen.iter().any(|a| a == "--mcp-config" || a == "--allowedTools" || a == "--append-system-prompt"), "{seen:?}");
+        assert_eq!(std::fs::read_to_string(folder.join("asked")).unwrap(), "<day>x</day>");
+
+        let codex = stand_in_named(dir.path(), "codex", r#"echo '{"type":"item.completed","item":{"type":"agent_message","text":"Bulb Season\nYou ordered bulbs.","phase":"final_answer"}}'"#);
+        run_bare(Program::Codex, &bare(&codex, &folder), &Notify::new()).await.unwrap();
+        let seen = args();
+        assert!(seen.iter().any(|a| a == "--ephemeral") && seen.iter().any(|a| a == r#"web_search="disabled""#), "{seen:?}");
+        assert!(!seen.iter().any(|a| a.starts_with("mcp_servers.")), "{seen:?}");
+
+        // A thread's run left its server's file in the folder: a subtitle's run writes over it.
+        std::fs::create_dir_all(folder.join(".devin")).unwrap();
+        std::fs::write(folder.join(".devin/mcp_config.json"), r#"{"mcpServers":{"todayd":{}}}"#).unwrap();
+        let devin = stand_in_named(dir.path(), "devin", "echo 'Bulb Season'; echo 'You ordered bulbs.'");
+        assert_eq!(run_bare(Program::Devin, &bare(&devin, &folder), &Notify::new()).await.unwrap(), "Bulb Season\nYou ordered bulbs.");
+        let servers: Value = serde_json::from_slice(&std::fs::read(folder.join(".devin/mcp_config.json")).unwrap()).unwrap();
+        assert_eq!(servers, json!({ "mcpServers": {} }));
+        assert!(std::fs::read_to_string(folder.join("prompt.md")).unwrap().starts_with("You are Otis, giving a day its subtitle.\n\n<day>x</day>"));
+
+        let agy = stand_in_named(dir.path(), "agy", r#"echo '{"event":"result","result":{"status":"success","response":"Bulb Season\nYou ordered bulbs."}}'"#);
+        let _ = run_bare(Program::Antigravity, &bare(&agy, &folder), &Notify::new()).await;
+        let seen = args();
+        let rules: Value = serde_json::from_str(&after(&seen, "--settings")).unwrap();
+        assert_eq!(rules["permissions"]["allow"], json!([]));
+        assert!(rules["permissions"]["deny"].as_array().unwrap().contains(&json!("read_url(*)")));
+        assert_eq!(serde_json::from_slice::<Value>(&std::fs::read(folder.join(".agents/mcp_config.json")).unwrap()).unwrap(), json!({ "mcpServers": {} }));
+        assert_eq!(std::fs::read_to_string(folder.join(".agents/AGENTS.md")).unwrap(), "You are Otis, giving a day its subtitle.");
+        assert_eq!(seen.last().map(String::as_str), Some("--print=<day>x</day>"));
+    }
+
+    /// An answer that isn't a subtitle and a summary is asked for once more,
+    /// the new run given the first answer and what was wrong with it.
+    #[tokio::test]
+    async fn a_subtitle_is_asked_for_again_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("subtitles");
+        // The first run answers five words; the second, as asked.
+        let program = stand_in(
+            dir.path(),
+            r#"if [ -e ../first ]; then echo '{"type":"result","subtype":"success","is_error":false,"result":"Bulb Season\nYou ordered bulbs."}'; else touch ../first; echo '{"type":"result","subtype":"success","is_error":false,"result":"Night Ledger Of Many Hats\nA day."}'; fi"#,
+        );
+        let date = chrono::NaiveDate::from_ymd_opt(2026, 12, 22).unwrap();
+        let found = subtitle(Program::Claude, &program, &folder, "Otis", None, date, "<!-- entry 09:00 -->\nOrdered bulbs.\n", &Notify::new()).await.unwrap();
+        assert_eq!(found, ("Bulb Season".to_owned(), "You ordered bulbs.".to_owned()));
+        let asked = std::fs::read_to_string(folder.join("asked")).unwrap();
+        assert!(asked.starts_with("<day date=\"2026-12-22 Tuesday\">") && asked.contains("<answer>\nNight Ledger Of Many Hats\nA day.\n</answer>") && asked.contains("That wasn't it (The model gave more than a subtitle"), "{asked}");
+
+        // Two answers that aren't one fail, in the model's words.
+        let program = stand_in(dir.path(), r#"echo '{"type":"result","subtype":"success","is_error":false,"result":"Bulb Season"}'"#);
+        assert!(subtitle(Program::Claude, &program, &folder, "Otis", None, date, "x\n", &Notify::new()).await.unwrap_err().contains("no summary"));
+        // A program that fails says so as a thread's run would.
+        let program = stand_in(dir.path(), "exit 1");
+        assert!(subtitle(Program::Claude, &program, &folder, "Otis", None, date, "x\n", &Notify::new()).await.unwrap_err().starts_with("Claude Code"));
     }
 }
