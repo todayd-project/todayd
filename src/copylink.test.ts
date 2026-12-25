@@ -9,9 +9,13 @@ import { EditorView } from "@codemirror/view";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 let phone = false;
+let ios = false;
 vi.mock("./device", () => ({
   get isPhone() {
     return phone;
+  },
+  get isIOS() {
+    return ios;
   },
 }));
 /** The lines Rust is asked to link, and what it answers. */
@@ -35,7 +39,7 @@ const { journalFileOf } = await import("./memory");
 const views: EditorView[] = [];
 afterEach(() => {
   views.splice(0).forEach((v) => v.destroy());
-  phone = false;
+  phone = ios = false;
   asked.length = 0;
 });
 
@@ -209,6 +213,38 @@ describe("a post's menu on a phone", () => {
     header.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
     expect(view.hasFocus).toBe(false);
     document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+  });
+
+  it("opens on a touch held still on an iPhone, which sends no contextmenu", () => {
+    phone = ios = true;
+    vi.useFakeTimers();
+    try {
+      const view = openDay();
+      const header = view.contentDOM.querySelector(".cm-entry-header")!;
+      const touch = (type: string, clientX = 50) => header.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY: 20 }), { pointerType: "touch" }));
+      const menu = () => document.querySelector('[role="menu"]');
+      // A tap, and a finger that moves on (a scroll), open nothing.
+      touch("pointerdown");
+      touch("pointerup");
+      vi.advanceTimersByTime(1000);
+      expect(menu()).toBeNull();
+      touch("pointerdown");
+      touch("pointermove", 80);
+      vi.advanceTimersByTime(1000);
+      expect(menu()).toBeNull();
+      touch("pointerdown");
+      touch("pointermove", 53);
+      vi.advanceTimersByTime(600);
+      expect(menu()).not.toBeNull();
+      // The finger's lift is no tap on the header, and leaves the menu open.
+      touch("pointerup");
+      expect(header.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))).toBe(false);
+      expect(menu()).not.toBeNull();
+      document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+      expect(menu()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("is the browser's own on the desktop, and off a header", () => {

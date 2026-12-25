@@ -1,3 +1,5 @@
+#[cfg(target_os = "ios")]
+mod ios;
 mod links;
 mod local;
 mod meaning;
@@ -176,11 +178,14 @@ const HOME_WAS: &str = "journals_home";
 /// start, before anything reads a journal's path.
 #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
 fn follow_home(dir: &Path, home: &Path) -> Result<()> {
-    if !home.is_dir() {
-        return Ok(()); // No journal yet; its real path isn't known either (`journals_home`).
-    }
+    // Made at the first start, before any journal: a journal made in that
+    // run must be found after an update that comes before a second one
+    // (found in the simulator, 2026-12-25), and only a folder that is there
+    // has a real path, as the journals' own are kept (`Journal::open`).
+    std::fs::create_dir_all(home)?;
+    let home = &std::fs::canonicalize(home)?;
     let was = prefs::value(dir, HOME_WAS).and_then(|v| v.as_str().map(PathBuf::from));
-    if was.as_deref() == Some(home) {
+    if was.as_ref() == Some(home) {
         return Ok(());
     }
     if let Some(was) = was {
@@ -203,6 +208,31 @@ pub(crate) fn config_dir(app: &AppHandle) -> Result<PathBuf> {
     app.path()
         .app_config_dir()
         .map_err(|e| Error::new("io", format!("No config folder: {e}")))
+}
+
+/// The page's background (`#rrggbb`) and the app's theme, for what the
+/// system draws around the page on an iPhone (ios.rs). Android's activity
+/// is told by the page itself (`TodaydBars`), and a computer draws none.
+#[tauri::command]
+fn set_bars(window: tauri::WebviewWindow, color: &str, theme: &str) -> Result<()> {
+    let color = rgb(color).ok_or_else(|| Error::new("invalid", "Not a colour"))?;
+    let dark = match theme {
+        "dark" => Some(true),
+        "light" => Some(false),
+        _ => None,
+    };
+    #[cfg(target_os = "ios")]
+    window.with_webview(move |webview| ios::paint(&webview, color, dark)).map_err(|e| Error::new("io", e.to_string()))?;
+    #[cfg(not(target_os = "ios"))]
+    let _ = (window, color, dark);
+    Ok(())
+}
+
+/// The parts of a colour written `#rrggbb`.
+fn rgb(color: &str) -> Option<(u8, u8, u8)> {
+    let hex = color.strip_prefix('#').filter(|hex| hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()))?;
+    let part = |at: usize| u8::from_str_radix(&hex[at..at + 2], 16).ok();
+    Some((part(0)?, part(2)?, part(4)?))
 }
 
 /// This computer's preferences (text size, theme); defaults if none are saved.
@@ -1774,7 +1804,9 @@ pub fn run() {
                 webview.inner().set_cors_allowlist(&["journal://*/*"]);
                 no_pinch_zoom(&webview.inner());
             })?;
-            #[cfg(not(target_os = "linux"))]
+            #[cfg(target_os = "ios")]
+            window.with_webview(|webview| ios::fit(&webview))?;
+            #[cfg(not(any(target_os = "linux", target_os = "ios")))]
             let _ = window;
             Ok(())
         })
@@ -1908,6 +1940,7 @@ pub fn run() {
             check_spelling,
             suggest_spelling,
             get_prefs,
+            set_bars,
             set_pref,
             tool_settings,
             set_tool_setting,
@@ -2025,19 +2058,26 @@ mod tests {
     }
 
     #[test]
+    fn a_colour_from_the_page() {
+        assert_eq!(rgb("#fbFAf8"), Some((0xfb, 0xfa, 0xf8)));
+        for bad in ["fbfaf8", "#fff", "#gggggg", "#+1+1+1", "#ééé", ""] {
+            assert_eq!(rgb(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
     fn the_last_journal_follows_the_apps_folder() {
         let (dir, app) = (tempfile::TempDir::new().unwrap(), tempfile::TempDir::new().unwrap());
-        let (first, second) = (app.path().join("A1/Journals"), app.path().join("B2/Journals"));
-        // Before the first journal there is no folder, and nothing is noted.
-        follow_home(dir.path(), &first).unwrap();
-        assert_eq!(prefs::value(dir.path(), HOME_WAS), None);
+        let real = std::fs::canonicalize(app.path()).unwrap();
+        let (first, second) = (real.join("A1/Journals"), real.join("B2/Journals"));
+        // The first start, with no journal yet; one is made in that run, and the next start is after an update.
+        follow_home(dir.path(), &app.path().join("A1/Journals")).unwrap();
+        assert_eq!(prefs::value(dir.path(), HOME_WAS), Some(serde_json::json!(first)));
 
         let root = first.join("local/My Journal");
         std::fs::create_dir_all(&root).unwrap();
         todayd_core::registry::opened(dir.path(), &root).unwrap();
         prefs::set_value(dir.path(), "last_journal", serde_json::json!(root)).unwrap();
-        follow_home(dir.path(), &first).unwrap();
-        assert_eq!(prefs::value(dir.path(), "last_journal"), Some(serde_json::json!(root)));
 
         std::fs::create_dir_all(app.path().join("B2")).unwrap();
         std::fs::rename(&first, &second).unwrap();

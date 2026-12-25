@@ -45,7 +45,7 @@ import {
   type JustDue,
   type MemoryRoom,
 } from "./api";
-import { isNarrow, isPhone, swipedLeft, type Point } from "./device";
+import { isIOS, isNarrow, isPhone, swipedBack, swipedLeft, type Point } from "./device";
 import { DayList, type PaneTab } from "./DayList";
 import { PaneButtons, type Corner } from "./PaneButtons";
 import { NoteHistory } from "./NoteHistory";
@@ -2894,9 +2894,25 @@ export default function App() {
   const canGoBack = inThread || settingsOpen !== null || searching || graphOpen || reading.length > 0 || dayList !== "closed" || backTo !== null || (open !== null && open.date !== today);
   useEffect(() => {
     if (!isPhone || !canGoBack) return;
-    const listener = onBackButtonPress(() => {
-      (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
-    });
+    const back = () => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    // An iPhone has no back button: a swipe from the left edge is its way back.
+    if (isIOS) {
+      let from: Point | null = null;
+      const start = (e: TouchEvent) => {
+        from = e.touches.length === 1 ? { clientX: e.touches[0].clientX, clientY: e.touches[0].clientY } : null;
+      };
+      const end = (e: TouchEvent) => {
+        if (from && swipedBack(from, e.changedTouches[0])) back();
+        from = null;
+      };
+      window.addEventListener("touchstart", start, { capture: true, passive: true });
+      window.addEventListener("touchend", end, true);
+      return () => {
+        window.removeEventListener("touchstart", start, true);
+        window.removeEventListener("touchend", end, true);
+      };
+    }
+    const listener = onBackButtonPress(back);
     return () => void listener.then((l) => l.unregister());
   }, [canGoBack]);
 

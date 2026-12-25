@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type Prefs } from "./api";
 import { setTwelveHour } from "./clock";
-import { isPhone } from "./device";
+import { isIOS, isPhone } from "./device";
 
 // This computer's preferences (text size, theme, colour set; prefs.rs)
 // applied to the page: the theme as `data-theme` and the colour set as
@@ -68,8 +68,9 @@ export function usePrefs(onError: (e: unknown) => void) {
       const bars = (window as { TodaydBars?: { set(color: string, dark: boolean): void } }).TodaydBars;
       const color = barColor(getComputedStyle(root).getPropertyValue("--color-bg"));
       if (bars && color) bars.set(color, dark);
+      if (isIOS && color) void api.setBars(color, prefs.theme).catch(() => {});
     }
-  }, [dark, prefs.palette, prefs.text_size]);
+  }, [dark, prefs.theme, prefs.palette, prefs.text_size]);
 
   async function setPref<K extends keyof Prefs>(key: K, value: Prefs[K]) {
     // Shown at once; the saved values come back from Rust.

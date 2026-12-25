@@ -2,7 +2,8 @@
 // the trash's row) opens Copy link and, on a thread, Fold (the
 // developer, 2026-11-21: a log's link to copy, with no more buttons on a
 // crowded header). Android sends a long press as a `contextmenu` event; on
-// a header, which holds no text to select, it is ours. The desktop has the
+// a header, which holds no text to select, it is ours; iOS sends none, so
+// there the touch is timed here. The desktop has the
 // same items in its right-click menu (menu.rs).
 //
 // Plain DOM over the page, as the image viewer is (viewer.ts): the header
@@ -10,7 +11,7 @@
 
 import { ViewPlugin, type EditorView } from "@codemirror/view";
 import { copyLinkAt } from "./copylink";
-import { isPhone } from "./device";
+import { isIOS, isPhone } from "./device";
 import { postOfHeader, toggleFold } from "./entries";
 
 /** The open menu, if any: one at a time. */
@@ -74,14 +75,39 @@ export function openPostMenu(view: EditorView, header: HTMLElement, x: number, y
   open = { el: menu, close };
 }
 
+/** How long a touch is held on a header before its menu opens, where the system doesn't say (iOS). */
+const HOLD_MS = 500;
+
 /** On a phone, a long press on a post's header opens its menu. */
 export function postMenu(onError: (message: string) => void) {
   return ViewPlugin.define((view) => {
     // Whether the note had the focus when the press began: Android focuses it
     // during a long press, which brings the keyboard up under a menu.
     let hadFocus = false;
-    const onDown = () => {
+    let timer = 0;
+    let at = { x: 0, y: 0 };
+    // The menu open, the lift of the finger that opened it is no tap on the header.
+    let held = false;
+    const onDown = (e: PointerEvent) => {
       hadFocus = view.hasFocus;
+      held = false;
+      window.clearTimeout(timer);
+      if (!isIOS || e.pointerType !== "touch") return;
+      at = { x: e.clientX, y: e.clientY };
+      timer = window.setTimeout(() => {
+        held = true;
+        onContext(e);
+      }, HOLD_MS);
+    };
+    const onMove = (e: PointerEvent) => {
+      if (Math.hypot(e.clientX - at.x, e.clientY - at.y) > 10) window.clearTimeout(timer);
+    };
+    const onEnd = () => window.clearTimeout(timer);
+    const onClick = (e: MouseEvent) => {
+      if (!held) return;
+      held = false;
+      e.preventDefault();
+      e.stopPropagation();
     };
     const onContext = (e: MouseEvent) => {
       if (!isPhone) return;
@@ -98,10 +124,19 @@ export function postMenu(onError: (message: string) => void) {
       openPostMenu(view, header, e.clientX, e.clientY, onError);
     };
     view.contentDOM.addEventListener("pointerdown", onDown, true);
+    view.contentDOM.addEventListener("pointermove", onMove, true);
+    view.contentDOM.addEventListener("pointerup", onEnd, true);
+    view.contentDOM.addEventListener("pointercancel", onEnd, true);
+    view.contentDOM.addEventListener("click", onClick, true);
     view.contentDOM.addEventListener("contextmenu", onContext, true);
     return {
       destroy() {
         view.contentDOM.removeEventListener("pointerdown", onDown, true);
+        window.clearTimeout(timer);
+        view.contentDOM.removeEventListener("pointermove", onMove, true);
+        view.contentDOM.removeEventListener("pointerup", onEnd, true);
+        view.contentDOM.removeEventListener("pointercancel", onEnd, true);
+        view.contentDOM.removeEventListener("click", onClick, true);
         view.contentDOM.removeEventListener("contextmenu", onContext, true);
         closePostMenu();
       },

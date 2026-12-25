@@ -6383,6 +6383,7 @@ dependencies = [
  "jni 0.22.4",
  "keyring",
  "libc",
+ "objc2",
  "pulldown-cmark",
  "qrcode",
  "reqwest",

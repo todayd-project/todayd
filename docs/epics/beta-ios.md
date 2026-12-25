@@ -32,7 +32,7 @@ Wave 1:
 
 ### IOS-0 The Mac is set up for it
 
-Status: started 2026-12-25: `gen/apple` made, for iOS 16.4 and later (the oldest webview Tailwind 4 takes); a debug build opens on the welcome page in the simulators of an iPhone 17e and a 17 Pro Max (iOS 26.5). Left: a development certificate, and an Xcode that takes the developer's iPhone (iOS 27). Seen: white bands behind the status bar and the home bar, not the page's colour (IOS-1). Needs CocoaPods from Homebrew: without it `ios init` stops.
+Status: started 2026-12-25: `gen/apple` made, for iOS 16.4 and later (the oldest webview Tailwind 4 takes); a debug build opens on the welcome page in the simulators of an iPhone 17e and a 17 Pro Max (iOS 26.5). Xcode 27.3 and a development certificate since the same day. Needs CocoaPods from Homebrew: without it `ios init` stops.
 
 Xcode with its iOS platform, Rust's iOS targets, an Apple development certificate, and `gen/apple` made by `pnpm tauri ios init` and committed, as Android's is.
 
@@ -40,7 +40,9 @@ Done when: the empty project builds and opens in the simulator.
 
 ### IOS-1 It builds, and I can read and write a day
 
-Status: started 2026-12-25 with what needs no Xcode (What is there, above)
+Status: works in the simulator, 2026-12-25; to try on an iPhone
+
+**As built, 2026-12-25** (`src-tauri/src/ios.rs`, UIKit called from Rust; no code of ours in `gen/apple`). The page is pinned between the safe area and the keyboard's top, so its window changes size with the keyboard as on Android and the editor's own watch of it holds; the room around it has the page's colour, and the status bar and keyboard follow the app's theme (`set_bars`). A swipe from the left edge goes back as Android's button does; a touch held on a post's header opens its menu (`postmenu.ts`). Tried in an iPhone 17e and an iPhone Air (iOS 27.3) by a UI test's taps: an entry typed and kept; Korean on Apple's own keyboard, key by key, composed right through an autosave (한글이); and the app installed over itself, which gave it a new folder, opened on its journal. Only by editor tests: the swipe and the held touch
 
 The layout clear of the notch, the home bar and the keyboard; reading first, a touch to edit; new entries with Korean typed (the marker and composition, as on Android). Korean is tried first, on a real iPhone: the biggest unknown.
 

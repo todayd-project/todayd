@@ -1191,6 +1191,8 @@ export const api = {
   updateRestart: () => invoke<void>("update_restart"),
   /** Opens the found release's page in the browser. */
   updateNotes: () => invoke<void>("update_notes"),
+  /** The page's background and the app's theme, for the room an iPhone's bars stand in (`ios.rs`). */
+  setBars: (color: string, theme: Prefs["theme"]) => invoke<void>("set_bars", { color, theme }),
   getPrefs: () => invoke<Prefs>("get_prefs"),
   /** Changes one preference; resolves with all of them as they now are. */
   setPref: <K extends keyof Prefs>(key: K, value: Prefs[K]) => invoke<Prefs>("set_pref", { key, value }),

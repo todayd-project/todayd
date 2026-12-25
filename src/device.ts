@@ -3,6 +3,9 @@
 // no pointer or physical keyboard, so this follows the device, not the width.
 export const isPhone = isTouchDevice(navigator.userAgent, navigator.maxTouchPoints);
 
+/** An iPhone or iPad: no back button, and no `contextmenu` event from a long press. */
+export const isIOS = isPhone && !/Android/.test(navigator.userAgent);
+
 /** Whether a user agent is a phone's or a tablet's. An iPad says it is a Mac, which has no touch screen. */
 export function isTouchDevice(userAgent: string, touchPoints = 0): boolean {
   return /Android|iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && touchPoints > 1);
@@ -20,6 +23,14 @@ export type Point = { clientX: number; clientY: number };
 export function swipedLeft(from: Point, to: Point): boolean {
   const dx = from.clientX - to.clientX;
   return dx >= SWIPE_DISTANCE && dx > 2 * Math.abs(from.clientY - to.clientY);
+}
+
+/** How near the screen's left edge a swipe back starts, in CSS pixels. */
+const EDGE = 24;
+
+/** A finger moved from the left edge to the right, as iOS goes back. */
+export function swipedBack(from: Point, to: Point): boolean {
+  return from.clientX <= EDGE && swipedLeft(to, from);
 }
 
 /**

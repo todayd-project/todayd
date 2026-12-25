@@ -9,14 +9,20 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 let phone = false;
+let ios = false;
+const bars: [string, string][] = [];
 vi.mock("./device", () => ({
   get isPhone() {
     return phone;
+  },
+  get isIOS() {
+    return ios;
   },
 }));
 let saved = { text_size: 16, theme: "dark", palette: "sunrise", clock_12: false };
 vi.mock("./api", () => ({
   api: {
+    setBars: (color: string, theme: string) => Promise.resolve(void bars.push([color, theme])),
     getPrefs: () => Promise.resolve(saved),
     setPref: (key: string, value: unknown) => Promise.resolve((saved = { ...saved, [key]: value })),
   },
@@ -89,6 +95,22 @@ describe("the bands behind a phone's own bars", () => {
       expect(told.at(-1)).toEqual(["#fbfaf8", false]);
     } finally {
       delete (window as { TodaydBars?: unknown }).TodaydBars;
+      saved = { ...saved, theme: "dark" };
+    }
+  });
+
+  it("are Rust's to paint on an iPhone, which hears the theme chosen, the phone's own too", async () => {
+    phone = ios = true;
+    try {
+      document.documentElement.style.setProperty("--color-bg", "#1f1e1d");
+      await open();
+      expect(bars.at(-1)).toEqual(["#1f1e1d", "dark"]);
+      // To "system" from the same look: nothing changes on the page, and the phone must still be told.
+      await act(async () => setPref("theme", "light"));
+      await act(async () => setPref("theme", "system"));
+      expect(bars.at(-1)?.[1]).toBe("system");
+    } finally {
+      ios = false;
       saved = { ...saved, theme: "dark" };
     }
   });
