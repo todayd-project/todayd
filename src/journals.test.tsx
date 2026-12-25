@@ -132,6 +132,20 @@ describe("the journal menu", () => {
     expect(switched).toEqual(["/j/pod/My Journal"]);
   });
 
+  it("says under the name where the open journal is, asked to, while there are both kinds", async () => {
+    const kind = () => document.querySelector("[data-open-kind]")?.textContent;
+    const named = (key: string) => <JournalMenu key={key} root="/j/My Journal" label={<span>My Journal</span>} onSwitch={() => {}} onRemove={async () => {}} kind />;
+    known = [mine, scratch];
+    await act(async () => root.render(named("a")));
+    expect(kind()).toBe("On your pod");
+    known = [{ ...mine, open: false }, { ...scratch, open: true }];
+    await act(async () => root.render(named("b")));
+    expect(kind()).toBe("This phone only");
+    known = [mine, { ...mine, path: "/j/Work", name: "Work", open: false }];
+    await act(async () => root.render(named("c")));
+    expect(kind()).toBeUndefined();
+  });
+
   it("is only the name with one journal, unless asked for (settings), and then holds the actions", async () => {
     await act(async () => root.render(menu({})));
     expect(button("My Journal")).toBeUndefined();

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { buttonClass, codeHint, errorText, journalWhere, PairForm, shortTime } from "./Pairing";
 import { SharedNotes } from "./NoteShare";
-import { ChevronLeft, ChevronRight, LoaderCircle, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, LoaderCircle, X } from "lucide-react";
 import { ask, Modal, useUnsaved } from "./dialog";
 import { isPhone } from "./device";
 import { StorageSettings } from "./Storage";
@@ -56,25 +56,38 @@ const hourText = (h: number) => `${String(h).padStart(2, "0")}:00${h === 0 ? " (
 export type SettingsSection = "general" | "join" | "tools";
 
 /**
- * Settings show one section at a time, picked from a list at the panel's left on a computer and from tabs on a
- * phone, grouped by where the journals are (docs/epics/local-agent.md, LOCAL-3): this computer's own, and the
+ * Settings show one section at a time. On a phone each is a page, from a list (`PAGES`); on a computer they are
+ * picked from a list at the panel's left, grouped by where the journals are (docs/epics/local-agent.md, LOCAL-3): this computer's own, and the
  * pod's. A group shows only while it has a journal, so with one kind the list is flat, with no headings.
  * Appearance, the device's, is last and outside the groups.
  */
-type Pane = "journals" | "day" | "agent" | "tools" | "pod" | "pod-journals" | "pod-day" | "pod-agent" | "pod-tools" | "appearance";
+type Pane = "journals" | "journal" | "day" | "agent" | "tools" | "pod" | "pod-journals" | "pod-day" | "pod-agent" | "pod-tools" | "appearance";
 type Group = [title: string, panes: [id: Pane, title: string][]];
 /**
  * The groups shown. `pod`: this device has one; `"joining"`: it has none and I asked to connect, so Pod alone
- * shows, with its forms. A phone's own group has no Agent or Tools: no agent program runs there.
+ * shows, with its forms.
  */
-export function paneGroups(local: boolean, pod: boolean | "joining", phone: boolean): Group[] {
+export function paneGroups(local: boolean, pod: boolean | "joining"): Group[] {
   const groups: Group[] = [];
-  if (local) groups.push([phone ? "This phone" : "This computer", [["journals", "Journals"], ["day", "Day"], ...(phone ? [] : ([["agent", "Agent"], ["tools", "Tools"]] as Group[1]))]]);
+  if (local) groups.push(["This computer", [["journals", "Journals"], ["day", "Day"], ["agent", "Agent"], ["tools", "Tools"]]]);
   if (pod === "joining") groups.push(["The pod", [["pod", "Pod"]]]);
   else if (pod) groups.push(["The pod", [["pod", "Pod"], ["pod-journals", "Journals"], ["pod-day", "Day"], ["pod-agent", "Agent"], ["pod-tools", "Tools"]]]);
   groups.push(["", [["appearance", "Appearance"]]]);
   return groups;
 }
+/**
+ * A phone's pages, each with the one it is reached from (`null`: the list). All journals are on one page, the
+ * phone's and the pod's, and a journal's own page (`journal`, titled by its name) has its Day; the pod's page
+ * has only what is the pod's (the developer, 2026-12-25: journals in two places, and no telling which was which).
+ */
+const PAGES: Partial<Record<Pane, { title: string; up: Pane | null }>> = {
+  journals: { title: "Journals", up: null },
+  journal: { title: "Journal", up: "journals" },
+  appearance: { title: "Appearance", up: null },
+  pod: { title: "Pod", up: null },
+  "pod-agent": { title: "Agent", up: "pod" },
+  "pod-tools": { title: "Tools", up: "pod" },
+};
 /** The section last shown, for the next time settings opens in this window; `null` before any was picked. */
 let lastPane: Pane | null = null;
 
@@ -206,6 +219,13 @@ export function Settings({
     loadKnown();
   };
 
+  const nameOf = (k: KnownJournal) => (k.open ? (settings?.name ?? journal.name) : k.name);
+  // A phone's page of one journal: which.
+  const [atPath, setAtPath] = useState<string | null>(null);
+  const at = (known ?? []).find((k) => k.path === atPath);
+  // On a phone a pod just connected leads to its journals, to pick from.
+  const [fresh, setFresh] = useState(false);
+
   const locals = (known ?? []).filter((k) => k.pod === null);
   const onPod = (known ?? []).filter((k) => k.pod !== null);
   // Where the open journal is: its own sync says, and before that answers, the list.
@@ -213,11 +233,13 @@ export function Settings({
   const hasPod = device != null ? true : inviteAsked > 0 ? "joining" : false;
   // Nothing is listed before both are known, so no group shows and then goes.
   const loaded = known !== null && device !== undefined;
-  const groups = loaded ? paneGroups(locals.length > 0 || !openOnPod || hasPod !== true, hasPod, isPhone) : [];
+  const groups = loaded && !isPhone ? paneGroups(locals.length > 0 || !openOnPod || hasPod !== true, hasPod) : [];
   const both = groups.length === 3;
   // The section picked, while it is listed; before any was, the first of the open journal's group: with a
   // pod's journal open, settings opened on this computer's journals, the other group (2026-12-25).
-  const shown: Pane | null = !loaded ? null : pane !== null && groups.some(([, panes]) => panes.some(([id]) => id === pane)) ? pane : isPhone ? null : groups[both && openOnPod ? 1 : 0][1][0][0];
+  // A phone's: the page asked for; a journal's own that has gone leads back to all of them.
+  const page: Pane | null = pane === "journal" && !at ? "journals" : pane?.startsWith("pod-") && !device ? "pod" : pane;
+  const shown: Pane | null = !loaded ? null : isPhone ? page : pane !== null && groups.some(([, panes]) => panes.some(([id]) => id === pane)) ? pane : groups[both && openOnPod ? 1 : 0][1][0][0];
   // A section stays in the page while another shows, hidden, so a half-typed field in it isn't lost and
   // what it asked the pod isn't asked again.
   const paneClass = (id: Pane) => (id === shown ? "empty:hidden" : "hidden");
@@ -229,29 +251,33 @@ export function Settings({
   if (inGroup >= 0) lastGroup.current = inGroup;
   const openGroup = lastGroup.current ?? (openOnPod ? 1 : 0);
   const openName = settings?.name ?? journal.name;
-  // A phone's only journal of its own, open: its page is that journal's, under its name.
-  const alone = isPhone && locals.length === 1 && locals[0].open;
   // The open journal comes first, the others and a new one under it (the developer, 2026-12-25: New journal…
   // and Connect to a pod… stood over the journal in use).
   const others = locals.filter((k) => !k.open);
   const othersTitle = !openOnPod && others.length > 0 ? "Other journals" : "Journals";
-  const localsName = locals.length === 1 ? (locals[0].open ? openName : locals[0].name) : "Journals";
   const connect = () => {
     setInviteAsked((n) => n + 1);
     setPane("pod");
   };
-  /** A phone's page by its row's words: the pod's is under its name, or the way to one. */
-  const pageTitle = (id: Pane): string =>
-    id === "pod" ? (device?.name ?? "Connect to a pod") : id === "journals" ? localsName : (groups.flatMap(([, panes]) => panes).find(([other]) => other === id)?.[1] ?? "");
-  /** A phone's step back: from one of the pod's pages to the pod's, from any other to the list. */
-  const up = () => setPane(shown?.startsWith("pod-") ? "pod" : null);
+  /** A phone's page by its row's words: a journal's is under its name, and with no pod the pod's is the way to one. */
+  const pageTitle = (id: Pane): string => (id === "pod" && !device ? "Connect to a pod" : id === "journal" && at ? nameOf(at) : (PAGES[id]?.title ?? ""));
+  /** A phone's step back. */
+  const up = () => setPane((shown && PAGES[shown]?.up) ?? null);
   const rowTo = (id: Pane, open = () => setPane(id)) => (
     <button key={id} data-page={id} className="flex w-full items-center gap-3 border-b border-line py-3.5 text-left text-base" onClick={open}>
       <span className="min-w-0 flex-1 truncate">{pageTitle(id)}</span>
+      {/* The pod's name, beside what it is: alone it said nothing (the developer, 2026-12-25). */}
+      {id === "pod" && device && <span className="max-w-[60%] truncate text-sm text-muted">{device.name}</span>}
       <ChevronRight size={18} className="shrink-0 text-muted" />
     </button>
   );
   const openJournal = (path: string) => onSwitchJournal(() => api.openKnownJournal(path), true);
+  /** Open, on a phone: to the journal itself, settings closed. */
+  const goTo = (path: string) => onSwitchJournal(() => api.openKnownJournal(path));
+  const toJournal = (path: string) => {
+    setAtPath(path);
+    setPane("journal");
+  };
 
   // Take the focus, so the keyboard works in the panel and not in the note.
   useEffect(() => {
@@ -297,7 +323,7 @@ export function Settings({
     <div data-open-journal>
       <Section
         title="Open"
-        heading={!alone &&
+        heading={!isPhone &&
           <span className="flex min-w-0 flex-1 items-center gap-3">
             {/* Its folder, for whoever wants to find it on disk; not a thing to manage here. */}
             <span className="truncate text-sm font-semibold tracking-normal text-fg normal-case" title={journal.root}>
@@ -305,7 +331,7 @@ export function Settings({
             </span>
             {pod && (
               <span className="ml-auto shrink-0 text-xs font-normal tracking-normal text-muted normal-case" data-journal-kind>
-                {pod.connected ? "on the pod" : `${isPhone ? "this phone" : "this computer"} only`}
+                {pod.connected ? "on the pod" : "this computer only"}
               </span>
             )}
           </span>
@@ -338,6 +364,10 @@ export function Settings({
       {/* Everything this journal shares on the web, to look over and stop (NoteShare.tsx); nothing without a hosted pod. */}
       <SharedNotes />
     </div>
+  );
+
+  const dayRules = (journals: KnownJournal[]) => (
+    <DayRules journals={journals} open={journal.root} settings={settings} dayStart={dayStart} onDayStart={onDayStart} onWeekStart={onWeekStart} onTemplate={onTemplate} onEditTemplate={onEditTemplate} agentName={agentName} />
   );
 
   return (
@@ -411,15 +441,51 @@ export function Settings({
           {/* On a phone, a list of the pages (the developer, 2026-12-25: two rows of tabs, "Pod" in both, looked poor). */}
           {isPhone && loaded && shown === null && (
             <nav aria-label="Sections">
-              {groups[0][0] === "This phone" && groups[0][1].map(([id]) => rowTo(id))}
+              {rowTo("journals")}
               {rowTo("appearance")}
               {rowTo("pod", device ? undefined : connect)}
             </nav>
           )}
+          {/* On a phone, every journal on one page by where it is kept: the phone's here, the pod's under them
+              (DevicePodSection), a new one last. */}
+          {isPhone && (
+            <div data-pane="journals" className={paneClass("journals")}>
+              {fresh && device && <p className="pt-4 text-base font-semibold">Connected. Which journals do you want on this phone?</p>}
+              {locals.length > 0 && (
+                <Section title="Journals" heading="On this phone only">
+                  {locals.map((k) => (
+                    <JournalLine key={k.path} name={nameOf(k)} open={k.open} trouble={k.found ? null : "folder not found"} onPage={() => toJournal(k.path)} onOpen={k.found ? () => goTo(k.path) : undefined} />
+                  ))}
+                </Section>
+              )}
+            </div>
+          )}
+          {/* One journal's page: where it is, its actions, and how its day is set up. */}
+          {isPhone && (
+            <div data-pane="journal" className={paneClass("journal")}>
+              {at && <p className="pt-4 text-sm text-muted" data-journal-kind>{journalWhere(at)}</p>}
+              <div className={at?.open ? "" : "hidden"}>{opened}</div>
+              {at && !at.open && (
+                <div className={actionLine}>
+                  {at.found && (
+                    <button className={rowAction} onClick={() => goTo(at.path)}>
+                      Open
+                    </button>
+                  )}
+                  {at.pod === null && (
+                    <button className={rowAction} onClick={() => void onRemoveJournal(at.path).then(loadKnown)}>
+                      Remove from this phone…
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
           {/* This computer's journals: each to open or remove, a new one, and the way to a pod. */}
+          {!isPhone && (
           <div data-pane="journals" className={paneClass("journals")}>
           {!openOnPod && opened}
-          <Section title={othersTitle} untitled={!openOnPod && others.length === 0} heading={isPhone && othersTitle === "Other journals" && <span className="normal-case">{othersTitle}</span>}>
+          <Section title={othersTitle} untitled={!openOnPod && others.length === 0}>
             {others.length > 0 && <JournalRows journals={others} onOpen={openJournal} onRemove={(path) => void onRemoveJournal(path).then(loadKnown)} />}
             <div className={actionLine}>
               {!adding && (
@@ -427,13 +493,11 @@ export function Settings({
                   New journal…
                 </button>
               )}
-              {!isPhone && (
-                <button className={rowAction} onClick={onImportFolder}>
-                  Import a folder…
-                </button>
-              )}
+              <button className={rowAction} onClick={onImportFolder}>
+                Import a folder…
+              </button>
               {/* The way to the other kind, quiet, only while this device has no pod: the pod's group shows with it. */}
-              {!isPhone && device === null && (
+              {device === null && (
                 <button
                   className="text-xs text-muted hover:text-fg"
                   onClick={connect}
@@ -443,13 +507,11 @@ export function Settings({
               )}
             </div>
             {adding && shown === "journals" && <NewJournal onSwitchJournal={onSwitchJournal} onCancel={() => setAdding(false)} />}
-            {isPhone && <LeftoverFolders />}
           </Section>
           </div>
+          )}
 
-          <div data-pane="day" className={paneClass("day")}>
-            <DayRules journals={locals} open={journal.root} settings={settings} dayStart={dayStart} onDayStart={onDayStart} onWeekStart={onWeekStart} onTemplate={onTemplate} onEditTemplate={onEditTemplate} agentName={agentName} />
-          </div>
+          {!isPhone && <div data-pane="day" className={paneClass("day")}>{dayRules(locals)}</div>}
 
           {/* This computer's agent: a program on it answers in a journal that isn't on a pod (docs/epics/local-agent.md). */}
           {!isPhone && (
@@ -468,18 +530,29 @@ export function Settings({
             </div>
           )}
 
-          {openOnPod && <div className={paneClass("pod-journals")}>{opened}</div>}
+          {!isPhone && openOnPod && <div className={paneClass("pod-journals")}>{opened}</div>}
           {/* The pod's Pod and Journals are one component, which holds what it asked the pod: each shows its part. */}
           <div>
             {device !== undefined && (
               <DevicePodSection
                 device={device}
                 open={journal.root}
-                show={shown === "pod-journals" ? "journals" : shown === "pod" ? "pod" : "none"}
-                onDevice={setDevice}
+                show={shown === "pod-journals" || (isPhone && shown === "journals") ? "journals" : shown === "pod" ? "pod" : shown === "journal" ? "journal" : "none"}
+                onDevice={(d) => {
+                  setDevice(d);
+                  loadKnown();
+                }}
+                one={shown === "journal" ? at?.path : undefined}
+                onPage={toJournal}
+                fresh={fresh}
+                onConnected={() => {
+                  if (!isPhone) return;
+                  setFresh(true);
+                  setPane("journals");
+                }}
                 onSync={onSync}
                 onJournalClosed={onJournalClosed}
-                onOpen={openJournal}
+                onOpen={isPhone ? goTo : openJournal}
                 invite={inviteAsked}
                 // A journal on this device only is offered to a pod just made, one click (beta-first-start.md, START-1).
                 putUp={
@@ -501,25 +574,44 @@ export function Settings({
           {/* On a phone the pod's other pages are under its own. */}
           {isPhone && device != null && shown === "pod" && (
             <nav aria-label="The pod's sections" className="mt-4 border-t border-line">
-              {(["pod-journals", "pod-day", "pod-agent", "pod-tools"] as const).map((id) => rowTo(id))}
+              {(["pod-agent", "pod-tools"] as const).map((id) => rowTo(id))}
             </nav>
           )}
+          {isPhone && (
+            <div className={paneClass("journals")}>
+              <div className={actionLine}>
+                {!adding && (
+                  <button className={rowAction} onClick={() => setAdding(true)}>
+                    New journal…
+                  </button>
+                )}
+              </div>
+              {adding && shown === "journals" && <NewJournal onSwitchJournal={onSwitchJournal} onCancel={() => setAdding(false)} />}
+              <LeftoverFolders />
+            </div>
+          )}
+          {isPhone && at && (
+            <div className={paneClass("journal")}>
+              <h3 className="mt-6 border-t border-line pt-4 text-xs font-semibold tracking-wide text-muted uppercase">Day</h3>
+              {dayRules([at])}
+            </div>
+          )}
+          {!isPhone && (
           <div className={paneClass("pod-journals")}>
             {/* The way to the other kind, quiet, while every journal here is the pod's. */}
             {locals.length === 0 && device != null && (
               <div className={actionLine}>
                 {!adding && (
                   <button className="text-xs text-muted hover:text-fg" onClick={() => setAdding(true)}>
-                    New journal on {isPhone ? "this phone" : "this computer"}…
+                    New journal on this computer…
                   </button>
                 )}
               </div>
             )}
             {adding && shown === "pod-journals" && <NewJournal onSwitchJournal={onSwitchJournal} onCancel={() => setAdding(false)} />}
           </div>
-          <div data-pane="pod-day" className={paneClass("pod-day")}>
-            <DayRules journals={onPod} open={journal.root} settings={settings} dayStart={dayStart} onDayStart={onDayStart} onWeekStart={onWeekStart} onTemplate={onTemplate} onEditTemplate={onEditTemplate} agentName={agentName} />
-          </div>
+          )}
+          {!isPhone && <div data-pane="pod-day" className={paneClass("pod-day")}>{dayRules(onPod)}</div>}
           {/* Asked again for a new pod. */}
           <div data-pane="pod-agent" className={paneClass("pod-agent")}>
             <AgentSettings key={`agent ${device?.address}`} onInfo={heardAgent} onOpenMemory={onOpenMemory} triggers={openOnPod ? settings?.triggers : undefined} onTriggers={onTriggers} keepPrompts={settings?.keep_prompts} onKeepPrompts={onKeepPrompts} />
@@ -727,9 +819,9 @@ function DayRules(props: {
       <p className="mt-1.5 text-xs text-muted">For the day list's weeks and This week's list.</p>
       {/* The daily template, once a section of its own: with the day's start and the week's, it is how a day is set up (the developer, 2026-11-12). */}
       <label className="mt-4 flex items-center gap-3">
-        <span className="flex-1">New days start with</span>
+        <span className="flex-1 shrink-0">New days start with</span>
         <select
-          className="rounded border border-line bg-bg px-2 py-1 disabled:opacity-50"
+          className="min-w-0 max-w-[55%] rounded border border-line bg-bg px-2 py-1 disabled:opacity-50"
           value={settings?.template ?? ""}
           disabled={!settings}
           onChange={(e) => (isOpen ? onTemplate(e.target.value || null) : change("template", e.target.value || null))}
@@ -774,6 +866,56 @@ function DayRules(props: {
         />
       )}
     </Section>
+  );
+}
+
+/**
+ * A journal on a phone's Journals page: its name, which leads to its own page, and at the line's end the one
+ * thing to do with it: Open, or Add to phone for one of the pod's that isn't here.
+ */
+function JournalLine(props: { name: string; open: boolean; doing?: string; trouble?: string | null; onPage?: () => void; onOpen?: () => void; onAdd?: () => void }) {
+  const name = (
+    <>
+      <span className="flex items-center gap-1 text-base">
+        <span className="truncate">{props.name}</span>
+        {/* That the name leads somewhere: its own page. */}
+        {props.onPage && <ChevronRight size={16} className="shrink-0 text-muted" />}
+      </span>
+      {!props.doing && props.trouble && <span className="block truncate text-xs text-danger">{props.trouble}</span>}
+    </>
+  );
+  const button = `${rowAction} shrink-0 px-3 py-1.5 text-sm`;
+  return (
+    <div className="flex min-h-12 items-center gap-3 border-b border-line" data-journal-line>
+      {props.onPage ? (
+        <button className="min-w-0 flex-1 py-2.5 text-left" onClick={props.onPage}>
+          {name}
+        </button>
+      ) : (
+        <span className="min-w-0 flex-1 py-2.5">{name}</span>
+      )}
+      {props.doing ? (
+        <span className="flex shrink-0 items-center gap-2 text-xs text-muted">
+          <LoaderCircle size={14} className="animate-spin" />
+          {props.doing}
+        </span>
+      ) : props.open ? (
+        <span className="flex shrink-0 items-center gap-1 text-sm text-accent">
+          <Check size={16} />
+          open
+        </span>
+      ) : props.onAdd ? (
+        <button className={button} onClick={props.onAdd}>
+          Add to phone
+        </button>
+      ) : (
+        props.onOpen && (
+          <button className={button} onClick={props.onOpen}>
+            Open
+          </button>
+        )
+      )}
+    </div>
   );
 }
 
@@ -1096,9 +1238,21 @@ export function DevicePodSection({
   putUp,
   invite = 0,
   show,
+  one,
+  fresh = false,
+  onPage,
+  onConnected,
 }: {
   /** In settings, the part shown: the pod itself, or its journals (each a section of its own in the list). Both without it. */
-  show?: "pod" | "journals" | "none";
+  show?: "pod" | "journals" | "journal" | "none";
+  /** With `journal` (a phone's page of one): its folder, for its Remove from this phone…. */
+  one?: string;
+  /** Just connected: a journal added is opened once it is here. */
+  fresh?: boolean;
+  /** Shows a journal's own page (a phone). */
+  onPage?: (path: string) => void;
+  /** This device took a pod it can pick journals of: not one just made, whose password is to be saved first. */
+  onConnected?: () => void;
   device: DevicePod | null;
   /** The open journal's folder. */
   open: string;
@@ -1195,15 +1349,29 @@ export function DevicePodSection({
   };
   const forgetLeftover = (id: string) => setLeftover((l) => Object.fromEntries(Object.entries(l).filter(([k]) => k !== id)));
   const refreshDevice = () => void api.podDevice().then(onDevice, () => {});
+  const had = useRef(device);
+  useEffect(() => {
+    if (!had.current && device && !joined) onConnected?.();
+    had.current = device;
+  }, [device]);
+  // Whether its journals are still looked at, once one has come: settings may be closed, or on another page.
+  const looking = useRef(false);
+  useEffect(() => {
+    looking.current = show === "journals";
+    return () => void (looking.current = false);
+  }, [show]);
 
   async function tick(journal: PodJournal) {
     fail(journal.id, null);
+    let came = true;
     try {
       await api.podTick(journal.id, journal.name);
     } catch (e) {
+      came = false;
       fail(journal.id, errorText(e));
     }
-    await list();
+    const path = (await list())?.find((j) => j.id === journal.id)?.path;
+    if (came && fresh && path && looking.current) return onOpen(path);
     refreshDevice();
   }
 
@@ -1235,7 +1403,7 @@ export function DevicePodSection({
   /** A tick asks first: it brings the whole journal here, with how much that is when the pod says. */
   async function askTick(journal: PodJournal) {
     const size = await api.podJournalSize(journal.id).catch(() => null);
-    const much = size ? `${size.files.toLocaleString()} files, ${sizeText(size.bytes)}. ` : "";
+    const much = size ? `${size.files === 1 ? "1 file" : `${size.files.toLocaleString()} files`}, ${sizeText(size.bytes)}. ` : "";
     const yes = await ask({
       title: `Bring ${journal.name} to ${here}?`,
       message: `${much}Its text comes first, and it is ready then; its photos follow while you use it. It keeps syncing after.`,
@@ -1249,7 +1417,7 @@ export function DevicePodSection({
   async function askUntick(journal: PodJournal) {
     const yes = await ask({
       title: `Remove ${journal.name} from ${here}?`,
-      message: "Its folder here is deleted once the pod has all of it. The pod keeps it, and ticking it again brings it back.",
+      message: `Its folder here is deleted once the pod has all of it. The pod keeps it, and ${isPhone ? "adding" : "ticking"} it again brings it back.`,
       ok: "Remove",
       cancel: "Cancel",
     });
@@ -1475,7 +1643,7 @@ export function DevicePodSection({
               }}
             />
           )}
-          {way === "address" && pairForm("Connect", <>{codeHint} Then tick the pod's journals you want here, or put one of yours on it.</>, false)}
+          {way === "address" && pairForm("Connect", <>{codeHint} Then pick the pod's journals you want here, or put one of yours on it.</>, false)}
           <div className="mt-4">
             {way !== "pod" && other("I already have a pod", "pod")}
             {way === "pod" && other("A pod at its own address", "address")}
@@ -1579,13 +1747,34 @@ export function DevicePodSection({
             </button>
           </div>
         )}
-        {pairing && pairForm("Connect", <>{codeHint} Then tick the pod's journals you want here, or put one of yours on it.</>, false)}
+        {pairing && pairForm("Connect", <>{codeHint} Then pick the pod's journals you want here, or put one of yours on it.</>, false)}
         {/* Not beside the form's own Scan a code. */}
         {!pairing && !inviting && !entering && password(false)}
       </Section>
       </div>
     );
   }
+
+  /** The ways out of an untick refused for files the pod hasn't got. */
+  const leftoversOf = (journal: PodJournal) =>
+    leftover[journal.id] && !work[journal.id] && (
+      <Leftovers
+        said={leftover[journal.id]}
+        onMove={() => void untick(journal, "move")}
+        onDelete={async () => {
+          const yes = await ask({
+            title: `Delete them with ${journal.name}?`,
+            message: `${leftover[journal.id]}. Those files are on ${here} only: they are deleted with the folder, for good.`,
+            ok: "Delete",
+            cancel: "Cancel",
+          });
+          if (yes) await untick(journal, "delete");
+        }}
+        onShow={() => void api.podShowFolder(journal.path!).catch((e) => fail(journal.id, errorText(e)))}
+        onCancel={() => forgetLeftover(journal.id)}
+      />
+    );
+  const paged = one ? journals?.find((j) => j.ticked && j.path === one) : undefined;
 
   // The pod's journals, in view: a tick keeps one here (2026-11-20, late: a count with Choose… and Done hid them).
   const ticks = (
@@ -1597,7 +1786,22 @@ export function DevicePodSection({
           const doing = work[journal.id];
           // Said only when something is wrong: in step is the tick alone.
           const mine = known.find((k) => k.path === journal.path);
-          const trouble = mine?.pod && mine.sync && mine.sync !== "in_step" ? journalWhere(mine).replace("On the pod · ", "") : null;
+          const trouble = mine?.pod && mine.sync && mine.sync !== "in_step" ? journalWhere(mine).replace(/^On (the|your) pod · /, "") : null;
+          if (isPhone)
+            return (
+              <div key={journal.id} data-journal-id={journal.id}>
+                <JournalLine
+                  name={journal.name}
+                  open={journal.path === open}
+                  doing={doing}
+                  trouble={trouble}
+                  onPage={journal.ticked && journal.path ? () => onPage?.(journal.path!) : undefined}
+                  onOpen={journal.ticked && journal.path ? () => onOpen(journal.path!) : undefined}
+                  onAdd={journal.ticked ? undefined : () => void askTick(journal)}
+                />
+                {failed[journal.id] && <p className="text-xs text-danger select-text">{failed[journal.id]}</p>}
+              </div>
+            );
           return (
             <div key={journal.id} className="mt-1 first:mt-0" data-journal-id={journal.id}>
               <div className="flex items-center gap-3">
@@ -1625,23 +1829,7 @@ export function DevicePodSection({
                 )}
               </div>
               {failed[journal.id] && <p className="ml-6 text-xs text-danger select-text">{failed[journal.id]}</p>}
-              {leftover[journal.id] && !doing && (
-                <Leftovers
-                  said={leftover[journal.id]}
-                  onMove={() => void untick(journal, "move")}
-                  onDelete={async () => {
-                    const yes = await ask({
-                      title: `Delete them with ${journal.name}?`,
-                      message: `${leftover[journal.id]}. Those files are on ${here} only: they are deleted with the folder, for good.`,
-                      ok: "Delete",
-                      cancel: "Cancel",
-                    });
-                    if (yes) await untick(journal, "delete");
-                  }}
-                  onShow={() => void api.podShowFolder(journal.path!).catch((e) => fail(journal.id, errorText(e)))}
-                  onCancel={() => forgetLeftover(journal.id)}
-                />
-              )}
+              {leftoversOf(journal)}
             </div>
           );
         })}
@@ -1664,13 +1852,13 @@ export function DevicePodSection({
     <div data-pane="pod" className={show && show !== "pod" ? "hidden" : ""}>
     <Section
       title="Pod"
-      // A phone's page has the pod's name for its title.
-      heading={!isPhone && heading(
+      heading={heading(
         <span className="truncate text-sm font-semibold text-fg select-text" title={`${device.address}${device.private ? ", a private pod" : ""}, where ${here} is ${device.device}`}>
           {device.name}
         </span>,
       )}
     >
+      {isPhone && <p className="mb-3 text-sm text-muted">Keeps your journals the same on all your devices, and runs the agent.</p>}
       {device.insecure && (
         <p className="mb-2 text-xs text-danger">
           This address is plain HTTP on a private network: safe inside Tailscale or WireGuard; on a shared Wi-Fi others
@@ -1733,8 +1921,20 @@ export function DevicePodSection({
     </Section>
     </div>
     <div data-pane="pod-journals" className={!show ? "mt-6" : show === "journals" ? "" : "hidden"}>
-      <Section title="Journals">{ticks}</Section>
+      <Section title="Journals" heading={isPhone && "On your pod"}>
+        {ticks}
+      </Section>
     </div>
+    {/* On a phone's page of one of them, its way off this phone. */}
+    {paged && show === "journal" && (
+      <div className="text-xs" data-pod-journal-remove>
+        <button className={`${rowAction} mt-2`} disabled={!!work[paged.id]} onClick={() => void askUntick(paged)}>
+          {work[paged.id] ?? `Remove from ${here}…`}
+        </button>
+        {failed[paged.id] && <p className="mt-1 text-danger select-text">{failed[paged.id]}</p>}
+        {leftoversOf(paged)}
+      </div>
+    )}
     </>
   );
 }

@@ -12,13 +12,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Prefs } from "./api";
 
 let phone = false;
+/** What a question is answered. */
+let said = false;
 vi.mock("./device", () => ({
   get isPhone() {
     return phone;
   },
 }));
 vi.mock("./dialog", () => ({
-  ask: () => Promise.resolve(false),
+  ask: () => Promise.resolve(said),
   useUnsaved: () => {},
   Modal: ({ children }: { children: React.ReactNode }) => children,
 }));
@@ -56,7 +58,7 @@ let root: Root;
 const prefs: Prefs = { text_size: 16, theme: "system" } as Prefs;
 const none = () => {};
 
-async function open(over: { settings?: unknown; onEditTemplate?: (name: string) => void; update?: boolean } = {}) {
+async function open(over: { settings?: unknown; onEditTemplate?: (name: string) => void; onSwitchJournal?: (...args: unknown[]) => void; update?: boolean } = {}) {
   await act(async () =>
     root.render(
       <Settings
@@ -75,7 +77,7 @@ async function open(over: { settings?: unknown; onEditTemplate?: (name: string) 
         prefs={prefs}
         onPref={none}
         onImportFolder={none}
-        onSwitchJournal={none}
+        onSwitchJournal={over.onSwitchJournal ?? none}
         onRemoveJournal={async () => {}}
         onJournalClosed={none}
         onSync={pending as never}
@@ -209,7 +211,7 @@ describe("settings' sections", () => {
     phone = true;
     has = { known: [local("My Journal", true)], device: null };
     await open();
-    expect(pages()).toEqual(["My Journal", "Day", "Appearance", "Connect to a pod"]);
+    expect(pages()).toEqual(["Journals", "Appearance", "Connect to a pod"]);
     expect(shown()).toEqual([]);
     await pick("Appearance");
     expect([title(), shown(), pages()]).toEqual(["Appearance", ["appearance"], []]);
@@ -222,13 +224,13 @@ describe("settings' sections", () => {
     await back();
     window.removeEventListener("keydown", app);
     expect(seen).toEqual([true, false]);
-    await pick("Day");
+    await pick("Journals");
     await act(async () => (document.querySelector('button[aria-label="Back"]') as HTMLElement).click());
-    expect(pages()).toHaveLength(4);
+    expect(pages()).toHaveLength(3);
   });
 
-  it.each([true, false])("have the open journal first, the others and a new one under it (a phone: %s)", async (on) => {
-    phone = on;
+  it("have the open journal first, the others and a new one under it, on a computer", async () => {
+    phone = false;
     has = { known: [local("Garden log"), local("My Journal", true)], device: null };
     await open();
     await pick("Journals");
@@ -236,25 +238,94 @@ describe("settings' sections", () => {
     const order = ["My Journal", "Rename…", "Other journals", "Garden log", "New journal…"].map((words) => said.indexOf(words));
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(order).not.toContain(-1);
-    // On a phone the way to a pod is a row of the list; on a computer it is last here.
-    expect(said.indexOf("Connect to a pod")).toBeGreaterThan(on ? -2 : order.at(-1)!);
-    expect(said.includes("Connect to a pod")).toBe(!on);
+    expect(said.indexOf("Connect to a pod")).toBeGreaterThan(order.at(-1)!);
   });
 
-  it("have the pod's pages under the pod's own on a phone", async () => {
+  const line = (name: string) => [...document.querySelectorAll<HTMLElement>("[data-journal-line]")].filter((l) => !l.closest(".hidden") && l.textContent!.startsWith(name));
+  const press = (box: Element, label: string) => act(async () => ([...box.querySelectorAll("button")].find((b) => b.textContent === label) as HTMLElement).click());
+
+  it("say what the pod's row is, with its name beside it, and have only what is the pod's on its page, on a phone", async () => {
     phone = true;
-    has = { known: [local("Garden log", true), local("Notebook"), podded("My Journal")], device: aPod };
+    has = { known: [local("Garden log", true), podded("My Journal")], device: aPod };
     await open();
-    expect(pages()).toEqual(["Journals", "Day", "Appearance", "pod.example"]);
-    await pick("pod.example");
-    expect([title(), shown()]).toEqual(["pod.example", ["pod"]]);
-    expect(pages()).toEqual(["Journals", "Day", "Agent", "Tools"]);
-    await act(async () => (document.querySelector('[data-page="pod-day"]') as HTMLElement).click());
-    expect([title(), shown()]).toEqual(["Day", ["pod-day"]]);
+    expect(pages()).toEqual(["Journals", "Appearance", "Podpod.example"]);
+    await act(async () => (document.querySelector('[data-page="pod"]') as HTMLElement).click());
+    expect([title(), shown()]).toEqual(["Pod", ["pod"]]);
+    expect(pages()).toEqual(["Agent", "Tools"]);
+    await act(async () => (document.querySelector('[data-page="pod-tools"]') as HTMLElement).click());
+    expect([title(), shown()]).toEqual(["Tools", ["pod-tools"]]);
     await back();
-    expect(title()).toBe("pod.example");
+    expect(title()).toBe("Pod");
     await back();
     expect(title()).toBe("Settings");
+  });
+
+  it("have every journal on one page on a phone, by where it is kept, two of one name told apart", async () => {
+    phone = true;
+    has = { known: [local("My Journal", true), { ...podded("My Journal"), path: "/j/pod/My Journal" }], device: aPod };
+    answers.podJournals = () => Promise.resolve([
+      { id: "j_1", name: "My Journal", here: true, local: true, ticked: true, path: "/j/pod/My Journal" },
+      { id: "j_2", name: "Work", here: false, local: false, ticked: false, path: null },
+    ]);
+    try {
+      const switched: unknown[][] = [];
+      await open({ onSwitchJournal: (...args) => void switched.push(args) });
+      await pick("Journals");
+      const said = document.querySelector('[role="dialog"]')!.textContent!;
+      const order = ["On this phone only", "On your pod", "New journal…"].map((words) => said.indexOf(words));
+      expect(order).toEqual([...order].sort((a, b) => a - b));
+      expect(order).not.toContain(-1);
+      expect(line("").map((l) => l.textContent)).toEqual(["My Journalopen", "My JournalOpen", "WorkAdd to phone"]);
+      // Open goes to the journal, settings closed (no `stay`).
+      await press(line("My Journal")[1], "Open");
+      expect(switched).toHaveLength(1);
+      expect(switched[0][1]).toBeUndefined();
+      // A name leads to that journal's own page: where it is, what can be done with it, its Day.
+      await press(line("My Journal")[1], "My Journal");
+      const page = () => document.querySelector('[data-pane="journal"]')!;
+      expect(title()).toBe("My Journal");
+      expect(page().querySelector("[data-journal-kind]")?.textContent).toContain("On your pod");
+      expect(document.querySelector("[data-pod-journal-remove]")?.textContent).toBe("Remove from this phone…");
+      await back();
+      expect(title()).toBe("Journals");
+      await press(line("My Journal")[0], "My Journal");
+      expect(page().querySelector("[data-journal-kind]")?.textContent).toBe("This phone only");
+      expect(document.querySelector("[data-pod-journal-remove]")).toBeNull();
+    } finally {
+      delete answers.podJournals;
+    }
+  });
+
+  it("lead from a pod just connected to its journals on a phone, one added there opening once it is here", async () => {
+    phone = true;
+    has = { known: [local("My Journal", true)], device: null };
+    const work = { id: "j_2", name: "Work", here: false, local: false, ticked: false, path: null as string | null };
+    answers.podJournals = () => Promise.resolve([{ ...work }]);
+    answers.podJournalSize = () => Promise.resolve({ files: 3, bytes: 900 });
+    answers.privatePodEnter = () => Promise.resolve((has = { ...has, device: aPod }));
+    answers.podTick = () => Promise.resolve(void Object.assign(work, { ticked: true, local: true, path: "/j/Work" }));
+    said = true;
+    try {
+      const switched: unknown[][] = [];
+      await open({ onSwitchJournal: (...args) => void switched.push(args) });
+      await pick("Connect to a pod");
+      await press(document.querySelector("[data-connect]")!, "I already have a pod");
+      for (const [name, value] of [["pod", "maple-harbor"], ["current-password", "4kTpXvRbNqWsYdH"]]) {
+        const field = document.querySelector<HTMLInputElement>(`[data-connect] [name="${name}"]`)!;
+        await act(async () => {
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, value);
+          field.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+      }
+      await press(document.querySelector("[data-connect]")!, "Open");
+      expect(title()).toBe("Journals");
+      expect(document.querySelector('[data-pane="journals"]')?.textContent).toContain("Connected. Which journals do you want on this phone?");
+      await press(line("Work")[0], "Add to phone");
+      expect(switched).toHaveLength(1);
+    } finally {
+      said = false;
+      for (const name of ["podJournals", "podJournalSize", "privatePodEnter", "podTick"]) delete answers[name];
+    }
   });
 
   it("have a page for connecting to a pod on a phone, one way in at a time", async () => {
@@ -281,7 +352,7 @@ describe("settings' sections", () => {
       phone = on;
       has = { known: [local("My Journal", true)], device: null };
       await open();
-      await pick("Day");
+      await pick(on ? "Journals" : "Day");
       act(() => root.unmount());
       root = createRoot(document.body.appendChild(document.createElement("div")));
       await open();
@@ -336,20 +407,27 @@ describe("the daily template in settings", () => {
   beforeEach(() => {
     has = { known: [local("My Journal", true)], device: null };
   });
-  const buttons = () => [...document.querySelectorAll('[data-pane="day"] button')].map((b) => b.textContent?.trim());
-  const day = () => document.querySelector('[data-pane="day"]')?.textContent ?? "";
+  // On a phone the Day of a journal is on its own page.
+  const rules = () => (phone ? '[role="dialog"]' : '[data-pane="day"]');
+  const toDay = async () => {
+    if (!phone) return pick("Day");
+    await pick("Journals");
+    await act(async () => document.querySelector<HTMLElement>("[data-journal-line] button")!.click());
+  };
+  const buttons = () => [...document.querySelectorAll(`${rules()} button`)].map((b) => b.textContent?.trim());
+  const day = () => document.querySelector(rules())?.textContent ?? "";
 
   it("is viewed on a phone, any of them by picking it, and edited on a computer", async () => {
     phone = true;
     const viewed: string[] = [];
     await open({ settings, onEditTemplate: (name) => viewed.push(name) });
-    await pick("Day");
+    await toDay();
     expect(buttons()).toContain("View template");
     expect(buttons()).not.toContain("Edit template");
     expect(buttons()).not.toContain("New template…");
     expect(day()).toContain("To edit a template, use the desktop app.");
-    expect([...document.querySelectorAll('[data-pane="day"] option')].map((o) => o.textContent)).toEqual(expect.arrayContaining(["No template", "default", "work"]));
-    const view = [...document.querySelectorAll('[data-pane="day"] button')].find((b) => b.textContent?.trim() === "View template") as HTMLElement;
+    expect([...document.querySelectorAll(`${rules()} option`)].map((o) => o.textContent)).toEqual(expect.arrayContaining(["No template", "default", "work"]));
+    const view = [...document.querySelectorAll(`${rules()} button`)].find((b) => b.textContent?.trim() === "View template") as HTMLElement;
     await act(async () => view.click());
     expect(viewed).toEqual(["default"]);
   });
@@ -357,14 +435,14 @@ describe("the daily template in settings", () => {
   it("has nothing to view with no template picked", async () => {
     phone = true;
     await open({ settings: { ...settings, template: null } });
-    await pick("Day");
+    await toDay();
     expect(buttons()).not.toContain("View template");
   });
 
   it("keeps its files' buttons on a computer", async () => {
     phone = false;
     await open({ settings });
-    await pick("Day");
+    await toDay();
     expect(buttons()).toEqual(expect.arrayContaining(["Edit template", "New template…", "Open templates folder"]));
     expect(buttons()).not.toContain("View template");
     expect(day()).not.toContain("use the desktop app");

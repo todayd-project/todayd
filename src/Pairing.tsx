@@ -37,10 +37,12 @@ export function journalWhere(k: KnownJournal): string {
   if (!k.found) return "Folder not found";
   if (!k.pod) return `${isPhone ? "This phone" : "This computer"} only`;
   // One pod per device (PJ-8): no pod's name on a journal's line.
-  if (k.sync === "refused") return "On the pod · access removed";
+  // A phone's settings and day list say "On your pod" (the developer, 2026-12-25: which is which?).
+  const on = isPhone ? "On your pod" : "On the pod";
+  if (k.sync === "refused") return `${on} · access removed`;
   const state = { in_step: "in step", offline: "offline", full: "the service is full", failed: "couldn't sync" }[k.sync ?? "offline"];
   const since = k.sync !== "in_step" && k.reached ? `, last synced ${shortTime(k.reached)}` : "";
-  return `On the pod · ${state}${since}`;
+  return `${on} · ${state}${since}`;
 }
 
 /** Where a pairing code comes from: under the fields of every form that asks for one. */

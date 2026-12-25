@@ -24,6 +24,7 @@ export function JournalMenu({
   onRemove,
   actions = [],
   always = false,
+  kind = false,
   buttonClassName = "",
   menuClassName,
 }: {
@@ -37,6 +38,8 @@ export function JournalMenu({
   actions?: { label: string; onClick: () => void }[];
   /** A menu even with one journal (settings, for its actions); else just the label. */
   always?: boolean;
+  /** Under the name, whether the open journal is this device's only or the pod's, while there are both kinds. */
+  kind?: boolean;
   buttonClassName?: string;
   /** Where the menu sits, against the closest positioned box (the day list's header); without it, under its own button. */
   menuClassName?: string;
@@ -82,6 +85,7 @@ export function JournalMenu({
     }
   }
 
+  const here = known.find((k) => k.open);
   const row = "flex w-full items-start gap-2 rounded px-2 py-1 text-left outline-none hover:bg-hover focus:bg-hover";
   return (
     // Without a place of its own, the menu hangs from this box: in settings the closest positioned box is the
@@ -98,7 +102,16 @@ export function JournalMenu({
           setOpen(!open);
         }}
       >
-        {label}
+        {kind && here && known.some((k) => !k.pod) && known.some((k) => k.pod) ? (
+          <span className="flex min-w-0 flex-col items-start leading-tight">
+            {label}
+            <span className="text-xs font-normal text-muted" data-open-kind>
+              {here.pod ? "On your pod" : "This phone only"}
+            </span>
+          </span>
+        ) : (
+          label
+        )}
         <ChevronDown size={isPhone ? 18 : 14} className="shrink-0" />
       </button>
       {open && (

@@ -586,6 +586,8 @@ function JournalName({ journal, onSwitch, onForget }: Pick<Props, "journal" | "o
         label={name}
         onSwitch={onSwitch}
         onRemove={onForget}
+        // Known before writing in it (the developer, 2026-12-25: two journals of one name, and no telling which was the pod's).
+        kind={isPhone}
         buttonClassName="-mx-1"
         menuClassName={`absolute right-2 left-2 ${isPhone ? "top-13" : "top-9"}`}
       />
