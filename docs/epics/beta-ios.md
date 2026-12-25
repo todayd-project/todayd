@@ -32,7 +32,7 @@ Wave 1:
 
 ### IOS-0 The Mac is set up for it
 
-Status: to do
+Status: started 2026-12-25: `gen/apple` made, for iOS 16.4 and later (the oldest webview Tailwind 4 takes); a debug build opens on the welcome page in the simulators of an iPhone 17e and a 17 Pro Max (iOS 26.5). Left: a development certificate, and an Xcode that takes the developer's iPhone (iOS 27). Seen: white bands behind the status bar and the home bar, not the page's colour (IOS-1). Needs CocoaPods from Homebrew: without it `ios init` stops.
 
 Xcode with its iOS platform, Rust's iOS targets, an Apple development certificate, and `gen/apple` made by `pnpm tauri ios init` and committed, as Android's is.
 
