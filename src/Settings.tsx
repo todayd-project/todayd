@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { buttonClass, codeHint, errorText, journalWhere, PairForm, shortTime } from "./Pairing";
 import { SharedNotes } from "./NoteShare";
-import { ChevronRight, LoaderCircle, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, LoaderCircle, X } from "lucide-react";
 import { ask, Modal, useUnsaved } from "./dialog";
 import { isPhone } from "./device";
 import { StorageSettings } from "./Storage";
@@ -165,9 +165,10 @@ export function Settings({
   };
   const panel = useRef<HTMLDivElement>(null);
   // The section shown on a computer.
-  const [pane, setPane_] = useState<Pane | null>(section === "join" ? "pod" : section === "tools" ? "tools" : lastPane);
-  const setPane = (to: Pane) => {
-    lastPane = to;
+  // On a phone, the page open, `null` the list of them: it opens at the list each time.
+  const [pane, setPane_] = useState<Pane | null>(section === "join" ? "pod" : isPhone ? null : section === "tools" ? "tools" : lastPane);
+  const setPane = (to: Pane | null) => {
+    if (!isPhone) lastPane = to;
     setPane_(to);
   };
   // New journal, its form open under the journals.
@@ -211,14 +212,10 @@ export function Settings({
   const both = groups.length === 3;
   // The section picked, while it is listed; before any was, the first of the open journal's group: with a
   // pod's journal open, settings opened on this computer's journals, the other group (2026-12-25).
-  const shown: Pane | null = !loaded ? null : pane !== null && groups.some(([, panes]) => panes.some(([id]) => id === pane)) ? pane : groups[both && openOnPod ? 1 : 0][1][0][0];
+  const shown: Pane | null = !loaded ? null : pane !== null && groups.some(([, panes]) => panes.some(([id]) => id === pane)) ? pane : isPhone ? null : groups[both && openOnPod ? 1 : 0][1][0][0];
   // A section stays in the page while another shows, hidden, so a half-typed field in it isn't lost and
   // what it asked the pod isn't asked again.
   const paneClass = (id: Pane) => (id === shown ? "empty:hidden" : "hidden");
-  // A phone with both groups: the one whose tabs show, Appearance with either.
-  const [phoneGroup, setPhoneGroup] = useState(0);
-  const tabGroup = both ? (shown === "appearance" ? phoneGroup : groups.findIndex(([, panes]) => panes.some(([id]) => id === shown))) : 0;
-  const tabs = both ? [...groups[tabGroup][1], ...groups[2][1]] : groups.flatMap(([, panes]) => panes);
   // A computer with both groups: one is open at a time, the other its name alone (2026-12-25: ten rows, two
   // of each name, to find Appearance under). The one of the section shown; with Appearance, the one before it,
   // and at first the open journal's.
@@ -227,12 +224,55 @@ export function Settings({
   if (inGroup >= 0) lastGroup.current = inGroup;
   const openGroup = lastGroup.current ?? (openOnPod ? 1 : 0);
   const openName = settings?.name ?? journal.name;
+  // A phone's only journal of its own, open: its page is that journal's, under its name.
+  const alone = isPhone && locals.length === 1 && locals[0].open;
+  // The open journal comes first, the others and a new one under it (the developer, 2026-12-25: New journal…
+  // and Connect to a pod… stood over the journal in use).
+  const others = locals.filter((k) => !k.open);
+  const othersTitle = !openOnPod && others.length > 0 ? "Other journals" : "Journals";
+  const localsName = locals.length === 1 ? (locals[0].open ? openName : locals[0].name) : "Journals";
+  const connect = () => {
+    setInviteAsked((n) => n + 1);
+    setPane("pod");
+  };
+  /** A phone's page by its row's words: the pod's is under its name, or the way to one. */
+  const pageTitle = (id: Pane): string =>
+    id === "pod" ? (device?.name ?? "Connect to a pod") : id === "journals" ? localsName : (groups.flatMap(([, panes]) => panes).find(([other]) => other === id)?.[1] ?? "");
+  /** A phone's step back: from one of the pod's pages to the pod's, from any other to the list. */
+  const up = () => setPane(shown?.startsWith("pod-") ? "pod" : null);
+  const rowTo = (id: Pane, open = () => setPane(id)) => (
+    <button key={id} data-page={id} className="flex w-full items-center gap-3 border-b border-line py-3.5 text-left text-base" onClick={open}>
+      <span className="min-w-0 flex-1 truncate">{pageTitle(id)}</span>
+      <ChevronRight size={18} className="shrink-0 text-muted" />
+    </button>
+  );
   const openJournal = (path: string) => onSwitchJournal(() => api.openKnownJournal(path), true);
 
   // Take the focus, so the keyboard works in the panel and not in the note.
   useEffect(() => {
     panel.current?.focus();
   }, [section]);
+
+  // A phone's way back (Android's button, an iPhone's swipe) is an Escape: a page's goes to the list, the
+  // list's closes settings (App.tsx). On the document, so a field that takes the key for itself comes first.
+  const upNow = useRef(up);
+  upNow.current = up;
+  const inPage = isPhone && shown !== null;
+  useEffect(() => {
+    if (!inPage) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      e.preventDefault();
+      upNow.current();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [inPage]);
+  // Each page from its top.
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (isPhone && body.current) body.current.scrollTop = 0;
+  }, [shown]);
 
   // On a phone the keyboard opening resizes the window: the field being typed in is brought back into
   // sight (a form opened low on the page had its field under the keyboard, 2026-11-20).
@@ -249,10 +289,10 @@ export function Settings({
   // The open journal's own rows: its name, where it is kept, and its actions (Rename…, Put on the pod, Remove…),
   // under the journals of the group it is in.
   const opened = (
-    <div className="mt-6" data-open-journal>
+    <div data-open-journal>
       <Section
         title="Open"
-        heading={
+        heading={!alone &&
           <span className="flex min-w-0 flex-1 items-center gap-3">
             {/* Its folder, for whoever wants to find it on disk; not a thing to manage here. */}
             <span className="truncate text-sm font-semibold tracking-normal text-fg normal-case" title={journal.root}>
@@ -309,49 +349,21 @@ export function Settings({
           isPhone ? "h-[40rem] max-w-lg" : "h-[40rem] max-w-3xl"
         }`}
       >
-        {/* On a phone as tall as the day list's top row, with a larger button for a finger; with the tabs under it,
-            one band in the note's colour, set apart from the body (the developer, 2026-11-21). */}
-        <div className={`flex shrink-0 items-center px-4 ${isPhone ? "h-14 bg-bg" : "h-11 border-b border-line"}`}>
-          <h2 className={`flex-1 font-semibold ${isPhone ? "text-lg" : ""}`}>Settings</h2>
-          <button aria-label="Close" className={`rounded text-muted hover:bg-hover hover:text-fg ${isPhone ? "p-2" : "p-1"}`} onClick={onClose}>
-            <X size={isPhone ? 22 : 16} />
-          </button>
+        {/* On a phone as tall as the day list's top row, with a larger button for a finger, a band in the note's
+            colour, set apart from the body (the developer, 2026-11-21). In a page, its name and the way back. */}
+        <div className={`flex shrink-0 items-center border-b border-line px-4 ${isPhone ? "h-14 bg-bg" : "h-11"}`}>
+          {inPage && (
+            <button aria-label="Back" className="-ml-2 rounded p-2 text-muted" onClick={up}>
+              <ChevronLeft size={22} />
+            </button>
+          )}
+          <h2 className={`min-w-0 flex-1 truncate font-semibold ${isPhone ? "text-lg" : ""}`}>{inPage && shown ? pageTitle(shown) : "Settings"}</h2>
+          {!inPage && (
+            <button aria-label="Close" className={`rounded text-muted hover:bg-hover hover:text-fg ${isPhone ? "p-2" : "p-1"}`} onClick={onClose}>
+              <X size={isPhone ? 22 : 16} />
+            </button>
+          )}
         </div>
-
-        {/* On a phone with both groups, which one's sections the tabs under it are (LOCAL-3; not seen on a phone yet). */}
-        {isPhone && both && (
-          <nav className="grid shrink-0 grid-cols-2 gap-1 bg-bg px-2 pb-1" aria-label="Groups">
-            {groups.slice(0, 2).map(([title, panes], i) => (
-              <button
-                key={title}
-                aria-current={tabGroup === i}
-                className={`rounded-md px-1 py-1.5 text-xs font-semibold tracking-wide uppercase ${tabGroup === i ? "bg-hover text-fg" : "text-muted"}`}
-                onClick={() => {
-                  setPhoneGroup(i);
-                  setPane(panes[0][0]);
-                }}
-              >
-                {title}
-              </button>
-            ))}
-          </nav>
-        )}
-        {/* On a phone, the sections as tabs, three to a row (the developer, 2026-11-21: one row cut Appearance
-            off, and there is room below); the one shown filled as in the computer's list. */}
-        {isPhone && (
-          <nav className="grid shrink-0 grid-cols-3 gap-1 border-b border-line bg-bg px-2 pb-2" aria-label="Sections">
-            {tabs.map(([id, title]) => (
-              <button
-                key={id}
-                aria-current={shown === id}
-                className={`rounded-md px-1 py-2 ${shown === id ? "bg-hover font-medium text-fg" : "text-muted"}`}
-                onClick={() => setPane(id)}
-              >
-                {title}
-              </button>
-            ))}
-          </nav>
-        )}
 
         <div className="flex min-h-0 flex-1">
         {!isPhone && (
@@ -390,12 +402,20 @@ export function Settings({
           </nav>
         )}
         {/* Each section in a box of its own (`data-pane`), one shown at a time. */}
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-5">
+        <div ref={body} className="min-h-0 flex-1 overflow-y-auto px-4 pb-5">
+          {/* On a phone, a list of the pages (the developer, 2026-12-25: two rows of tabs, "Pod" in both, looked poor). */}
+          {isPhone && loaded && shown === null && (
+            <nav aria-label="Sections">
+              {groups[0][0] === "This phone" && groups[0][1].map(([id]) => rowTo(id))}
+              {rowTo("appearance")}
+              {rowTo("pod", device ? undefined : connect)}
+            </nav>
+          )}
           {/* This computer's journals: each to open or remove, a new one, and the way to a pod. */}
           <div data-pane="journals" className={paneClass("journals")}>
-          <Section title="Journals">
-            {/* The only one, open, is named under them with its actions: not twice. */}
-            {!(locals.length === 1 && locals[0].open) && <JournalRows journals={locals} onOpen={openJournal} onRemove={(path) => void onRemoveJournal(path).then(loadKnown)} />}
+          {!openOnPod && opened}
+          <Section title={othersTitle} untitled={!openOnPod && others.length === 0} heading={isPhone && othersTitle === "Other journals" && <span className="normal-case">{othersTitle}</span>}>
+            {others.length > 0 && <JournalRows journals={others} onOpen={openJournal} onRemove={(path) => void onRemoveJournal(path).then(loadKnown)} />}
             <div className={actionLine}>
               {!adding && (
                 <button className={rowAction} onClick={() => setAdding(true)}>
@@ -408,13 +428,10 @@ export function Settings({
                 </button>
               )}
               {/* The way to the other kind, quiet, only while this device has no pod: the pod's group shows with it. */}
-              {device === null && (
+              {!isPhone && device === null && (
                 <button
                   className="text-xs text-muted hover:text-fg"
-                  onClick={() => {
-                    setInviteAsked((n) => n + 1);
-                    setPane("pod");
-                  }}
+                  onClick={connect}
                 >
                   Connect to a pod…
                 </button>
@@ -423,7 +440,6 @@ export function Settings({
             {adding && shown === "journals" && <NewJournal onSwitchJournal={onSwitchJournal} onCancel={() => setAdding(false)} />}
             {isPhone && <LeftoverFolders />}
           </Section>
-          {!openOnPod && opened}
           </div>
 
           <div data-pane="day" className={paneClass("day")}>
@@ -447,6 +463,7 @@ export function Settings({
             </div>
           )}
 
+          {openOnPod && <div className={paneClass("pod-journals")}>{opened}</div>}
           {/* The pod's Pod and Journals are one component, which holds what it asked the pod: each shows its part. */}
           <div>
             {device !== undefined && (
@@ -475,8 +492,13 @@ export function Settings({
               />
             )}
           </div>
+          {/* On a phone the pod's other pages are under its own. */}
+          {isPhone && device != null && shown === "pod" && (
+            <nav aria-label="The pod's sections" className="mt-4 border-t border-line">
+              {(["pod-journals", "pod-day", "pod-agent", "pod-tools"] as const).map((id) => rowTo(id))}
+            </nav>
+          )}
           <div className={paneClass("pod-journals")}>
-            {openOnPod && opened}
             {/* The way to the other kind, quiet, while every journal here is the pod's. */}
             {locals.length === 0 && device != null && (
               <div className={actionLine}>
@@ -1332,7 +1354,7 @@ export function DevicePodSection({
   );
 
   const pairForm = (action: string, hint: ReactNode, another: boolean) => (
-    <div className="mt-2 flex flex-col gap-2 rounded border border-line p-3">
+    <div className="mt-2 flex flex-col gap-2 rounded border border-line p-3 in-data-connect:mt-0 in-data-connect:border-0 in-data-connect:p-0">
       <PairForm
         action={action}
         hint={hint}
@@ -1347,7 +1369,7 @@ export function DevicePodSection({
             code is scanned and checked, then the journals leave (not for this pod's own code again, which
             changes nothing), then it is taken. Why not is said under the form's buttons. */}
         {isPhone && scan(another)}
-        <button type="button" className="text-xs text-muted hover:text-fg" onClick={() => setPairing(false)}>
+        <button type="button" className="text-xs text-muted hover:text-fg in-data-connect:hidden" onClick={() => setPairing(false)}>
           Cancel
         </button>
         {/* The form's rarer ways out, quiet at the line's end. */}
@@ -1399,6 +1421,58 @@ export function DevicePodSection({
     // Joining a private pod ends with its password (the developer, 2026-11-20: the file was taken in one form
     // and the password asked for in a row under "POD none", with nothing between them but an error).
     const joining = waiting !== null && !pairing;
+    // On a phone a page of its own (`data-connect` sizes its fields and buttons for a finger): one way in at a
+    // time, the invitation first, the other a line under it (the developer, 2026-12-25).
+    if (isPhone && !joining) {
+      const way = pairing ? "address" : entering ? "pod" : "code";
+      const other = (label: string, to: "code" | "pod" | "address") => (
+        <button
+          type="button"
+          className="block w-full py-3 text-left text-accent"
+          onClick={() => {
+            setError(null);
+            setJoined(null);
+            setInviting(to === "code");
+            setEntering(to === "pod");
+            setPairing(to === "address");
+          }}
+        >
+          {label}
+        </button>
+      );
+      return (
+        <div data-pane="pod" data-connect className={`pt-5 ${show && show !== "pod" ? "hidden" : ""}`}>
+          {error && <p className="mb-3 text-sm text-danger select-text">{error}</p>}
+          {way === "code" && (
+            <JoinForm
+              onCancel={() => setInviting(false)}
+              onJoined={(made) => {
+                setInviting(false);
+                setJoined(made);
+                refreshDevice();
+                setPasswordShut((n) => n + 1);
+              }}
+            />
+          )}
+          {way === "pod" && (
+            <EnterForm
+              onEntered={() => {
+                setEntering(false);
+                refreshDevice();
+              }}
+            />
+          )}
+          {way === "address" && pairForm("Connect", <>{codeHint} Then tick the pod's journals you want here, or put one of yours on it.</>, false)}
+          {/* Always in the page: it is what knows of a pod taken and not joined yet. */}
+          <div className={way === "pod" ? "mt-2" : "hidden"}>{password(false)}</div>
+          <div className="mt-4">
+            {way !== "pod" && other("I already have a pod", "pod")}
+            {way === "pod" && other("A pod at its own address", "address")}
+            {way !== "code" && other("Join with an invitation", "code")}
+          </div>
+        </div>
+      );
+    }
     return (
       <div data-pane="pod" className={show && show !== "pod" ? "hidden" : ""}>
       <Section
@@ -1410,7 +1484,7 @@ export function DevicePodSection({
               <span className="text-xs text-muted">not joined yet</span>
             </>
           ) : (
-            <span className="text-sm text-muted">{isPhone ? "No pod" : "none"}</span>
+            <span className="text-sm text-muted">none</span>
           ),
           joining ? (
             // Gives the pod up: its description goes, and the section is "none" again.
@@ -1571,7 +1645,8 @@ export function DevicePodSection({
     <div data-pane="pod" className={show && show !== "pod" ? "hidden" : ""}>
     <Section
       title="Pod"
-      heading={heading(
+      // A phone's page has the pod's name for its title.
+      heading={!isPhone && heading(
         <span className="truncate text-sm font-semibold text-fg select-text" title={`${device.address}${device.private ? ", a private pod" : ""}, where ${here} is ${device.device}`}>
           {device.name}
         </span>,
@@ -2007,11 +2082,11 @@ function Pills<T extends string>(props: { label: string; value: T; options: read
   );
 }
 
-function Section(props: { title: string; heading?: React.ReactNode; sectionRef?: React.Ref<HTMLElement>; children: React.ReactNode }) {
-  // On a phone the tab above says the title: only what follows it is kept (the journal's name, the pod's).
+function Section(props: { title: string; /** No title: its rows go on from what is over them. */ untitled?: boolean; heading?: React.ReactNode; sectionRef?: React.Ref<HTMLElement>; children: React.ReactNode }) {
+  // On a phone the page's title says it: only what follows it is kept (the journal's name, the pod's).
   return (
     <section ref={props.sectionRef} className="pt-4">
-      {(!isPhone || props.heading) && (
+      {((!isPhone && !props.untitled) || props.heading) && (
         <h3 className="flex items-center gap-2 pb-2 text-xs font-semibold tracking-wide text-muted uppercase">
           {!isPhone && props.title}
           {props.heading}

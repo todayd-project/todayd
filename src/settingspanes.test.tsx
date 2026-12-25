@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // Settings shows one section at a time (areas/settings.md, The order of the page): on a computer picked from a
-// list at the panel's left, on a phone from tabs under the header. The sections are grouped by where the
+// list at the panel's left, on a phone from a list of pages. The sections are grouped by where the
 // journals are, this computer's and the pod's, a group showing only while it has a journal
 // (docs/epics/local-agent.md, LOCAL-3). Every call to the pod is left pending but the two that say which
 // journals and which pod this device has: only which section shows is looked at here.
@@ -191,47 +191,104 @@ describe("settings' sections", () => {
     expect(shown()).toContain("pod");
   });
 
-  it("list this computer's journals, the open one said and another to open or remove", async () => {
+  it("list this computer's journals, the open one first and another to open or remove", async () => {
     phone = false;
     has = { known: [local("My Journal", true), local("Garden log"), podded("Work")], device: aPod };
     await open();
     const rows = [...document.querySelectorAll('[data-pane="journals"] [data-journal-row]')].map((r) => r.textContent);
-    expect(rows).toEqual(["My Journalopen", "Garden logOpenRemove…"]);
+    expect(rows).toEqual(["Garden logOpenRemove…"]);
     expect(document.querySelector('[data-pane="journals"] [data-open-journal]')?.textContent).toContain("My Journal");
   });
 
-  it("are tabs on a phone, its own group without an agent, one section shown at a time", async () => {
+  // On a phone (the developer, 2026-12-25): a list, a row for each page, in place of tabs.
+  const pages = () => [...document.querySelectorAll("nav [data-page]")].map((b) => b.textContent);
+  const title = () => document.querySelector('[role="dialog"] h2')?.textContent;
+  const back = () => act(async () => void document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+
+  it("are a list on a phone, a row opening its page and the way back leading to the list", async () => {
     phone = true;
     has = { known: [local("My Journal", true)], device: null };
     await open();
-    expect(tabs()).toEqual(["Journals", "Day", "Appearance"]);
+    expect(pages()).toEqual(["My Journal", "Day", "Appearance", "Connect to a pod"]);
+    expect(shown()).toEqual([]);
     await pick("Appearance");
-    expect(shown()).toEqual(["appearance"]);
-    expect(document.querySelector('nav[aria-label="Sections"] [aria-current="true"]')?.textContent).toBe("Appearance");
+    expect([title(), shown(), pages()]).toEqual(["Appearance", ["appearance"], []]);
+    // The way back is the page's while one shows, and settings' own at the list (App.tsx closes it).
+    const seen: boolean[] = [];
+    const app = (e: KeyboardEvent) => void seen.push(e.defaultPrevented);
+    window.addEventListener("keydown", app);
+    await back();
+    expect(title()).toBe("Settings");
+    await back();
+    window.removeEventListener("keydown", app);
+    expect(seen).toEqual([true, false]);
+    await pick("Day");
+    await act(async () => (document.querySelector('button[aria-label="Back"]') as HTMLElement).click());
+    expect(pages()).toHaveLength(4);
   });
 
-  it("are a group's tabs on a phone with both, the group picked over them", async () => {
-    phone = true;
-    has = { known: [local("Garden log", true), podded("My Journal")], device: aPod };
+  it.each([true, false])("have the open journal first, the others and a new one under it (a phone: %s)", async (on) => {
+    phone = on;
+    has = { known: [local("Garden log"), local("My Journal", true)], device: null };
     await open();
     await pick("Journals");
-    const groups = () => [...document.querySelectorAll('nav[aria-label="Groups"] button')];
-    expect(groups().map((b) => b.textContent)).toEqual(["This phone", "The pod"]);
-    expect(tabs()).toEqual(["Journals", "Day", "Appearance"]);
-    await act(async () => (groups()[1] as HTMLElement).click());
-    expect(tabs()).toEqual(["Pod", "Journals", "Day", "Agent", "Tools", "Appearance"]);
-    expect(shown()).toContain("pod");
+    const said = document.querySelector('[data-pane="journals"]')!.textContent!;
+    const order = ["My Journal", "Rename…", "Other journals", "Garden log", "New journal…"].map((words) => said.indexOf(words));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(order).not.toContain(-1);
+    // On a phone the way to a pod is a row of the list; on a computer it is last here.
+    expect(said.indexOf("Connect to a pod")).toBeGreaterThan(on ? -2 : order.at(-1)!);
+    expect(said.includes("Connect to a pod")).toBe(!on);
   });
 
-  it("open again at the one last shown", async () => {
+  it("have the pod's pages under the pod's own on a phone", async () => {
+    phone = true;
+    has = { known: [local("Garden log", true), local("Notebook"), podded("My Journal")], device: aPod };
+    await open();
+    expect(pages()).toEqual(["Journals", "Day", "Appearance", "pod.example"]);
+    await pick("pod.example");
+    expect([title(), shown()]).toEqual(["pod.example", ["pod"]]);
+    expect(pages()).toEqual(["Journals", "Day", "Agent", "Tools"]);
+    await act(async () => (document.querySelector('[data-page="pod-day"]') as HTMLElement).click());
+    expect([title(), shown()]).toEqual(["Day", ["pod-day"]]);
+    await back();
+    expect(title()).toBe("pod.example");
+    await back();
+    expect(title()).toBe("Settings");
+  });
+
+  it("have a page for connecting to a pod on a phone, one way in at a time", async () => {
     phone = true;
     has = { known: [local("My Journal", true)], device: null };
     await open();
-    await pick("Day");
-    act(() => root.unmount());
-    root = createRoot(document.body.appendChild(document.createElement("div")));
-    await open();
-    expect(shown()).toEqual(["day"]);
+    await pick("Connect to a pod");
+    const page = () => document.querySelector("[data-connect]")!;
+    const press = (label: string) => act(async () => ([...page().querySelectorAll("button")].find((b) => b.textContent === label) as HTMLElement).click());
+    expect(title()).toBe("Connect to a pod");
+    expect(page().querySelector('[name="invitation"]')).not.toBeNull();
+    await press("I already have a pod");
+    expect(page().querySelector('[name="invitation"]')).toBeNull();
+    expect(page().querySelector('[name="pod"]')).not.toBeNull();
+    await press("A pod at its own address");
+    expect(page().querySelector('[name="pod"]')).toBeNull();
+    expect(page().querySelector('input[placeholder="K7QM-4TXP"]')).not.toBeNull();
+    await press("Join with an invitation");
+    expect(page().querySelector('[name="invitation"]')).not.toBeNull();
+  });
+
+  it("open again at the one last shown on a computer, at the list on a phone", async () => {
+    for (const on of [false, true]) {
+      phone = on;
+      has = { known: [local("My Journal", true)], device: null };
+      await open();
+      await pick("Day");
+      act(() => root.unmount());
+      root = createRoot(document.body.appendChild(document.createElement("div")));
+      await open();
+      expect(shown()).toEqual(on ? [] : ["day"]);
+      act(() => root.unmount());
+      root = createRoot(document.body.appendChild(document.createElement("div")));
+    }
   });
 });
 

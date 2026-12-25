@@ -24,7 +24,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Row, rowAction } from "./SettingsRow";
 import { api, isApiError, type CodeFor, type DeviceCode as DeviceCodeInfo, type Joined, type PrivatePodStatus } from "./api";
 import { isPhone } from "./device";
-import { buttonClass, errorText } from "./Pairing";
+import { buttonClass, errorText, fieldInPage } from "./Pairing";
 
 type Mode = "setup" | "convert" | "replace" | "join";
 
@@ -36,6 +36,9 @@ const thisDevice = isPhone ? "this phone" : "this computer";
  * a field nobody can fill; drawn out of sight instead.
  */
 const unseen = "sr-only";
+
+/** A form's buttons on one line; under the wide one in a phone's page (`data-connect`). */
+const formLine = "flex items-center gap-3 in-data-connect:flex-wrap";
 
 /**
  * `needed`: only when it asks for something (no password here yet, one
@@ -275,7 +278,7 @@ export function EnterForm({ onEntered, heading = "Your pod's name and its passwo
         spellCheck={false}
         autoCapitalize="off"
         placeholder="maple-harbor"
-        className="rounded border border-line bg-bg px-2 py-1 font-mono"
+        className={`rounded border border-line bg-bg px-2 py-1 font-mono ${fieldInPage}`}
         value={name}
         onChange={(e) => setName(e.target.value)}
         autoFocus={!still}
@@ -437,6 +440,8 @@ function SetForm({
   // a change that can't be finished isn't started, nor saved in the manager.
   // `null` while asking, then true, or why not.
   const [reached, setReached] = useState<true | string | null>(mode === "setup" || mode === "join" ? true : null);
+  // A phone's page for joining has its own way back.
+  const cancelClass = `ml-auto text-xs text-muted hover:text-fg ${mode === "join" ? "in-data-connect:hidden" : ""}`;
   // A replacement is saved as a new entry beside the old one, kept until it is done.
   const entry = mode === "replace" ? `${name} (new)` : name;
 
@@ -537,7 +542,7 @@ function SetForm({
 
   const title = mode === "replace" ? "Replace the private pod's password" : mode === "join" ? "Join with an invitation" : "Make the private pod's password";
   return (
-    <form className="flex flex-col gap-2 rounded border border-line p-3" onSubmit={(e) => e.preventDefault()}>
+    <form className="flex flex-col gap-2 rounded border border-line p-3 in-data-connect:border-0 in-data-connect:p-0" onSubmit={(e) => e.preventDefault()}>
       <p className="font-semibold">{title}</p>
       {/* Past the code: the code as taken, then the password's steps under a heading of their own. */}
       {mode === "join" && step === "promise" && (
@@ -556,7 +561,7 @@ function SetForm({
               ))}
             </ul>
           )}
-          <div className="flex items-center gap-3">
+          <div className={formLine}>
             <button className={buttonClass} onClick={() => setStep("choose")} autoFocus>
               Continue
             </button>
@@ -565,7 +570,7 @@ function SetForm({
                 The details
               </button>
             )}
-            <button className="ml-auto text-xs text-muted hover:text-fg" onClick={onCancel}>
+            <button className={cancelClass} onClick={onCancel}>
               Cancel
             </button>
           </div>
@@ -604,7 +609,7 @@ function SetForm({
             spellCheck={false}
             autoCapitalize="characters"
             placeholder="XXXX-XXXX-XXXX"
-            className="rounded border border-line bg-bg px-2 py-1 font-mono"
+            className={`rounded border border-line bg-bg px-2 py-1 font-mono ${fieldInPage}`}
             value={code}
             onChange={(e) => {
               setCode(invitationShape(e.target.value, code));
@@ -614,11 +619,11 @@ function SetForm({
           />
           {/* The one place "pod" is explained (beta-first-start.md, The plan): the welcome screen doesn't say the word. */}
           <p className="text-xs text-muted">It makes your pod: a private server for your journal. Only you can open it.</p>
-          <div className="flex items-center gap-3">
+          <div className={formLine}>
             <button className={buttonClass} disabled={busy || code.trim().length === 0} onClick={() => void checkCode()}>
               {busy ? "Checking…" : "Next"}
             </button>
-            <button className="ml-auto text-xs text-muted hover:text-fg" onClick={onCancel}>
+            <button className={cancelClass} onClick={onCancel}>
               Cancel
             </button>
           </div>
@@ -629,11 +634,11 @@ function SetForm({
           <p>First, the current password:</p>
           <p className="text-xs text-muted">Saved as {name}.</p>
           <PasswordField name="current-password" value={current} onChange={setCurrent} />
-          <div className="flex items-center gap-3">
+          <div className={formLine}>
             <button className={buttonClass} disabled={busy || current.length === 0} onClick={() => void checkCurrent()}>
               {busy ? "Checking…" : "Next"}
             </button>
-            <button className="ml-auto text-xs text-muted hover:text-fg" onClick={onCancel}>
+            <button className={cancelClass} onClick={onCancel}>
               Cancel
             </button>
           </div>
@@ -678,7 +683,7 @@ function SetForm({
               Very strong: guessing it would take billions of years. 15 letters and digits, easy to type on a phone.
             </p>
           )}
-          <div className="flex items-center gap-3">
+          <div className={formLine}>
             <button className={buttonClass} disabled={busy || password.length === 0} onClick={() => void chosen()}>
               {busy ? "Checking…" : "Use it"}
             </button>
@@ -693,7 +698,7 @@ function SetForm({
             >
               {own ? "Make one for me" : "Use one of my own"}
             </button>
-            <button className="ml-auto text-xs text-muted hover:text-fg" onClick={onCancel}>
+            <button className={cancelClass} onClick={onCancel}>
               Cancel
             </button>
           </div>
@@ -737,11 +742,11 @@ function SetForm({
           <p className="text-xs text-muted">
             Best in a password manager.
           </p>
-          <div className="flex items-center gap-3">
+          <div className={formLine}>
             <button className={buttonClass} onClick={() => void saved()}>
               I saved it
             </button>
-            <button className="ml-auto text-xs text-muted hover:text-fg" onClick={onCancel}>
+            <button className={cancelClass} onClick={onCancel}>
               Cancel
             </button>
           </div>
@@ -760,14 +765,14 @@ function SetForm({
               old password opens nothing.
             </p>
           )}
-          <div className="flex items-center gap-3">
+          <div className={formLine}>
             <button className={buttonClass} disabled={busy || confirm !== password} onClick={() => void set()}>
               {busy ? (mode === "join" ? "Making your pod…" : "Setting…") : mode === "replace" ? "Replace" : mode === "join" ? "Make my pod" : "Set it"}
             </button>
             <button className="text-xs text-muted hover:text-fg" onClick={() => setStep("save")}>
               Back
             </button>
-            <button className="ml-auto text-xs text-muted hover:text-fg" onClick={onCancel}>
+            <button className={cancelClass} onClick={onCancel}>
               Cancel
             </button>
           </div>
@@ -988,7 +993,7 @@ function PasswordField(props: { name: "new-password" | "current-password"; value
         autoComplete={props.name}
         spellCheck={false}
         autoCapitalize="off"
-        className="flex-1 rounded border border-line bg-bg px-2 py-1 font-mono"
+        className={`flex-1 rounded border border-line bg-bg px-2 py-1 font-mono ${fieldInPage}`}
         placeholder={props.placeholder}
         value={props.value}
         onChange={(e) => props.onChange(e.target.value)}

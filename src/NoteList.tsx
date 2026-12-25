@@ -10,7 +10,7 @@
 import { viewImage } from "./viewer";
 import { NoteDot } from "./NoteShare";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowUpDown, ChevronDown, ChevronRight, FilePlus, Folder, FolderPlus, Folders, GripVertical, Ellipsis, House, LoaderCircle, Plus, Search, SquarePen, Trash2, X } from "lucide-react";
+import { ArrowLeft, ArrowUpDown, ChevronDown, ChevronRight, Folder, FolderPlus, Folders, GripVertical, Ellipsis, House, LoaderCircle, Plus, Search, SquarePen, Trash2, X } from "lucide-react";
 import { api, isApiError, type ThreadPost, type Logged, type MergeHow, type Note, type NoteIndex, type NotesPane, type Proposal, type RecentNote } from "./api";
 import { journalSrc } from "./images";
 import { isPhone } from "./device";
@@ -293,7 +293,7 @@ export function NoteList({ notes, pane = NO_PANE, trail = [], onTrail, active, o
       <NoteRow note={r.note!} active={active === r.name} where={where} also={more} onOpen={onOpen} />
     );
 
-  // One size for the pane's small buttons, so they stand in a column at the right: New note, New index, an index as a note, a row's handle.
+  // One size for the pane's small buttons, so they stand in a column at the right: New index, an index as a note, a row's handle.
   const tool = `grid shrink-0 place-items-center rounded-full text-muted hover:bg-accent/12 hover:text-fg ${isPhone ? "size-10" : "size-7"}`;
   // A button inside a row is as tall as the row (`--row`, index.css) and a finger wide.
   const rowTool = `grid shrink-0 place-items-center rounded-full text-muted hover:bg-accent/12 hover:text-fg h-(--row) ${isPhone ? "w-10" : "w-7"}`;
@@ -320,8 +320,8 @@ export function NoteList({ notes, pane = NO_PANE, trail = [], onTrail, active, o
       )}
       {/* One line for the whole pane, the same at every level: the filter, then what it makes (the developer, 2026-11-14: the filter,
           "New note" and the back row were three lines alike, each an icon and words). Where I am is the line under it.
-          A note alone is made here, by a page with a plus (the developer, 2026-11-29: a bare + beside the search and a
-          folder beside it didn't say what each made); a new index is on the list's last line. */}
+          A note alone is made here, by a button that says so, in the accent (the developer, 2026-11-29: a bare + beside the
+          search didn't say what it made; 2026-12-25: nor did a page with a plus, muted as the rest); a new index is on the list's last line. */}
       <div className="flex items-center">
         <label className={`flex min-w-0 flex-1 items-center gap-2 rounded-full px-2 text-muted focus-within:text-fg ${isPhone ? "h-10" : "h-7"}`}>
           <Search size={14} className="shrink-0" />
@@ -347,8 +347,9 @@ export function NoteList({ notes, pane = NO_PANE, trail = [], onTrail, active, o
             </button>
           )}
         </label>
-        <button title={atTop ? "New note" : `New note in ${shown?.title ?? "this index"}`} aria-label="Make a note" className={tool} onClick={() => setAdding("note")}>
-          <FilePlus size={icon} />
+        <button title={atTop ? "New note" : `New note in ${shown?.title ?? "this index"}`} aria-label="Make a note" className={`flex shrink-0 items-center gap-1 rounded-full bg-accent/12 font-medium text-accent hover:bg-accent/20 ${isPhone ? "h-9 px-3 text-sm" : "h-6 px-2 text-xs"}`} onClick={() => setAdding("note")}>
+          <Plus size={isPhone ? 16 : 13} className="shrink-0" />
+          Note
         </button>
         {/* On a phone, at the top, where it is seen without scrolling (the developer, 2026-11-10: at the list's end,
             Reorder and Done were hard to find); Done in the accent, the way out plain. */}

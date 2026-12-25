@@ -18,8 +18,12 @@ import { EnterForm, ScanButton } from "./PrivatePassword";
 /** What this device is called in the forms' words. */
 const thisDevice = isPhone ? "this phone" : "this computer";
 
-export const buttonClass = "rounded bg-hover px-3 py-1 hover:bg-line disabled:opacity-50";
-const inputClass = "min-w-0 flex-1 rounded border border-line bg-bg px-2 py-1";
+/** A form's one button. In a phone's Connect to a pod page (`data-connect`, Settings.tsx), as wide as the page. */
+export const buttonClass =
+  "rounded bg-hover px-3 py-1 hover:bg-line disabled:opacity-50 in-data-connect:w-full in-data-connect:rounded-lg in-data-connect:bg-accent in-data-connect:py-3 in-data-connect:font-medium in-data-connect:text-bg";
+/** What a field takes on in that page, for a finger. */
+export const fieldInPage = "in-data-connect:rounded-lg in-data-connect:px-3 in-data-connect:py-3 in-data-connect:text-base";
+const inputClass = `min-w-0 flex-1 rounded border border-line bg-bg px-2 py-1 ${fieldInPage}`;
 
 /** A pod sync's `YYYY-MM-DD HH:MM` time in few words: the time alone if it is today. */
 export function shortTime(time: string): string {

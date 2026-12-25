@@ -10,7 +10,7 @@
 import type { ReactNode } from "react";
 
 /** A row's action: a small button, a little larger for a finger on a phone. */
-export const rowAction = "rounded bg-hover px-2 py-0.5 whitespace-nowrap text-fg hover:bg-line disabled:opacity-50 max-sm:px-3 max-sm:py-1";
+export const rowAction = "rounded bg-hover px-2 py-0.5 whitespace-nowrap text-fg hover:bg-line disabled:opacity-50 max-sm:px-3 max-sm:py-2 max-sm:text-sm";
 
 /** A line of such buttons under the rows they act on. */
 export const actionLine = "mt-3 flex flex-wrap items-center gap-2 text-xs";

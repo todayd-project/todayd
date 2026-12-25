@@ -194,6 +194,8 @@ describe("an index, and drilling into it (TI-2)", () => {
     await click([...document.querySelectorAll("button")].find((b) => b.textContent === "Create")!);
     expect(calls).toEqual(["index Jadran in Travel", "changed"]);
     calls.length = 0;
+    // It says what it makes, not an icon alone.
+    expect(host.querySelector('[aria-label="Make a note"]')!.textContent).toBe("Note");
     await click(host.querySelector('[aria-label="Make a note"]')!);
     expect(host.querySelector('[aria-label="Make a note"]')!.getAttribute("title")).toBe("New note in Travel");
     await typeName("Budva");
