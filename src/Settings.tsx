@@ -558,7 +558,6 @@ export function Settings({
                   setOutcome(said);
                   if (said && !said.bad && isPhone) setPane(null);
                 }}
-                fresh={fresh}
                 onConnected={() => {
                   if (!isPhone) return;
                   setFresh(true);
@@ -887,7 +886,7 @@ function DayRules(props: {
  * Under a journal being brought to the phone: how far it is, and that nobody has to wait for it (the developer,
  * 2026-12-25: a spinner alone, "I don't know whether I should wait"). The count is Rust's words ("… 40 of 442 files").
  */
-function Coming({ words, opens }: { words: string; opens: boolean }) {
+function Coming({ words }: { words: string }) {
   const count = words.match(/(\d+) of (\d+)/);
   return (
     <div className="border-b border-line py-2.5 text-xs text-muted" data-coming>
@@ -898,7 +897,7 @@ function Coming({ words, opens }: { words: string; opens: boolean }) {
       )}
       <p className="text-fg">{count ? `${count[1]} of ${count[2]} files` : "Asking the pod for it…"}</p>
       <p className="mt-1">
-        {opens ? "It opens here when it is ready. " : ""}You don't have to wait: go back and write, and it carries on while Todayd is open.
+        It opens when it is ready. You don't have to wait: go back and write, and you are told. Keep Todayd open.
       </p>
     </div>
   );
@@ -1274,7 +1273,6 @@ export function DevicePodSection({
   invite = 0,
   show,
   one,
-  fresh = false,
   onPage,
   onConnected,
   onOutcome,
@@ -1283,8 +1281,6 @@ export function DevicePodSection({
   show?: "pod" | "journals" | "journal" | "none";
   /** With `journal` (a phone's page of one): its folder, for its Remove from this phone…. */
   one?: string;
-  /** Just connected: a journal added is opened once it is here. */
-  fresh?: boolean;
   /** Shows a journal's own page (a phone). */
   onPage?: (path: string) => void;
   /** This device took a pod it can pick journals of: not one just made, whose password is to be saved first. */
@@ -1406,6 +1402,8 @@ export function DevicePodSection({
   }, [device]);
   // Whether its journals are still looked at, once one has come: settings may be closed, or on another page.
   const looking = useRef(false);
+  /** How many journals are being brought here. */
+  const coming = useRef(0);
   useEffect(() => {
     looking.current = show === "journals";
     return () => void (looking.current = false);
@@ -1414,14 +1412,18 @@ export function DevicePodSection({
   async function tick(journal: PodJournal) {
     fail(journal.id, null);
     let came = true;
+    coming.current += 1;
     try {
       await api.podTick(journal.id, journal.name);
     } catch (e) {
       came = false;
       fail(journal.id, errorText(e));
     }
+    coming.current -= 1;
     const path = (await list())?.find((j) => j.id === journal.id)?.path;
-    if (came && fresh && path && looking.current) return onOpen(path);
+    // On a phone it opens at once while its line is looked at, the last of several; else the page says it is
+    // ready (Arrived.tsx), as I may be writing in another by then.
+    if (isPhone && came && path && looking.current && coming.current === 0) return onOpen(path);
     refreshDevice();
   }
 
@@ -1881,7 +1883,7 @@ export function DevicePodSection({
                   onAdd={journal.ticked ? undefined : () => void askTick(journal)}
                 />
                 {photos && <p className="py-1.5 text-xs text-muted">{doing}, coming while you use it</p>}
-                {coming && <Coming words={doing!} opens={fresh} />}
+                {coming && <Coming words={doing!} />}
                 {failed[journal.id] && <p className="text-xs text-danger select-text">{failed[journal.id]}</p>}
               </div>
             );

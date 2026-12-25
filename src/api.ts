@@ -504,6 +504,12 @@ export type KnownJournal = {
   reached: string | null;
 };
 
+export type Arrivals = {
+  journals: { id: string; name: string; path: string; /** Its text is all here. */ ready: boolean }[];
+  /** How to switch journals is to be said, the once. */
+  hint: boolean;
+};
+
 export type ApiError = {
   kind:
     | "conflict"
@@ -1339,6 +1345,12 @@ export const api = {
   podLocalCopy: (path: string) => invoke<{ path: string; name: string }>("pod_local_copy", { path }),
   /** Removes this device's pod, once no journal is on it (each unticked first). */
   podLeave: () => invoke<void>("pod_leave"),
+  /** The journals being brought to this phone, or here and not yet opened (arrivals.rs). */
+  arrivals: () => invoke<Arrivals>("arrivals"),
+  /** Not now, of one that is here. */
+  arrivalLetBe: (id: string) => invoke<Arrivals>("arrival_let_be", { id }),
+  /** The line on how to switch journals was put away: it is said once. */
+  switchHintSaid: () => invoke<void>("switch_hint_said"),
   /** How much a journal of this device's pod holds: its files and their bytes (asked before it is ticked). */
   podJournalSize: (id: string) => invoke<{ files: number; bytes: number }>("pod_journal_size", { id }),
   /** Whether this device is working on the open journal now (its photos still coming). */
@@ -1653,6 +1665,11 @@ export function onSearchReady(onReady: () => void): Promise<() => void> {
 /** What this device is doing with its pod's journals, each time it changes (`pod-work`). */
 export function onPodWork(onWork: (work: Record<string, string>) => void): Promise<() => void> {
   return listen<Record<string, string>>("pod-work", ({ payload }) => onWork(payload));
+}
+
+/** A journal is on its way from the pod, or has all its text here (`arrivals`). */
+export function onArrivals(onChange: () => void): Promise<() => void> {
+  return listen("arrivals", () => onChange());
 }
 
 /**

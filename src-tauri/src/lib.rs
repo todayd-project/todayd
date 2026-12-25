@@ -2,6 +2,7 @@
 mod ios;
 #[cfg(target_os = "ios")]
 mod scan;
+mod arrivals;
 mod links;
 mod local;
 mod meaning;
@@ -132,6 +133,11 @@ pub(crate) fn open_journal(app: &AppHandle, state: &AppState, path: &Path) -> Re
         }
     {
         eprintln!("todayd: could not note the journal in the list of journals: {e}");
+    }
+    if let (Ok(dir), Some(me)) = (config_dir(app), settings::identity(journal.root()))
+        && let Err(e) = arrivals::done(&dir, &me.id)
+    {
+        eprintln!("todayd: could not note that a journal brought here was opened: {}", e.message);
     }
     // Runs write into their own journal's files; a new journal starts clean.
     let runner = app.state::<Runner>();
@@ -1973,6 +1979,9 @@ pub fn run() {
             pod::pod_untick,
             pod::pod_local_copy,
             pod::pod_leave,
+            arrivals::arrivals,
+            arrivals::arrival_let_be,
+            arrivals::switch_hint_said,
             pod::report,
             pod::pod_work,
             pod::pod_journal_size,

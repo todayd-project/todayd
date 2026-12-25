@@ -885,6 +885,16 @@ async fn sync_journal_with(app: &AppHandle, root: &Path, later: bool) -> Result<
         working(app, &id, None);
     }
     let sync_state = synced?;
+    // The first good one of a journal being brought here, whoever began it.
+    if sync_state.last.as_ref().is_some_and(|last| last.error.is_none())
+        && let Some(id) = &sync_state.journal_id
+    {
+        match crate::arrivals::here(&dir, id) {
+            Ok(true) => drop(app.emit("arrivals", ())),
+            Ok(false) => {}
+            Err(e) => eprintln!("todayd: could not note that a journal is here: {}", e.message),
+        }
+    }
     // A sync may have brought reminders, or taken them (notifications.rs).
     let lists = |paths: &[String]| paths.iter().any(|p| p.starts_with("reminders/") || p.starts_with("jobs/"));
     if sync_state.last.as_ref().is_some_and(|l| lists(&l.received) || lists(&l.merged) || lists(&l.removed) || lists(&l.overwritten)) {
@@ -1620,6 +1630,8 @@ async fn connect_with(app: &AppHandle, root: &Path, pod: &Pod, journal: &str, la
         };
         state::save(&dir, &state::key(root), &sync_state)?;
     }
+    // On its way, and to be found as that only now (arrivals.rs).
+    let _ = app.emit("arrivals", ());
     let status = sync_journal_with(app, root, later).await?;
     start(app, root);
     status_of(app, root).or(Ok(status))
@@ -1752,6 +1764,8 @@ async fn tick(app: &AppHandle, id: &str, name: &str) -> Result<()> {
     if had.is_some() {
         disconnect(app, &dir, &root).await?;
     }
+    #[cfg(mobile)]
+    crate::arrivals::expect(&dir, id)?;
     // The text first: the journal is ready once it is here. Its photos
     // come after, counted on its row, while it can be used.
     let status = connect_with(app, &root, &pod, id, true).await?;

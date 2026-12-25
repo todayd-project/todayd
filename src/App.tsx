@@ -85,6 +85,7 @@ import { UpdateLine, updateShows, useUpdate, type UpdateActions } from "./Update
 import { indicator, useUnfinished, Workflows } from "./Workflows";
 import { openTarget } from "./links";
 import { AgentNameBanner } from "./Agent";
+import { Arrived } from "./Arrived";
 import { askText, Search, SearchField } from "./Search";
 import { clearSearchMarks, reveal, revealLine } from "./searchmarks";
 import { showProblems } from "./templates";
@@ -3566,6 +3567,8 @@ export default function App() {
                 )}
               </header>
             )}
+            {/* A journal brought from the pod: on its way, then ready to open. Not while typing on a phone's few lines. */}
+            {isPhone && !keyboardUp && journal && <Arrived root={journal.root} onOpen={(path) => void switchJournal(() => api.openKnownJournal(path))} onError={fail} />}
             {open.problems && open.problems.length > 0 && (
               <Banner>
                 <span className="flex-1">
