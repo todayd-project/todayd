@@ -166,6 +166,34 @@ pub(crate) fn remember_journal(app: &AppHandle, root: &Path) {
     let _ = prefs::set_value(&dir, "last_journal", serde_json::json!(root));
 }
 
+/// The key in `state.json` of where the journals' folder was at the last start.
+#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+const HOME_WAS: &str = "journals_home";
+
+/// iOS may give an updated app's storage a new path, and the journals'
+/// paths kept from before would all look gone: what is kept in `dir`
+/// follows the journals' folder to `home`, once per move. Called at the
+/// start, before anything reads a journal's path.
+#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+fn follow_home(dir: &Path, home: &Path) -> Result<()> {
+    if !home.is_dir() {
+        return Ok(()); // No journal yet; its real path isn't known either (`journals_home`).
+    }
+    let was = prefs::value(dir, HOME_WAS).and_then(|v| v.as_str().map(PathBuf::from));
+    if was.as_deref() == Some(home) {
+        return Ok(());
+    }
+    if let Some(was) = was {
+        todayd_core::registry::follow_home(dir, &was, home)?;
+        let last = prefs::value(dir, "last_journal").and_then(|v| todayd_core::registry::rehomed(v.as_str()?, &was, home));
+        if let Some(last) = last {
+            prefs::set_value(dir, "last_journal", serde_json::json!(last))?;
+        }
+    }
+    // Last: until it is written, a failed move is tried again.
+    prefs::set_value(dir, HOME_WAS, serde_json::json!(home))
+}
+
 pub(crate) fn last_journal(app: &AppHandle) -> Option<String> {
     let dir = app.path().app_config_dir().ok()?;
     Some(prefs::value(&dir, "last_journal")?.as_str()?.to_owned())
@@ -1688,6 +1716,12 @@ pub fn run() {
         .setup(|app| {
             #[cfg(target_os = "android")]
             notifications::set_app(app.handle());
+            #[cfg(target_os = "ios")]
+            if let (Ok(dir), Ok(home)) = (config_dir(app.handle()), journals_home(app.handle()))
+                && let Err(e) = follow_home(&dir, &home)
+            {
+                eprintln!("todayd: could not follow the journals to {}: {}", home.display(), e.message);
+            }
             share::set_app(app.handle());
             // The network's changes, from the system where it tells them (Android);
             // a computer's wake from sleep counts as one.
@@ -1988,6 +2022,30 @@ mod tests {
         // "Same as the desktop": as the desktop had it.
         assert_eq!(gtk_theme("Adwaita-dark", false, "system"), ("Adwaita-dark".to_string(), false));
         assert_eq!(gtk_theme("Adwaita", true, "system"), ("Adwaita".to_string(), true));
+    }
+
+    #[test]
+    fn the_last_journal_follows_the_apps_folder() {
+        let (dir, app) = (tempfile::TempDir::new().unwrap(), tempfile::TempDir::new().unwrap());
+        let (first, second) = (app.path().join("A1/Journals"), app.path().join("B2/Journals"));
+        // Before the first journal there is no folder, and nothing is noted.
+        follow_home(dir.path(), &first).unwrap();
+        assert_eq!(prefs::value(dir.path(), HOME_WAS), None);
+
+        let root = first.join("local/My Journal");
+        std::fs::create_dir_all(&root).unwrap();
+        todayd_core::registry::opened(dir.path(), &root).unwrap();
+        prefs::set_value(dir.path(), "last_journal", serde_json::json!(root)).unwrap();
+        follow_home(dir.path(), &first).unwrap();
+        assert_eq!(prefs::value(dir.path(), "last_journal"), Some(serde_json::json!(root)));
+
+        std::fs::create_dir_all(app.path().join("B2")).unwrap();
+        std::fs::rename(&first, &second).unwrap();
+        follow_home(dir.path(), &second).unwrap();
+        let now = second.join("local/My Journal");
+        assert_eq!(prefs::value(dir.path(), "last_journal"), Some(serde_json::json!(now)));
+        assert_eq!(todayd_core::registry::list(dir.path())[0].path, now.to_string_lossy());
+        assert_eq!(prefs::value(dir.path(), HOME_WAS), Some(serde_json::json!(second)));
     }
 
     #[test]

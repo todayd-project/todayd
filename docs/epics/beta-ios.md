@@ -1,6 +1,6 @@
 # Epic: The iOS app
 
-Status: planned with the developer, 2026-11-22; nothing built. Beta epic I, wave 1 for IOS-1 to IOS-5, wave 2 for the rest (`progress.md`, The beta). Needs `beta-macos.md` first, an iPhone to test on, and `beta-accounts.md` for the sign-in.
+Status: planned with the developer, 2026-11-22, the order and Q1 agreed 2026-12-25; nothing built. Beta epic I, wave 1 for IOS-1 to IOS-5, wave 2 for the rest (`progress.md`, The beta). Needs `beta-macos.md` first, an iPhone to test on, and `beta-accounts.md` for the sign-in.
 
 ## Goal
 
@@ -9,6 +9,17 @@ The phone app on an iPhone: what the Android app does, as far as iOS allows it.
 ## What is there
 
 The Android app (`areas/android.md`), the same Tauri 2 build with Kotlin where the platform is needed. Each Kotlin piece needs a Swift one: the insets and keyboard (`MainActivity.kt`), the secrets (`PodSecrets.kt`), the code scanner, the reminders' alarms and their buttons, a job's wake, what another app shares.
+
+**Read in the code, 2026-12-25; nothing compiled for iOS yet:**
+
+- **"Not Android" was taken for a computer** in places, changed 2026-12-25: `isPhone` (`device.ts`), the device's name (`hostname`, `pod.rs`), the prompts log's sync (`taken_here`, `sync/paths.rs`).
+- **Journals are kept by their full paths** (`registry.rs`, the last journal, a notification's `Target`). iOS can move an app's folder at an update, and they would look gone: the app follows its folder at the start (`follow_home` in `lib.rs` and `registry.rs`, built by tests 2026-12-25). Left for IOS-4: a notification set before the move names the old path.
+- **The keyboard is seen by the window's size** (`followWindow`, `Editor.tsx`), which an iOS webview is reported not to change: a word from Swift instead.
+- **Long presses come as `contextmenu`** (`postmenu.ts`), which iOS doesn't send, and there is no back button: every screen needs a way back that shows.
+- **The Keychain is a stub on iOS** (`private.rs`). Its items must be readable on a locked phone (after its first unlock), for a reminder's buttons to sync.
+- **An ordinary pod's WebSocket** needs Apple's certificate check, as Android's has its own (`phone_tls`, `sync/client.rs`; written 2026-12-25, to compile with Xcode).
+
+The order: IOS-0, 1, 2, 3, a TestFlight build for the developer alone, 4, then testers (IOS-5) and wave 2. Rust and the editor are checked by tests; by hand, the typing's feel, the camera and the buttons on a locked phone.
 
 ## Out of scope
 
@@ -19,13 +30,21 @@ The Android app (`areas/android.md`), the same Tauri 2 build with Kotlin where t
 
 Wave 1:
 
-### IOS-1 It builds, and I can read and write a day
+### IOS-0 The Mac is set up for it
 
 Status: to do
 
-The layout clear of the notch, the home bar and the keyboard; reading first, a touch to edit; new entries with Korean typed (the marker and composition, as on Android).
+Xcode with its iOS platform, Rust's iOS targets, an Apple development certificate, and `gen/apple` made by `pnpm tauri ios init` and committed, as Android's is.
 
-Done when: a day is written on an iPhone in English and Korean, and the editor behaves as on the Fold.
+Done when: the empty project builds and opens in the simulator.
+
+### IOS-1 It builds, and I can read and write a day
+
+Status: started 2026-12-25 with what needs no Xcode (What is there, above)
+
+The layout clear of the notch, the home bar and the keyboard; reading first, a touch to edit; new entries with Korean typed (the marker and composition, as on Android). Korean is tried first, on a real iPhone: the biggest unknown.
+
+Done when: a day is written on an iPhone in English and Korean, and the editor behaves as on the Fold; the journal is still there after an update of the app.
 
 ### IOS-2 The private pod from an iPhone
 
@@ -39,7 +58,7 @@ Done when: an entry written on the iPhone shows on a computer, and back.
 
 Status: to do
 
-From the library and the camera, into the attachments.
+From the library and the camera, into the attachments. The picker is the webview's; the camera needs its permission's words, and HEIC photos a check.
 
 Done when: a photo taken in the app shows on another device.
 
@@ -47,7 +66,9 @@ Done when: a photo taken in the app shows on another device.
 
 Status: to do
 
-A notification at a reminder's time, with Done, 1 hour and Tomorrow 9:00, the journal changed with the app closed.
+A notification at a reminder's time, with Done, 1 hour and Tomorrow 9:00, the journal changed with the app closed. Rust makes the plan as on Android, Swift carries it out.
+
+iOS runs none of our code as a notification shows, so a repeating reminder has several of its times scheduled ahead, within the limit (Q2). **A reminder's entry on its day** (agreed 2026-12-25): Android writes it at the alarm; an iPhone adds the ones missed when the app is next opened, which relaxes the 15 minutes a device keeps to now (`app-driven-jobs.md`, WAKE-7).
 
 Done when: each button, pressed on a locked phone, shows in the list on another device.
 
@@ -73,13 +94,13 @@ Done when: what the Fold takes from a share, the iPhone takes.
 
 Status: to do
 
-Android starts a service from an exact alarm. iOS has nothing like it (Q1). Until this is built, a job runs when the app is next opened and says it is late.
+Android starts a service from an exact alarm; iOS has nothing like it. Agreed 2026-12-25: a notification at the job's time, whose tap wakes the pod. Until this is built, a job runs when the app is next opened and says it is late.
 
-Done when: decided with the developer what "on time" means on an iPhone, and that is built.
+Done when: a tap on a job's notification runs the job, and its post shows on today.
 
 ## Open questions
 
-- **Q1 Work with the app closed.** iOS runs an app in the background when it chooses, or on a push from a server. A push means a server of ours that knows each job's time, which is more of what the operator sees; and an iPhone as someone's only device means their jobs run only when they open the app.
-- **Q2 How many notifications can wait**: iOS holds a limited number scheduled for an app. Which reminders are set when there are more.
+- **Q1 Work with the app closed**: settled for now, 2026-12-25 (IOS-7). Running a job with no tap needs a push from a server of ours that knows each job's time, which is more of what the operator sees: left for later.
+- **Q2 How many notifications can wait**: iOS holds 64 for an app, which is what `MOST` in `notifications.rs` keeps to, soonest first. Left: how many times ahead a repeating one takes of them.
 - **Q3 Backups**: what iCloud's backup takes of the app's journals and secrets, after what Android's brought back (`areas/android.md`).
 - **Q4 The journals' place**: the app's own storage as on Android, or shown in Files.

@@ -1,9 +1,22 @@
 // @vitest-environment jsdom
 
 import { describe, expect, it } from "vitest";
-import { swipedLeft } from "./device";
+import { isTouchDevice, swipedLeft } from "./device";
 
 const at = (clientX: number, clientY: number) => ({ clientX, clientY });
+
+describe("isTouchDevice", () => {
+  it("knows phones and tablets", () => {
+    expect(isTouchDevice("Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36", 5)).toBe(true);
+    expect(isTouchDevice("Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15", 5)).toBe(true);
+    expect(isTouchDevice("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15", 5)).toBe(true);
+  });
+
+  it("leaves computers alone", () => {
+    expect(isTouchDevice("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15", 0)).toBe(false);
+    expect(isTouchDevice("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15", 10)).toBe(false);
+  });
+});
 
 describe("swipedLeft", () => {
   it("takes a move far enough to the left", () => {

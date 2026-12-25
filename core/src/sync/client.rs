@@ -626,9 +626,9 @@ impl Client {
         if let Some(session) = &self.private {
             return self.private_events(session, request).await;
         }
-        #[cfg(target_os = "android")]
-        let connect = tokio_tungstenite::connect_async_tls_with_config(request, None, false, Some(android_tls()?));
-        #[cfg(not(target_os = "android"))]
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        let connect = tokio_tungstenite::connect_async_tls_with_config(request, None, false, Some(phone_tls()?));
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
         let connect = tokio_tungstenite::connect_async(request);
         Self::opened(tokio::time::timeout(Duration::from_secs(10), connect).await)
     }
@@ -820,10 +820,10 @@ fn is_private(ip: IpAddr) -> bool {
     }
 }
 
-/// TLS for the WebSocket with Android's own certificate check, which the app
-/// sets up when it starts.
-#[cfg(target_os = "android")]
-fn android_tls() -> Result<tokio_tungstenite::Connector> {
+/// TLS for the WebSocket with the phone's own certificate check (Android's
+/// is set up by the app when it starts; iOS's needs nothing).
+#[cfg(any(target_os = "android", target_os = "ios"))]
+fn phone_tls() -> Result<tokio_tungstenite::Connector> {
     use rustls_platform_verifier::BuilderVerifierExt;
     let tls = |e: rustls::Error| Error::new("io", e.to_string());
     let config = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(rustls::crypto::aws_lc_rs::default_provider()))

@@ -98,6 +98,37 @@ pub fn forget(dir: &Path, path: &str) -> io::Result<()> {
     write(dir, journals)
 }
 
+/// `path` with the folder `from` it was in replaced by `to`; `None` if it
+/// wasn't in `from`.
+pub fn rehomed(path: &str, from: &Path, to: &Path) -> Option<String> {
+    let rest = Path::new(path).strip_prefix(from).ok()?;
+    Some(to.join(rest).to_string_lossy().into_owned())
+}
+
+/// Follows the journals' folder from `from` to `to`, where the system has
+/// already moved it with all in it (iOS gives an updated app's storage a
+/// new path): every path kept in `dir` that was under `from`, in the list
+/// and in the sync states, and what is kept by a path's key. Paths
+/// elsewhere stay. Safe to run again after a failure.
+pub fn follow_home(dir: &Path, from: &Path, to: &Path) -> io::Result<()> {
+    let mut journals = list(dir);
+    let before = journals.clone();
+    for known in &mut journals {
+        if let Some(path) = rehomed(&known.path, from, to) {
+            state::move_key(dir, &state::path_key(Path::new(&known.path)), &state::path_key(Path::new(&path)))?;
+            known.path = path;
+        }
+    }
+    for (key, mut state) in state::all(dir) {
+        if let Some(path) = rehomed(&state.journal, from, to) {
+            state.journal = path;
+            state::save(dir, &key, &state)?;
+        }
+    }
+    // Last: it says which keys are still to move.
+    if journals == before { Ok(()) } else { write(dir, journals) }
+}
+
 /// A folder directly in `parent` that holds the journal `id`, by its own
 /// `.todayd.json`: one this device made for it and then forgot. The first
 /// by name if there are several.
@@ -144,6 +175,39 @@ mod tests {
     use super::*;
     use crate::settings::Identity;
     use tempfile::TempDir;
+
+    #[test]
+    fn the_journals_folder_moved_by_the_system_is_followed() {
+        let (dir, app) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+        let (from, to) = (app.path().join("A1/Journals"), app.path().join("B2/Journals"));
+        let elsewhere = app.path().join("A1/Journals of old/Work");
+        let (named, plain) = (from.join("my-pod/Home"), from.join("local/Plain"));
+        for root in [&named, &plain, &elsewhere] {
+            fs::create_dir_all(root).unwrap();
+        }
+        let id = "j_0123456789abcdef";
+        with_id(&named, id);
+        for root in [&named, &plain, &elsewhere] {
+            opened(dir.path(), root).unwrap();
+            connect(dir.path(), &state::key(root), root);
+        }
+        secrets::set(&secrets_dir(dir.path(), &plain), "calendar.ics_urls", "https://cal").unwrap();
+        fs::create_dir_all(app.path().join("B2")).unwrap();
+        fs::rename(&from, &to).unwrap();
+
+        // Run twice: the second finds nothing to do.
+        for _ in 0..2 {
+            follow_home(dir.path(), &from, &to).unwrap();
+            let (named, plain) = (to.join("my-pod/Home"), to.join("local/Plain"));
+            let listed: Vec<_> = list(dir.path()).into_iter().map(|k| std::path::PathBuf::from(k.path)).collect();
+            assert_eq!(listed, [named.clone(), plain.clone(), elsewhere.clone()]);
+            for root in [&named, &plain, &elsewhere] {
+                let state = state::load(dir.path(), &state::key(root)).expect("still connected");
+                assert_eq!(Path::new(&state.journal), root);
+            }
+            assert_eq!(secrets::get(&secrets_dir(dir.path(), &plain), "calendar.ics_urls").as_deref(), Some("https://cal"));
+        }
+    }
 
     fn with_id(dir: &Path, id: &str) {
         settings::set_identity(dir, &Identity { id: id.into(), name: "J".into() }).unwrap();

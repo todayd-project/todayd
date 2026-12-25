@@ -160,15 +160,21 @@ pub fn journal_dir(dir: &Path, key: &str) -> PathBuf {
 pub fn settle(dir: &Path, root: &Path) -> io::Result<String> {
     let key = key(root);
     let old = path_key(root);
-    if key == old {
-        return Ok(key);
+    if key != old {
+        move_key(dir, &old, &key)?;
     }
+    Ok(key)
+}
+
+/// Moves what is kept under the key `old` (`settle`'s list) to `key`;
+/// what is already there stays.
+pub(crate) fn move_key(dir: &Path, old: &str, key: &str) -> io::Result<()> {
     let moves = [
-        (bases(dir, &old), bases(dir, &key)),
-        (backups(dir, &old), backups(dir, &key)),
-        (journal_dir(dir, &old), journal_dir(dir, &key)),
+        (bases(dir, old), bases(dir, key)),
+        (backups(dir, old), backups(dir, key)),
+        (journal_dir(dir, old), journal_dir(dir, key)),
         // Last: while it is at the old key, a failed move is tried again.
-        (path(dir, &old), path(dir, &key)),
+        (path(dir, old), path(dir, key)),
     ];
     for (from, to) in moves {
         if from.exists() && !to.exists() {
@@ -176,7 +182,7 @@ pub fn settle(dir: &Path, root: &Path) -> io::Result<String> {
             fs::rename(from, to)?;
         }
     }
-    Ok(key)
+    Ok(())
 }
 
 /// Whether `state`, found by the key of the journal at `root`, is that

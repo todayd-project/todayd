@@ -63,7 +63,7 @@ pub const PROMPTS: &str = ".todayd/prompts/";
 /// large. A file not taken is left alone on both sides: never fetched,
 /// never taken for deleted.
 pub fn taken_here(path: &str) -> bool {
-    !(cfg!(target_os = "android") && path.starts_with(PROMPTS))
+    !(cfg!(any(target_os = "android", target_os = "ios")) && path.starts_with(PROMPTS))
 }
 
 /// The full path of the synced `path` in the journal at `root`, refused if

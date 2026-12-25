@@ -1553,9 +1553,15 @@ pub fn device_name() -> String {
     hostname()
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(desktop)]
 fn hostname() -> String {
     std::fs::read_to_string("/etc/hostname").ok().map(|h| h.trim().to_owned()).filter(|h| !h.is_empty()).unwrap_or_else(|| "computer".into())
+}
+
+/// iOS tells an app no more than this of the name its owner gave it.
+#[cfg(target_os = "ios")]
+fn hostname() -> String {
+    "iPhone".into()
 }
 
 /// A phone has no hostname to speak of: its model ("Pixel 8").

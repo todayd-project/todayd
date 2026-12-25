@@ -1,7 +1,12 @@
 // What differs on a phone beyond the window's width, which CSS breakpoints
 // handle. An unfolded foldable phone is as wide as a small laptop window and still has
 // no pointer or physical keyboard, so this follows the device, not the width.
-export const isPhone = /Android/.test(navigator.userAgent);
+export const isPhone = isTouchDevice(navigator.userAgent, navigator.maxTouchPoints);
+
+/** Whether a user agent is a phone's or a tablet's. An iPad says it is a Mac, which has no touch screen. */
+export function isTouchDevice(userAgent: string, touchPoints = 0): boolean {
+  return /Android|iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && touchPoints > 1);
+}
 
 /** A window too narrow for two panes side by side (Tailwind's `max-sm`). */
 export const isNarrow = () => window.matchMedia?.("(width < 40rem)").matches ?? false;

@@ -72,8 +72,9 @@ sha1 = "0.10"
 aws-lc-rs = "1"
 
 # Android keeps its certificates in its own store, which rustls-native-certs
-# doesn't find: the pod's WebSocket uses Android's verifier there, as reqwest does.
-[target.'cfg(target_os = "android")'.dependencies]
+# doesn't find; on iOS it finds none at all. The pod's WebSocket uses the
+# system's verifier there, as reqwest does.
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
 rustls-platform-verifier = "0.7"
 
 [features]
