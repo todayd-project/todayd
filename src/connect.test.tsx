@@ -374,7 +374,7 @@ describe("the device's pod", () => {
     podJournals = [mine, work_];
     await render(<PodHolder first={home} />);
     // In view at once, the open one marked.
-    expect(document.querySelector('[data-journal-id="j_1"]')?.textContent).toBe("My Journalopen");
+    expect(document.querySelector('[data-journal-id="j_1"]')?.textContent).toBe("My Journalin use");
     expect(document.querySelector('[data-journal-id="j_3"]')?.textContent).toBe("Work");
     expect(box("j_1")!.checked).toBe(true);
     expect(box("j_3")!.checked).toBe(false);
@@ -601,7 +601,7 @@ describe("the device's pod", () => {
     const at = (path: string, sync: KnownJournal["sync"]): KnownJournal => ({ path, name: path.slice(3), open: false, found: true, pod: home.address, sync, reached: null });
     known = [at("/j/My Journal", "in_step"), at("/j/test-journal", "offline")];
     await render(<PodHolder first={home} />);
-    expect(document.querySelector('[data-journal-id="j_1"]')?.textContent).toBe("My Journalopen");
+    expect(document.querySelector('[data-journal-id="j_1"]')?.textContent).toBe("My Journalin use");
     expect(document.querySelector('[data-journal-id="j_2"]')?.textContent).toBe("test-journalofflineOpen");
   });
 

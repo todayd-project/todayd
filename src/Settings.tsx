@@ -772,7 +772,7 @@ function DayRules(props: {
           <select aria-label="Journal" className="rounded border border-line bg-bg px-2 py-1" value={path} onChange={(e) => setPicked(e.target.value)}>
             {listed.map((k) => (
               <option key={k.path} value={k.path}>
-                {k.path === open ? `${k.name} (open)` : k.name}
+                {k.path === open ? `${k.name} (in use)` : k.name}
               </option>
             ))}
           </select>
@@ -902,7 +902,7 @@ function JournalLine(props: { name: string; open: boolean; doing?: string; troub
       ) : props.open ? (
         <span className="flex shrink-0 items-center gap-1 text-sm text-accent">
           <Check size={16} />
-          open
+          In use
         </span>
       ) : props.onAdd ? (
         <button className={button} onClick={props.onAdd}>
@@ -929,7 +929,7 @@ function JournalRows({ journals, onOpen, onRemove }: { journals: KnownJournal[];
             {k.name}
           </span>
           {k.open ? (
-            <span className="shrink-0 text-xs text-muted">open</span>
+            <span className="shrink-0 text-xs text-muted">in use</span>
           ) : (
             <>
               {!k.found && <span className="shrink-0 text-xs text-danger">folder not found</span>}
@@ -1819,7 +1819,7 @@ export function DevicePodSection({
                   <span className="truncate">{journal.name}</span>
                   {doing && <span className="shrink-0 text-xs text-muted">{doing}</span>}
                   {!doing && trouble && <span className="shrink-0 text-xs text-danger">{trouble}</span>}
-                  {!doing && journal.path === open && <span className="shrink-0 text-xs text-muted">open</span>}
+                  {!doing && journal.path === open && <span className="shrink-0 text-xs text-muted">in use</span>}
                 </label>
                 {/* The way to it from here too, as a local journal's row has. */}
                 {!doing && journal.ticked && journal.path && journal.path !== open && (

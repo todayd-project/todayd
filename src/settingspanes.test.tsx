@@ -275,7 +275,7 @@ describe("settings' sections", () => {
       const order = ["On this phone only", "On your pod", "New journal…"].map((words) => said.indexOf(words));
       expect(order).toEqual([...order].sort((a, b) => a - b));
       expect(order).not.toContain(-1);
-      expect(line("").map((l) => l.textContent)).toEqual(["My Journalopen", "My JournalOpen", "WorkAdd to phone"]);
+      expect(line("").map((l) => l.textContent)).toEqual(["My JournalIn use", "My JournalOpen", "WorkAdd to phone"]);
       // Open goes to the journal, settings closed (no `stay`).
       await press(line("My Journal")[1], "Open");
       expect(switched).toHaveLength(1);
@@ -374,7 +374,7 @@ describe("a group's Day", () => {
     await open({ settings: { day_start: 0, week_start: "sunday", template: null, templates: [], warnings: [] } });
     await pick("Day");
     // The open journal first, whatever the list's order.
-    expect([...select("Journal").options].map((o) => o.textContent)).toEqual(["My Journal (open)", "Garden log"]);
+    expect([...select("Journal").options].map((o) => o.textContent)).toEqual(["My Journal (in use)", "Garden log"]);
     expect(select("The week starts on").value).toBe("sunday");
     await act(async () => {
       select("Journal").value = "/j/Garden log";
