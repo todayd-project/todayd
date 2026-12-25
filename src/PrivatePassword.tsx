@@ -100,13 +100,18 @@ export function PrivatePassword({
   const scanned = () => finished("The code was taken: this phone is in.");
 
   if (!status) {
-    // A phone without a private pod: one quiet way to one, by its code.
     if (!isPhone || !loaded) return null;
-    return (
-      <div className="mt-2 text-xs text-muted">
-        <ScanButton label="Scan a pod's code" quiet onDone={scanned} />
-      </div>
-    );
+    // Connecting: the short way to a pod another device has, so a button as wide as the page (the developer,
+    // 2026-12-25: a muted line there was missed).
+    if (!compact)
+      return (
+        <div className="flex flex-col gap-2">
+          <ScanButton label="Scan its code" onDone={scanned} />
+          <p className="text-xs text-muted">The code is on your other device: Settings, Manage pod, Add a device.</p>
+        </div>
+      );
+    // A phone on another kind of pod: the way to a private one, a button beside Manage pod's others.
+    return <ScanButton label="Scan a pod's code" className={`${rowAction} text-xs`} onDone={scanned} />;
   }
   const name = `todayd: ${status.pod}`;
   const row = (value: ReactNode, actions?: ReactNode, under?: ReactNode) => {
@@ -130,7 +135,7 @@ export function PrivatePassword({
         <button className={rowAction} onClick={() => setMode("type")}>
           Enter the new password
         </button>
-        {isPhone && <ScanButton label="Scan the new code" quiet onDone={scanned} />}
+        {isPhone && <ScanButton label="Scan the new code" className={rowAction} onDone={scanned} />}
       </>,
       <p className="text-xs text-muted">
         The password on {thisDevice} no longer opens the private pod: it was replaced on another device. Enter the new
@@ -205,7 +210,7 @@ function Needed({ onMake, onEnter, onScanned, row }: { onMake: () => void; onEnt
         <button className={rowAction} onClick={onEnter}>
           Enter its password…
         </button>
-        {isPhone && <ScanButton label="Scan its code" quiet onDone={onScanned} />}
+        {isPhone && <ScanButton label="Scan its code" className={rowAction} onDone={onScanned} />}
       </>
     ) : (
       <button className={rowAction} onClick={onMake}>
@@ -925,7 +930,6 @@ export function DeviceCode({ onClose, hosted }: { onClose: () => void; /** A hos
  */
 export function ScanButton({
   label,
-  quiet,
   className,
   first,
   before,
@@ -933,7 +937,6 @@ export function ScanButton({
   onError,
 }: {
   label: string;
-  quiet?: boolean;
   /** In place of the button's own look. */
   className?: string;
   /** Asked before the camera opens; false, and nothing is scanned. */
@@ -970,7 +973,7 @@ export function ScanButton({
 
   return (
     <span className="flex flex-col gap-1">
-      <button type="button" className={className ?? (quiet ? "text-left text-xs text-muted hover:text-fg" : buttonClass)} disabled={busy} onClick={() => void scan()}>
+      <button type="button" className={className ?? buttonClass} disabled={busy} onClick={() => void scan()}>
         {busy ? "Opening…" : label}
       </button>
       {error && <span className="text-xs text-danger select-text">{error}</span>}

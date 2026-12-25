@@ -1,5 +1,7 @@
 #[cfg(target_os = "ios")]
 mod ios;
+#[cfg(target_os = "ios")]
+mod scan;
 mod links;
 mod local;
 mod meaning;
@@ -1747,10 +1749,16 @@ pub fn run() {
             #[cfg(target_os = "android")]
             notifications::set_app(app.handle());
             #[cfg(target_os = "ios")]
-            if let (Ok(dir), Ok(home)) = (config_dir(app.handle()), journals_home(app.handle()))
-                && let Err(e) = follow_home(&dir, &home)
-            {
-                eprintln!("todayd: could not follow the journals to {}: {}", home.display(), e.message);
+            if let (Ok(dir), Ok(home)) = (config_dir(app.handle()), journals_home(app.handle())) {
+                // The app's first start on this phone: whatever the Keychain has is a deleted app's.
+                if prefs::value(&dir, HOME_WAS).is_none()
+                    && let Err(e) = private::keychain::forget_all()
+                {
+                    eprintln!("todayd: could not let go of an earlier app's secrets: {}", e.message);
+                }
+                if let Err(e) = follow_home(&dir, &home) {
+                    eprintln!("todayd: could not follow the journals to {}: {}", home.display(), e.message);
+                }
             }
             share::set_app(app.handle());
             // The network's changes, from the system where it tells them (Android);

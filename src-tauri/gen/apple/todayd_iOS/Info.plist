@@ -27,6 +27,8 @@
 		<string>arm64</string>
 		<string>metal</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>To scan your pod&apos;s code from another device.</string>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>

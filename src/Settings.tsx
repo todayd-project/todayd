@@ -1443,6 +1443,8 @@ export function DevicePodSection({
       return (
         <div data-pane="pod" data-connect className={`pt-5 ${show && show !== "pod" ? "hidden" : ""}`}>
           {error && <p className="mb-3 text-sm text-danger select-text">{error}</p>}
+          {/* The code's scan. Always in the page: it is what knows of a pod taken and not joined yet. */}
+          <div className={way === "pod" ? "mb-6" : "hidden"}>{password(false)}</div>
           {way === "code" && (
             <JoinForm
               onCancel={() => setInviting(false)}
@@ -1456,6 +1458,8 @@ export function DevicePodSection({
           )}
           {way === "pod" && (
             <EnterForm
+              still
+              heading="Or its name and password:"
               onEntered={() => {
                 setEntering(false);
                 refreshDevice();
@@ -1463,8 +1467,6 @@ export function DevicePodSection({
             />
           )}
           {way === "address" && pairForm("Connect", <>{codeHint} Then tick the pod's journals you want here, or put one of yours on it.</>, false)}
-          {/* Always in the page: it is what knows of a pod taken and not joined yet. */}
-          <div className={way === "pod" ? "mt-2" : "hidden"}>{password(false)}</div>
           <div className="mt-4">
             {way !== "pod" && other("I already have a pod", "pod")}
             {way === "pod" && other("A pod at its own address", "address")}

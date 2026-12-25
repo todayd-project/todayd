@@ -43,7 +43,7 @@ pub fn fit(webview: &tauri::webview::PlatformWebview) {
 }
 
 /// SAFETY: two live anchors of the same axis, on the main thread.
-unsafe fn pin(anchor: *mut AnyObject, to: *mut AnyObject) {
+pub(crate) unsafe fn pin(anchor: *mut AnyObject, to: *mut AnyObject) {
     unsafe {
         let constraint: *mut AnyObject = msg_send![anchor, constraintEqualToAnchor: to];
         let _: () = msg_send![constraint, setActive: true];

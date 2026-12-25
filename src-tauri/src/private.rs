@@ -232,12 +232,18 @@ pub(crate) async fn present(app: &AppHandle) {
 /// be taken (`private-pod-password-next`), and the key from before
 /// passwords (`private-pod-key`, PP-C1), which goes once a password keeps
 /// it. Nothing is made here: a password is set up or typed in settings.
-struct OsKeychain {
+pub(crate) struct OsKeychain {
     /// The private pod these entries are for: each is named by it
     /// (`private-pod-password.test`), so a device that leaves one private
     /// pod for another keeps both passwords apart, and a new pod finds
     /// none and is set up (2026-11-20; one name for whichever pod before).
     pod: String,
+}
+
+/// The secrets of the private pod this device is on, if it is on one.
+#[cfg(target_os = "ios")]
+pub(crate) fn secrets_of(dir: &Path) -> Option<OsKeychain> {
+    OsKeychain::of(dir).ok()
 }
 
 const PASSWORD: &str = "private-pod-password";
@@ -251,6 +257,16 @@ impl OsKeychain {
             Some(config) => Ok(Self { pod: config?.pod }),
             None => Err(Error::new("private_pod", "This device has no private pod")),
         }
+    }
+
+    /// Every entry of this pod, and the session opened with them.
+    #[cfg(target_os = "ios")]
+    pub(crate) fn forget(&self) -> Result<()> {
+        *SESSION.lock().unwrap() = None;
+        for entry in [PASSWORD, NEXT, KEY] {
+            self.delete(entry)?;
+        }
+        Ok(())
     }
 
     fn name(&self, entry: &str) -> String {
@@ -415,24 +431,63 @@ pub(crate) mod keychain {
     }
 }
 
+/// An iPhone's Keychain. Each secret is this phone's alone: not in a backup
+/// put on another, nor in iCloud's. Read once the phone has been unlocked
+/// since it started, so a sync with the screen locked can.
 #[cfg(target_os = "ios")]
-mod keychain {
+pub(crate) mod keychain {
+    use security_framework::{
+        access_control::{ProtectionMode, SecAccessControl},
+        item::{ItemClass, ItemSearchOptions},
+        passwords::{PasswordOptions, delete_generic_password, get_generic_password, set_generic_password_options},
+    };
+
     use super::*;
 
-    fn none() -> Error {
-        Error::new("private_pod", "A private pod can't be used from this phone yet")
+    const SERVICE: &str = "todayd";
+    /// `errSecItemNotFound`.
+    const NOT_THERE: i32 = -25300;
+
+    fn failed(e: security_framework::base::Error) -> Error {
+        Error::new("private_pod", format!("This phone's Keychain couldn't be used for the private pod: {e}"))
     }
 
-    pub(super) fn get(_: &str) -> Result<Option<String>> {
-        Err(none())
+    pub(super) fn get(name: &str) -> Result<Option<String>> {
+        match get_generic_password(SERVICE, name) {
+            Ok(value) => String::from_utf8(value).map(Some).map_err(|_| Error::new("private_pod", "This phone's Keychain gave back something that isn't text")),
+            Err(e) if e.code() == NOT_THERE => Ok(None),
+            Err(e) => Err(failed(e)),
+        }
     }
 
-    pub(super) fn set(_: &str, _: &str) -> Result<()> {
-        Err(none())
+    /// Put there and read back, as on a computer. The one before goes
+    /// first: an item's protection is set as it is made.
+    pub(super) fn set(name: &str, value: &str) -> Result<()> {
+        let mut options = PasswordOptions::new_generic_password(SERVICE, name);
+        options.set_access_control(SecAccessControl::create_with_protection(Some(ProtectionMode::AccessibleAfterFirstUnlockThisDeviceOnly), 0).map_err(failed)?);
+        delete(name)?;
+        set_generic_password_options(value.as_bytes(), options).map_err(failed)?;
+        match get(name)? {
+            Some(kept) if kept == value => Ok(()),
+            _ => Err(Error::new("private_pod", "This phone's Keychain gave back something else than what was just put there")),
+        }
     }
 
-    pub(super) fn delete(_: &str) -> Result<()> {
-        Err(none())
+    pub(super) fn delete(name: &str) -> Result<()> {
+        match delete_generic_password(SERVICE, name) {
+            Err(e) if e.code() != NOT_THERE => Err(failed(e)),
+            _ => Ok(()),
+        }
+    }
+
+    /// Every secret of the app's. The Keychain outlives a deleted app, so
+    /// one put on the phone again starts by letting go of what the last
+    /// one kept (lib.rs, the first start).
+    pub(crate) fn forget_all() -> Result<()> {
+        match ItemSearchOptions::new().class(ItemClass::generic_password()).service(SERVICE).delete() {
+            Err(e) if e.code() != NOT_THERE => Err(failed(e)),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -893,8 +948,9 @@ pub async fn pod_load_file() -> Result<bool> {
     Err(Error::new("invalid", "A phone takes a private pod by scanning its code"))
 }
 
-/// A code scanned with the phone's camera (Google's code scanner, which
-/// needs no permission: `PodCodePlugin` in Kotlin); none if I backed out.
+/// A code scanned with the phone's camera (on Android Google's code scanner,
+/// which needs no permission: `PodCodePlugin` in Kotlin; on an iPhone
+/// scan.rs); none if I backed out.
 #[tauri::command]
 pub async fn private_pod_scan(app: AppHandle) -> Result<Option<String>> {
     #[cfg(target_os = "android")]
@@ -910,7 +966,13 @@ pub async fn private_pod_scan(app: AppHandle) -> Result<Option<String>> {
             .map_err(|e| Error::new("private_pod", format!("The camera couldn't scan: {e}")))?;
         Ok(scanned.code)
     }
-    #[cfg(not(target_os = "android"))]
+    #[cfg(target_os = "ios")]
+    {
+        use tauri::Manager;
+        let window = app.webview_windows().into_values().next().ok_or_else(|| Error::new("io", "The app has no window"))?;
+        crate::scan::scan(window).await
+    }
+    #[cfg(desktop)]
     {
         let _ = app;
         Err(Error::new("private_pod", "Scanning a code needs a phone"))

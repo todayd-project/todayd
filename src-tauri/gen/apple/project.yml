@@ -46,6 +46,8 @@ targets:
       properties:
         LSRequiresIPhoneOS: true
         UILaunchStoryboardName: LaunchScreen
+        # Shown as the phone asks for the camera (src/scan.rs).
+        NSCameraUsageDescription: To scan your pod's code from another device.
         UIRequiredDeviceCapabilities: [arm64, metal]
         # An iPhone stays upright: on its side the keyboard leaves a line or two to write in.
         UISupportedInterfaceOrientations:
@@ -76,6 +78,7 @@ targets:
     dependencies:
       - framework: libapp.a
         embed: false
+      - sdk: AVFoundation.framework
       - sdk: CoreGraphics.framework
       - sdk: Metal.framework
       - sdk: MetalKit.framework

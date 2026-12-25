@@ -63,8 +63,12 @@ tauri-plugin-notification = "2"
 time = "0.3"
 
 [target.'cfg(target_os = "ios")'.dependencies]
-# UIKit, for the page's place on the screen (ios.rs). The version wry builds against.
+# UIKit, for the page's place on the screen (ios.rs), and the camera, for a pod's code (scan.rs). The versions wry builds against.
 objc2 = "0.6"
+block2 = "0.6"
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "objc2", "CFCGTypes"] }
+# The private pod's secrets, in the phone's Keychain (private.rs).
+security-framework = "3"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # An update put into the app's folder as it stands (update.rs, `mac`): the

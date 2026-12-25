@@ -367,10 +367,10 @@ describe("my password for the private pod", () => {
     status = null;
     await render();
     // Backed out of the scanner: nothing taken.
-    await click("Scan a pod's code");
+    await click("Scan its code");
     expect(calls).toEqual(["scan"]);
     scan = "todayd-code:{…}";
-    await click("Scan a pod's code");
+    await click("Scan its code");
     expect(calls).toEqual(["scan", "scan", "check todayd-code:{…}", "take todayd-code:{…}"]);
     expect(text()).toContain("this phone is in");
 

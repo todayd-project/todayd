@@ -50,7 +50,7 @@ Done when: a day is written on an iPhone in English and Korean, and the editor b
 
 ### IOS-2 The private pod from an iPhone
 
-Status: to do
+Status: started 2026-12-25: a code scanned (`src-tauri/src/scan.rs`: AVFoundation from Rust, a full screen with Cancel, the camera asked for once) and the secrets in the Keychain, this phone's alone (`private.rs`, `keychain`). To try with a pod; the sync as the app leaves and comes back, and a change of network, which Android tells (`network_changed`), are to do
 
 The account's key made from the password (`beta-accounts.md`, ACCT-1), the password in the Keychain, a device's code scanned, a session, a sync when the app comes to the front and when it leaves.
 

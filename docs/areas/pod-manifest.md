@@ -45,7 +45,7 @@ A private pod:
 - `aws-nitro`'s own fields: `host` (the session service of a pod asked of its host) or `control` (a hosted pod's control plane, `https://api.<domain>`, asked by a signed ask: `epics/beta-path.md`, PATH-7; its `address` is then `https://<name>.<domain>`, a real name, and it has no `host`), `prefix` (the pod's place in the S3 bucket), `images` (the good images, PCR0), `devices` (PCR5).
 - `device` and `id`: absent until the device is paired. A private pod can be described before that: its password isn't entered yet, and the unlock pairs the device.
 - **The secrets are not in the file**: the device's token is in `secrets.json` under `pod.token.<id>`; a private pod's password is in the OS's keychain (`private-pod-password.<name>`; on the phone a file sealed by the Android Keystore).
-- Leaving a pod (Disconnect…, Switch pod…) deletes the file whole, with the token. The password stays in the keychain.
+- Leaving a pod (Disconnect…, Switch pod…) deletes the file whole, with the token. The password stays in the keychain, but on an iPhone, where it goes too (2026-12-25): the phone may be lent, and nothing else shows or removes an app's Keychain entry. An app deleted there leaves its entries behind, so its first start on a phone lets go of any it finds.
 
 ## The invitation
 

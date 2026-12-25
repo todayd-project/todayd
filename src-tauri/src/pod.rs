@@ -2107,7 +2107,17 @@ pub fn report(app: AppHandle, state: State<AppState>) -> Result<String> {
 /// (each unticked first, as Switch pod… does).
 #[tauri::command(async)]
 pub fn pod_leave(app: AppHandle) -> Result<()> {
-    pods::remove(&config_dir(&app)?)
+    let dir = config_dir(&app)?;
+    // On an iPhone the password goes with the pod: the phone may be lent or another's, and its Keychain
+    // shows an app's entry nowhere, so nothing else would take it out. Elsewhere it stays (pods::remove).
+    #[cfg(target_os = "ios")]
+    let secrets = crate::private::secrets_of(&dir);
+    pods::remove(&dir)?;
+    #[cfg(target_os = "ios")]
+    if let Some(secrets) = secrets {
+        secrets.forget()?;
+    }
+    Ok(())
 }
 
 // Folders no journal uses (the developer, 2026-11-20): on a phone the
