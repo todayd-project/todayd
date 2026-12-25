@@ -53,7 +53,8 @@ build() {
   trap 'git checkout --quiet -- "$PROJECT"' EXIT
   rm -f "$IPA"
   # The build leaves the Mac usable: low priority, four jobs.
-  CARGO_BUILD_JOBS=4 nice -n 19 mise exec -- pnpm tauri ios build --ci --target aarch64 --export-method "$method" \
+  # Without the upload's key, which Tauri would take as the one to sign with: Xcode's account signs.
+  env -u APPLE_API_KEY -u APPLE_API_ISSUER CARGO_BUILD_JOBS=4 nice -n 19 mise exec -- pnpm tauri ios build --ci --target aarch64 --export-method "$method" \
     --config "{\"version\":\"$v\",\"bundle\":{\"iOS\":{\"bundleVersion\":\"$n\"}}}"
   [[ -f $IPA ]] || die "the build left no $IPA"
 
