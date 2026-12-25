@@ -171,8 +171,9 @@ const theme = EditorView.theme(
     // their left, in the links' blue rather than the accent.
     // A writer's name larger than the header's time: it says whose words follow.
     ".cm-entry-author": { fontWeight: "600", fontSize: "1.2em", color: "var(--color-fg)" },
-    // The agent's name is in the text's own colour, as mine is: in the links' blue it made that
-    // colour mean two things on a page of links (2026-12-25). Its line at the left keeps it.
+    // The agent's name is in the blue of its line, not the text's own colour: in that, tried for a
+    // day, its words weren't easily told from mine (the developer, 2026-12-25).
+    ".cm-agent-header .cm-entry-author": { color: "var(--color-link)" },
     ".cm-agent-header, .cm-agent-line": { borderLeftColor: "color-mix(in srgb, var(--color-link) 45%, var(--color-line))" },
     // No fill behind the agent's words, in a thread or in an entry it posted (the post
     // skill): its name and the line at a reply's left say whose they are. A tint behind
