@@ -4,6 +4,7 @@ import { syntaxTree } from "@codemirror/language";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 import { linkKind, type LinkKind } from "./memory";
 import { keptChanged } from "./articles";
+import { asideAt } from "./entries";
 
 // Hides markdown markers outside the lines being edited, like Obsidian's
 // live preview: `**`, `*`, `~~` and backticks around text, `#` before
@@ -163,6 +164,24 @@ function inAddendum(doc: EditorState["doc"], line: { number: number }): boolean 
   for (let n = line.number; n >= 1; n--) {
     const text = doc.line(n).text;
     if (/^<!-- entry\b/.test(text)) return /^<!-- entry\b.* addendum( |-->| -->)/.test(text);
+  }
+  return false;
+}
+
+/** The marker starts of the requests I switched off (their sparkle pressed again: send.ts), as one word to compare. */
+const asides = (state: EditorState) => state.facet(asideAt).flatMap((a) => a.at).join(",");
+
+/**
+ * Whether the post `line` is in is a request I switched off: its trigger is then drawn as written,
+ * the `//` or the word with no sparkle, as in any log (the developer, 2026-12-25: a `// hello`
+ * made a log still had the sparkle in place of its `//`, "this is inconsistent").
+ */
+function setAside(state: EditorState, line: { number: number }): boolean {
+  const off = state.facet(asideAt).flatMap((a) => a.at);
+  if (!off.length) return false;
+  for (let n = line.number; n >= 1; n--) {
+    const at = state.doc.line(n);
+    if (/^<!-- (entry|reply)\b/.test(at.text)) return off.includes(at.from);
   }
   return false;
 }
@@ -567,6 +586,7 @@ export function build(view: Pick<EditorView, "state" | "visibleRanges">): { deco
         if (n.name === "FencedCode" || n.name === "CodeBlock") code = true;
       }
       if (code) continue;
+      if (setAside(state, line)) continue;
       if (answered(doc, line)) {
         // The `//` and the space after it out of sight; a word (the name, Hey) stays, with no sparkle.
         if (!m.word) hidden.push(gone.range(line.from + m.from, line.from + m.to + (/^[ \t]*/.exec(line.text.slice(m.to))?.[0].length ?? 0)));
@@ -596,6 +616,7 @@ const plugin = ViewPlugin.fromClass(
         update.transactions.some((tr) => tr.effects.some((e) => e.is(keptChanged))) ||
         update.state.field(readingField) !== update.startState.field(readingField) ||
         update.state.field(triggersField, false) !== update.startState.field(triggersField, false) ||
+        asides(update.state) !== asides(update.startState) ||
         syntaxTree(update.state) !== syntaxTree(update.startState)
       ) {
         ({ decorations: this.decorations, atomic: this.atomic } = build(update.view));

@@ -1,6 +1,6 @@
 import { type EditorState, Facet, Prec, StateEffect, StateField } from "@codemirror/state";
 import { type Command, Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType, keymap } from "@codemirror/view";
-import { agentId, agentName, askHere, askingAt, markerLine, newEntryAt, sending, takeBackAsk, openThreadEntry, postMarker, postRange, setAuthors, threadScope } from "./entries";
+import { agentId, agentName, asideAt, fileDate, askHere, askingAt, justSparkled, markerLine, replyAsk, newEntryAt, sending, takeBackAsk, openThreadEntry, postMarker, postRange, setAuthors, threadScope } from "./entries";
 
 /** Whether the entry whose marker starts at `from` has replies: a thread to open. */
 const hasReplies = (state: EditorState, from: number) => (postRange(state, from)?.replies ?? 0) > 0;
@@ -66,7 +66,7 @@ class SendWidget extends WidgetType {
     readonly offline: Away = false,
     /** The journal has no pod: the row says the assistant needs one, and leads to it. */
     readonly noPod = false,
-    /** Made a request by its header's sparkle: "Just a log" takes that back, in the day (`takeBackAsk`). */
+    /** Made a request by the sparkle beside "Reply…": the pressed one takes that back, in the day (`takeBackAsk`). */
     readonly marked = false,
   ) {
     super();
@@ -99,26 +99,22 @@ class SendWidget extends WidgetType {
     // A row of its own under the post, the button at its right end, as a
     // message box has Send (Slack, email): filled, with a paper plane. It
     // says whom it wakes, "Ask Iris" (the developer, 2026-11-06: "Send"
-    // read as saving a reply). Any request may be a note: "Just a log",
-    // quiet beside it, marks it so and the row goes.
+    // read as saving a reply). Any request may be a note: the pressed
+    // sparkle beside it, pressed again, makes it so and the row goes.
     const row = document.createElement("div");
     row.className = "cm-send-row";
     const name = agentName(view.state);
-    // Offered for a request asked outright too (`//`, the agent's name): a line naming the agent
-    // isn't always for it (a line telling the agent not to answer left only Ask).
-    {
-      const note = row.appendChild(document.createElement("button"));
-      note.className = "cm-send-note";
-      note.textContent = "Just a log";
-      note.title = name ? `Keep it as a log: ${name} doesn't answer it` : "Keep it as a log: the agent doesn't answer it";
-      note.addEventListener("mousedown", (e) => e.preventDefault());
-      note.addEventListener("click", () => {
+    // The pressed sparkle, where the one to press is beside "Reply…" (entries.ts): a press makes the
+    // post a log again. The words "Just a log" stood here until 2026-12-25. For a request asked
+    // outright too (`//`, the agent's name): a line naming the agent isn't always for it.
+    row.appendChild(
+      replyAsk(view, true, () => {
         // The sparkle's word goes out of the marker again: the press is undone, and nothing is kept aside.
         const span = this.marked ? postMarker(view.state, this.unsent.entry, this.unsent.created, this.unsent.post) : null;
         if (span) takeBackAsk(view, span.from);
         else setAside(view, this.unsent);
-      });
-    }
+      }),
+    );
     const button = row.appendChild(document.createElement("button"));
     // Offline, it still sends: the post is marked sent here and the pod
     // answers once the file reaches it (the developer, 2026-11-10: "ask
@@ -138,6 +134,8 @@ class SendWidget extends WidgetType {
     // Keep the cursor where it is.
     button.addEventListener("mousedown", (e) => e.preventDefault());
     button.addEventListener("click", () => {
+      // The second tap of a double tap on the sparkle, which stood here a moment ago (entries.ts).
+      if (justSparkled()) return;
       const focused = document.activeElement === button;
       send(view, this.unsent);
       // Reached by Tab: back to the text, where the cursor was.
@@ -168,11 +166,13 @@ export function send(view: EditorView, unsent: Unsent): boolean {
   return true;
 }
 
-// "Just a log" sets the Ask aside and changes nothing in the day (the developer, 2026-11-21: "it
-// should not change the data"; it wrote `note` in the post's marker until then, which the core
-// still reads, `requests::NOTE`). The agent answers only what is sent, so an unsent post is a
-// note already; the row is what goes. Kept on this device by the post's thread, place and words:
-// a post whose words change (`//` put before it) is asked about again.
+// The pressed sparkle of a request not made by a sparkle ("Just a log" until 2026-12-25) sets the Ask
+// aside and changes nothing in the day (the developer, 2026-11-21: "it should not change the data"; it
+// wrote `note` in the post's marker until then, which the core still reads, `requests::NOTE`). The agent
+// answers only what is sent, so an unsent post is a note already; the row is what goes. Kept on this
+// device by the post: its file, its thread, its place and its own time. Until 2026-12-25 by its words
+// too, so a post switched off came on again at the next letter typed in it: a switch stays where I put
+// it while I go on writing, until the sparkle is pressed again (`takeBackAside`).
 const ASIDE_KEY = "todayd:asks-set-aside";
 const ASIDE_KEPT = 300;
 const aside: Set<string> = (() => {
@@ -183,12 +183,11 @@ const aside: Set<string> = (() => {
   }
 })();
 
-/** The request's post, by its thread, its place and its words now; `null` if it isn't there. */
+/** The request's post, by its file (a day, a note's thread), its thread, its place in it and its own time; `null` if it isn't there. */
 function asideKey(state: EditorState, unsent: Unsent): string | null {
   const marker = postMarker(state, unsent.entry, unsent.created, unsent.post);
-  const span = postSpan(state, unsent);
-  if (!marker || !span) return null;
-  return `${unsent.created}|${unsent.post}|${state.sliceDoc(marker.to, span.end).trim()}`;
+  if (!marker) return null;
+  return `${state.facet(fileDate)}|${unsent.created}|${unsent.post}|${marker.marker.created}`;
 }
 
 /** Forgets every request set aside (tests, each starting clean). */
@@ -196,7 +195,7 @@ export function forgetAsides() {
   aside.clear();
 }
 
-/** Whether "Just a log" set this request aside, its post's words as they are. */
+/** Whether this request was set aside. */
 const isAside = (state: EditorState, unsent: Unsent) => {
   const key = asideKey(state, unsent);
   return key !== null && aside.has(key);
@@ -212,10 +211,25 @@ const marked = (state: EditorState, unsent: Unsent) => postMarker(state, unsent.
 /** Set aside, and not asked for again by the sparkle. */
 const hidden = (state: EditorState, unsent: Unsent) => !marked(state, unsent) && isAside(state, unsent);
 
+/** Set aside no more: the sparkle beside "Reply…" switched the request on again (`asideAt`). */
+function takeBackAside(view: EditorView, from: number) {
+  for (const unsent of unsentShown(view.state)) {
+    if (postMarker(view.state, unsent.entry, unsent.created, unsent.post)?.from !== from) continue;
+    const key = asideKey(view.state, unsent);
+    if (key === null || !aside.delete(key)) continue;
+    try {
+      localStorage.setItem(ASIDE_KEY, JSON.stringify([...aside].slice(-ASIDE_KEPT)));
+    } catch {
+      // Kept for this run only.
+    }
+    view.dispatch({ effects: setAsideNow.of(null) });
+  }
+}
+
 /** Redraws the rows after one is set aside. */
 const setAsideNow = StateEffect.define<null>();
 
-/** "Just a log": the row goes, on this device; the day is left as it is. */
+/** Set aside: the row goes, on this device; the day is left as it is. */
 export function setAside(view: EditorView, unsent: Unsent): boolean {
   const key = asideKey(view.state, unsent);
   if (key === null) return false;
@@ -373,10 +387,16 @@ export function sendButtons(find: FindUnsent) {
   const asking = askingAt.compute([unsentField, "doc"], (state) =>
     state.field(unsentField).list.flatMap((u) => (hidden(state, u) ? [] : (postMarker(state, u.entry, u.created, u.post)?.from ?? []))),
   );
+  // And where those set aside start: there the sparkle beside "Reply…" brings the row back.
+  const asides = asideAt.compute([unsentField, "doc"], (state) => ({
+    at: state.field(unsentField).list.flatMap((u) => (hidden(state, u) ? (postMarker(state, u.entry, u.created, u.post)?.from ?? []) : [])),
+    back: takeBackAside,
+  }));
   return [
     finder.of(find),
     unsentField,
     asking,
+    asides,
     looker,
     Prec.high(
       keymap.of([

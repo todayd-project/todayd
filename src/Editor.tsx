@@ -151,37 +151,14 @@ const theme = EditorView.theme(
       height: "1px",
       background: "color-mix(in srgb, var(--color-line) 40%, transparent)",
     },
-    // Ask on a header (entries.ts): a sparkle before the →N. On a computer the header's controls
-    // (this, →N, the trash) are all unseen until the pointer is on the header (the developer,
-    // 2026-12-13: the trash alone came only on hover; "I like consistency", and that way round).
-    // A phone has no pointer: →N and the trash are always seen there, muted alike, and the
-    // sparkle only in the post being written (`cm-post-here`), not there at all otherwise.
-    ".cm-ask": {
-      display: isPhone ? "none" : "inline-flex",
-      alignSelf: "center",
-      // A finger's target on a phone, as the →N has.
-      padding: isPhone ? "6px 8px" : "0 2px",
-      margin: isPhone ? "-6px -6px" : "0",
-      border: "none",
-      background: "transparent",
-      color: "inherit",
-      cursor: "pointer",
-      opacity: isPhone ? "0.6" : "0",
-      lineHeight: "1",
-    },
-    // In a post with nothing written too: I may press it first and then type, asking in mind (the developer, 2026-12-13).
-    "&.cm-focused .cm-post-here .cm-ask": { display: "inline-flex" },
-    ".cm-entry-header:hover .cm-ask, .cm-ask:focus-visible": { opacity: "0.8" },
-    ".cm-ask:hover": { opacity: "1", color: "var(--color-link)" },
-    // Pressed: in sight, with or without the pointer, on a phone too, and its star filled, in
-    // the text's colour (the agent's blue is the lit one's): the press shows on the icon. Muted
-    // alone, it was as the unpressed one is on a phone, where nothing changed at the tap (the
-    // developer, 2026-12-14).
-    ".cm-ask.cm-ask-pressed": { display: "inline-flex", opacity: "0.9" },
+    // The sparkle (entries.ts). In a header only the lit one is left; the one to press is beside
+    // "Reply…" (`.cm-reply-ask`, below).
+    ".cm-ask": { display: "inline-flex", alignSelf: "center", padding: isPhone ? "6px 8px" : "0 2px", margin: isPhone ? "-6px -6px" : "0", border: "none", background: "transparent", color: "inherit", cursor: "pointer", lineHeight: "1" },
+    // Pressed: its star filled, so the press shows on the icon (the developer, 2026-12-14).
     ".cm-ask.cm-ask-pressed svg path:first-child": { fill: "currentColor" },
     // Lit: the agent has answered in this thread. Its one mark, on the first log, always seen,
     // in the agent's blue (as a trigger's sparkle in the text was, `.cm-md-ask`); not a button.
-    ".cm-ask.cm-ask-lit, .cm-entry-header:hover .cm-ask.cm-ask-lit": { display: "inline-flex", opacity: "1", color: "var(--color-link)", cursor: "default" },
+    ".cm-ask.cm-ask-lit": { color: "var(--color-link)", cursor: "default" },
     // Threads (entries.ts): replies set in a little under their entry, with
     // a quiet line at their left.
     // Replies a little smaller than entries, and the line at their left a
@@ -286,6 +263,18 @@ const theme = EditorView.theme(
       userSelect: "none",
     },
     ".cm-reply-row-thread .cm-thread-write": { position: "static" },
+    // The row's right end, the sparkle and the word in it (entries.ts): placed as the word alone was.
+    ".cm-reply-end": { position: "absolute", right: "2px", top: isPhone ? "4px" : "7px", display: "inline-flex", alignItems: "center", gap: isPhone ? "6px" : "2px" },
+    ".cm-reply-row-thread .cm-reply-end": { position: "static" },
+    ".cm-reply-end .cm-thread-write": { position: "static" },
+    // Its sparkle (`replyAsk`): seen whenever the row is, muted as the word, with a finger's target on a phone.
+    ".cm-ask.cm-reply-ask": { display: "inline-flex", alignItems: "center", opacity: "1", margin: "0", padding: isPhone ? "4px 10px" : "1px 5px", borderRadius: "4px", color: "var(--color-muted)", fontSize: "0.85em" },
+    ".cm-ask.cm-reply-ask:hover": { color: "var(--color-link)", backgroundColor: "var(--color-hover)" },
+    ".cm-reply-row:not(.cm-reply-row-thread) .cm-reply-ask": { backgroundColor: "var(--color-bg)" },
+    // Pressed, at the left of "Ask Ada" (send.ts), where the words "Just a log" were.
+    // The same muted colour and size as the unpressed one: only its star is filled (the developer,
+    // 2026-12-25: in the text's colour it was "too highlighted").
+    ".cm-send-row .cm-ask.cm-reply-ask": { marginRight: "0" },
     // "Comment…" under a note's last comment: set off from the text over it (the developer's screenshot,
     // 2026-11-30: "slight margin needed above"). Its colour is "Reply…"'s: the accent was tried and taken back.
     ".cm-comment-row": { paddingTop: "8px", justifyContent: "space-between" },
@@ -341,21 +330,26 @@ const theme = EditorView.theme(
     ".cm-answer-failed": { color: "var(--color-muted)" },
     // Send under a request to the agent (send.ts): a filled button with a
     // paper plane at the right of its own row, as a message box's Send.
-    ".cm-send-row": { display: "flex", justifyContent: "flex-end", alignItems: "center", padding: "4px 2px 6px 0" },
+    // The size, the place and the sparkle's distance of "Reply…" (`.cm-thread-write`, `.cm-reply-end`), whose
+    // place it takes when the post is for the agent (the developer, 2026-12-25: "I want them consistent"):
+    // the same letters and box, filled. It was a larger button until then.
+    ".cm-send-row": { display: "flex", justifyContent: "flex-end", alignItems: "center", gap: isPhone ? "6px" : "2px", padding: isPhone ? "2px 2px 4px 0" : "4px 2px 4px 0" },
     ".cm-send": {
       display: "inline-flex",
       alignItems: "center",
-      gap: "6px",
-      padding: "4px 14px 4px 12px",
-      fontSize: "0.85em",
+      gap: "5px",
+      // A filled box wants more room round the same letters than the bare word has: at Reply's own
+      // padding it was "too tight" (the developer, 2026-12-25). The row's top makes up for it.
+      padding: isPhone ? "6px 11px" : "4px 9px",
+      fontFamily: "var(--font-sans)",
+      fontSize: "0.8em",
       fontWeight: "600",
-      lineHeight: "1.4",
+      lineHeight: isPhone ? "1.2" : "1.15",
       color: "#fff",
       backgroundColor: "var(--color-link)",
       border: "none",
-      borderRadius: "8px",
+      borderRadius: "6px",
       cursor: "pointer",
-      boxShadow: "0 1px 2px rgb(0 0 0 / 0.2)",
     },
     ".cm-send:hover": { filter: "brightness(1.1)" },
     // Offline (send.ts): still pressable, muted, it says it goes once the pod is back.

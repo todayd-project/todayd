@@ -4,7 +4,8 @@
 // I write, and is drawn like the rest once the note loses the focus.
 
 import { keptChanged, setKept } from "./articles";
-import { EditorState } from "@codemirror/state";
+import { Compartment, EditorState } from "@codemirror/state";
+import { asideAt } from "./entries";
 import { EditorView } from "@codemirror/view";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { afterEach, describe, expect, it } from "vitest";
@@ -87,6 +88,25 @@ describe("a request to the agent", () => {
     view.dispatch({ selection: { anchor: doc.indexOf("what") }, userEvent: "select.pointer" });
     expect(lines()).toEqual(["and this, later in the log", "Back from the dentist. Salai, when is the next one?", "   spaces before it", "salai, a word keeps its letters", ...after]);
     expect(view.state.doc.toString()).toBe(doc);
+  });
+
+  it("draws a trigger as written in a request I switched off, as in any log (2026-12-25)", () => {
+    const doc = "<!-- entry 09:00 -->\n// hello\n\n<!-- entry 09:05 -->\n// what's a cat's name?\n\n<!-- entry 09:06 -->\nLater.";
+    const off = new Compartment();
+    const view = new EditorView({
+      state: EditorState.create({ doc, selection: { anchor: doc.length }, extensions: [markdown({ base: markdownLanguage }), hideMarkup, off.of([])] }),
+      parent: document.body,
+    });
+    views.push(view);
+    view.dispatch({ effects: setTriggers.of(["//"]) });
+    const lines = () => [...view.contentDOM.querySelectorAll(".cm-line")].filter((l) => l.querySelector(".cm-md-ask")).map((l) => l.textContent);
+    expect(lines()).toEqual(["hello", "what's a cat's name?"]);
+    // The first one's sparkle pressed off (send.ts sets it aside): its `//` is drawn again; back on, the sparkle is.
+    view.dispatch({ effects: off.reconfigure(asideAt.of({ at: [0], back: () => {} })) });
+    expect(lines()).toEqual(["what's a cat's name?"]);
+    expect(view.contentDOM.querySelectorAll(".cm-line")[1].textContent).toBe("// hello");
+    view.dispatch({ effects: off.reconfigure([]) });
+    expect(lines()).toEqual(["hello", "what's a cat's name?"]);
   });
 
   it("matches a trigger as the core does", () => {

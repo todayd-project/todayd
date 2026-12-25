@@ -344,13 +344,10 @@ class HeaderWidget extends WidgetType {
   readonly asks: Asks;
   /** The agent's name as the sparkle says it: a name that comes or changes draws the header again. */
   readonly asksWhom: string | null;
-  /** The cursor is in this post: on a phone its sparkle shows only then. */
-  readonly here: boolean;
   /** The clock it was drawn with (clock.ts): a change draws it again. */
   readonly clock = clockTime("13:00");
-  constructor(marker: Marker, edited: string | null, selected: boolean, deleted = false, author: Author | null = null, replies = 0, dots: NoteDot[] = [], empty = false, ruled = false, asks: Asks = "no", asksWhom: string | null = null, here = false) {
+  constructor(marker: Marker, edited: string | null, selected: boolean, deleted = false, author: Author | null = null, replies = 0, dots: NoteDot[] = [], empty = false, ruled = false, asks: Asks = "no", asksWhom: string | null = null) {
     super();
-    this.here = here;
     this.asks = asks;
     this.asksWhom = asks === "no" ? null : asksWhom;
     this.ruled = ruled;
@@ -365,19 +362,17 @@ class HeaderWidget extends WidgetType {
   }
 
   eq(other: HeaderWidget) {
-    return this.empty === other.empty && this.here === other.here && this.same(other);
+    return this.empty === other.empty && this.same(other);
   }
 
   /**
    * The first letter under a header, or the last one gone, changes only
    * `empty`: the header drawn stays, with or without its trash (a class),
-   * so nothing is redrawn beside a word being composed on a phone. The
-   * cursor coming into the post or leaving it changes only `here`, likewise.
+   * so nothing is redrawn beside a word being composed on a phone.
    */
   updateDOM(dom: HTMLElement, _view: EditorView, from?: WidgetType) {
     if (!(from instanceof HeaderWidget) || !this.same(from)) return false;
     dom.classList.toggle("cm-post-empty", this.empty);
-    dom.classList.toggle("cm-post-here", this.here);
     return true;
   }
 
@@ -546,7 +541,7 @@ class HeaderWidget extends WidgetType {
     const notesMenu = view.state.facet(entryNotesFacet);
     // The sparkle before the →N: lit, it stays in sight while the →N is unseen until hover,
     // and after it stood past a hole (the developer's screenshot, 2026-12-13).
-    if (this.asks !== "no") el.appendChild(askButton(view, el, this.asks));
+    if (this.asks === "lit") el.appendChild(litMark(view));
     // Not on an addendum: it isn't routed to notes (past-days epic).
     if (notesMenu && this.marker.kind === "entry" && !isAddendum(this.marker.rest)) el.appendChild(notesButton(view, el, notesMenu, isNoTopics(this.marker.rest)));
     // The row, as the developer chose it on 2026-12-13 ("crowded already" of the time, →N, a fold
@@ -555,7 +550,6 @@ class HeaderWidget extends WidgetType {
     // chevron: the time folds a thread and its folded line opens it. All three unseen until hover on a computer.
     if (!view.state.readOnly) el.appendChild(deleteButton(view, el));
     if (this.empty) el.classList.add("cm-post-empty");
-    if (this.here) el.classList.add("cm-post-here");
     return el;
   }
 
@@ -591,58 +585,99 @@ export function postOfHeader(view: EditorView, el: HTMLElement): { from: number;
 }
 
 /**
- * The sparkle on a header (the developer, 2026-12-13: typing the agent's
- * name first is "unnecessary annoyance" for a quick question).
+ * The sparkle (the developer, 2026-12-13: typing the agent's name first is
+ * "unnecessary annoyance" for a quick question). Two of them:
  *
- * To press, on a post of mine in a thread the agent hasn't answered in: it
- * makes the whole post a request, as the name in its text would, so "Just a
- * log" and "Ask Ada" come under it (send.ts); the press sends nothing, and
- * Just a log takes it back. Seen under the pointer on a computer, as the →N
- * and the trash are ("I like consistency"); on a phone only in the post I am
- * writing (`cm-post-here`: "only the item that im currently writing needs the
- * sparkle button").
+ * To press, beside "Reply…" under a post of mine in a thread the agent
+ * hasn't answered in (`replyAsk`, `ReplyWidget`): it makes the whole post a
+ * request, as the name in its text would, and the row turns into the
+ * pressed sparkle and "Ask Ada" (send.ts); the press sends nothing, and a
+ * second one takes it back. Until 2026-12-25 it was in the post's header, after its
+ * time: on a phone a tap up there and then one down at Ask, across the
+ * post ("the click distance is ux pain").
  *
- * Lit, on the first log of a thread the agent has answered in, and only
- * there: the thread's one mark that it is in the conversation, where my
- * replies get Ask by themselves. Never lit by a press alone ("the spark is
- * lit only if the agent ever answered in the thread").
+ * Lit, in the header of the first log of a thread the agent has answered
+ * in, and only there (`litMark`): the thread's one mark that it is in the
+ * conversation, where my replies get Ask by themselves. Never lit by a press
+ * alone ("the spark is lit only if the agent ever answered in the thread").
  */
-function askButton(view: EditorView, header: HTMLElement, asks: Asks): HTMLElement {
+function litMark(view: EditorView): HTMLElement {
   const who = agentName(view.state) ?? "the agent";
   const keep = (e: Event) => {
     // The editor would put the cursor at the header, and a phone bring its keyboard up.
     e.preventDefault();
     e.stopPropagation();
   };
-  if (asks === "lit") {
-    const mark = document.createElement("span");
-    mark.className = "cm-ask cm-ask-lit";
-    mark.title = `${who} is in this thread`;
-    mark.setAttribute("aria-label", mark.title);
-    mark.innerHTML = SPARKLES;
-    mark.addEventListener("mousedown", keep);
-    mark.addEventListener("click", keep);
-    return mark;
-  }
+  const mark = document.createElement("span");
+  mark.className = "cm-ask cm-ask-lit";
+  mark.title = `${who} is in this thread`;
+  mark.setAttribute("aria-label", mark.title);
+  mark.innerHTML = SPARKLES;
+  mark.addEventListener("mousedown", keep);
+  mark.addEventListener("click", keep);
+  return mark;
+}
+
+/**
+ * The sparkle to press, at the left of "Reply…" and of "Ask Ada" (send.ts):
+ * one switch in one place (the developer, 2026-12-25: "Just a log should be
+ * replaced by the sparkle icon (active and inactive)"). Not pressed, beside
+ * "Reply…": a press makes the post a request. Pressed, filled, beside "Ask
+ * Ada": a press makes it a log again, as the words "Just a log" did there
+ * until then.
+ */
+/**
+ * When a sparkle was last pressed. The row is drawn again at a press and its sparkle moves ("Ask
+ * Ada" is wider than "Reply…"), so the second tap of a double tap landed on whatever stood there
+ * now: Ask under a day's entry, which sent it; the sparkle again under a note's comment, which
+ * switched it back (seen driving the app, 2026-12-25). For a moment after a press, a tap on the
+ * sparkle or on Ask does nothing.
+ */
+let sparkledAt = 0;
+let sparkleRestMs = 450;
+/** Whether a sparkle was pressed a moment ago: Ask (send.ts) and the sparkle leave a tap alone then. */
+export const justSparkled = () => Date.now() - sparkledAt < sparkleRestMs;
+/** For tests: how long a tap is left alone after a sparkle's press (0: never). */
+export function setSparkleRest(ms: number) {
+  sparkleRestMs = ms;
+  sparkledAt = 0;
+}
+
+export function replyAsk(view: EditorView, pressed: boolean, press: () => void): HTMLElement {
+  const who = agentName(view.state) ?? "the agent";
   const button = document.createElement("button");
-  // Pressed: it stays, filled and always in sight, so the press shows on the icon itself (the
-  // developer, 2026-12-13: "no feedback from its icon is not great"); a second press takes it
-  // back, as Just a log does, while the post isn't sent.
-  const pressed = asks === "pressed";
-  button.className = pressed ? "cm-ask cm-ask-pressed" : "cm-ask";
+  button.className = pressed ? "cm-ask cm-reply-ask cm-ask-pressed" : "cm-ask cm-reply-ask";
   button.title = pressed ? `For ${who}: press again to keep it as a log` : keysHere(`Ask ${who} with this post (Alt+Enter asks at once)`);
   button.setAttribute("aria-label", pressed ? `Not for ${who}` : `Ask ${who}`);
   if (pressed) button.setAttribute("aria-pressed", "true");
   button.innerHTML = SPARKLES;
-  button.addEventListener("mousedown", keep);
+  // Keep the cursor where it is, and a phone's keyboard as it is.
+  button.addEventListener("mousedown", (e) => e.preventDefault());
   button.addEventListener("click", (e) => {
-    keep(e);
-    const span = spanOfHeader(view, header);
-    if (!span) return;
-    if (pressed) takeBackAsk(view, span.from);
-    else askNow(view, span.from);
+    e.preventDefault();
+    e.stopPropagation();
+    if (justSparkled()) return;
+    sparkledAt = Date.now();
+    press();
   });
   return button;
+}
+
+/**
+ * The post "Reply…" stands under, among those from `from` to `to` (the one
+ * its last text is in), if its sparkle is one to press or pressed: where
+ * the row's sparkle asks from.
+ */
+function askUnder(state: EditorState, from: number, to: number): { from: number; pressed: boolean; aside?: boolean } | null {
+  const { spans } = state.field(markers);
+  const line = state.doc.line(lastTextLine(state.doc, from, to));
+  let i = -1;
+  for (let k = 0; k < spans.length; k++) if (spans[k].from >= from && spans[k].from <= line.from) i = k;
+  if (i < 0) return null;
+  // A request I switched off (send.ts keeps those, on this device): the sparkle switches it on again.
+  if (state.facet(asideAt).some((a) => a.at.includes(spans[i].from))) return { from: spans[i].from, pressed: false, aside: true };
+  const asks = asksOf(state, spans)[i];
+  return asks === "can" || asks === "pressed" ? { from: spans[i].from, pressed: asks === "pressed" } : null;
 }
 
 /**
@@ -722,7 +757,7 @@ export function askNow(view: EditorView, from: number, send = false): boolean {
 }
 
 /**
- * "Just a log" under a post the sparkle made a request (send.ts): `ask` out
+ * The pressed sparkle under a post the sparkle made a request (send.ts): `ask` out
  * of the marker starting at `from` again, while it isn't sent. The post is a
  * log as before, and its sparkle is there to press.
  */
@@ -741,17 +776,6 @@ export const askHere: Command = (view) => {
   const span = postAt(view.state);
   return span ? askNow(view, span.from, true) : false;
 };
-
-/** Where the marker of the post the cursor is in starts, among `spans`; `null` before the first. */
-function hereIn(spans: Span[], state: EditorState): number | null {
-  const pos = state.selection.main.head;
-  let found: number | null = null;
-  for (const span of spans) {
-    if (span.from > pos) break;
-    found = span.from;
-  }
-  return found;
-}
 
 /** The post the cursor is in: its marker's span, or `null` before the first entry. */
 export function postAt(state: EditorState, pos = state.selection.main.head): Span | null {
@@ -931,8 +955,6 @@ type Markers = {
   mergeAt: number | null;
   /** Which headers are drawn selected (`selectedKey`). */
   selected: string;
-  /** The post the cursor is in (`hereIn`). */
-  here: number | null;
   decorations: DecorationSet;
   gaps: DecorationSet;
   /** The Merge button: an inline widget, kept apart from the headers, which are atomic. */
@@ -1088,8 +1110,7 @@ const markers = StateField.define<Markers>({
       !tr.docChanged &&
       !threadChanged &&
       mergeAt === value.mergeAt &&
-      selectedKey(spans, tr.state) === value.selected &&
-      hereIn(spans, tr.state) === value.here
+      selectedKey(spans, tr.state) === value.selected
     ) {
       return value;
     }
@@ -1228,7 +1249,6 @@ function build(state: EditorState, mergeAt: number | null, spans: Span[]): Marke
   let entries = 0;
   const asks = asksOf(state, spans);
   const whom = agentName(state);
-  const here = hereIn(spans, state);
   if (subtitle) builder.add(subtitle.from, subtitle.to, Decoration.replace({ block: true }));
   for (const [i, span] of spans.entries()) {
     const { from, to } = span;
@@ -1290,11 +1310,11 @@ function build(state: EditorState, mergeAt: number | null, spans: Span[]): Marke
     const deleted = marker.kind === "entry" && next?.marker.kind === "reply" && doc.sliceString(to, next.from).trim() === "";
     let replies = 0;
     if (marker.kind === "entry") while (spans[i + 1 + replies]?.marker.kind === "reply") replies++;
-    const widget = new HeaderWidget(marker, shownEdit(state, marker, next?.marker), selects(state, from, to), deleted, author, replies, marker.kind === "entry" ? (dotsOf[marker.created] ?? []) : [], replies === 0 && doc.sliceString(to, next ? next.from : doc.length).trim() === "", marker.kind === "entry" && entries++ > 0, asks[i], whom, here === from);
+    const widget = new HeaderWidget(marker, shownEdit(state, marker, next?.marker), selects(state, from, to), deleted, author, replies, marker.kind === "entry" ? (dotsOf[marker.created] ?? []) : [], replies === 0 && doc.sliceString(to, next ? next.from : doc.length).trim() === "", marker.kind === "entry" && entries++ > 0, asks[i], whom);
     builder.add(from, to, Decoration.replace({ widget, block: true }));
   }
   const merge = mergeAt === null ? Decoration.none : Decoration.set([Decoration.widget({ widget: new MergeWidget(), side: 1 }).range(mergeAt)]);
-  return { spans, mergeAt, selected: selectedKey(spans, state), here, decorations: builder.finish(), gaps: Decoration.set(lines, true), merge };
+  return { spans, mergeAt, selected: selectedKey(spans, state), decorations: builder.finish(), gaps: Decoration.set(lines, true), merge };
 }
 
 /**
@@ -1941,6 +1961,12 @@ export function showNoteThreadAt(view: EditorView, created: string): boolean {
 export const askingAt = Facet.define<number[], number[]>({ combine: (values) => values.flat() });
 
 /**
+ * The requests whose sparkle I switched off (send.ts: set aside, the day left as it is), by their
+ * posts' marker starts, and the way to switch one on again: the sparkle beside "Reply…" does.
+ */
+export const asideAt = Facet.define<{ at: number[]; back: (view: EditorView, from: number) => void }>();
+
+/**
  * Whether the open thread's foot offers "Reply…": the thread takes a reply
  * now, and no empty reply of mine is open at its end with the cursor in it
  * (one just started: the line to write in is that reply). Under a last reply
@@ -1957,7 +1983,7 @@ export function offersThreadReply(state: EditorState): boolean {
   const thread = state.field(threadField, false);
   const scope = threadScope(state);
   if (!thread || !scope || state.readOnly || state.facet(threadReplier) === null || !offersReply(state, thread.pos)) return false;
-  // A post of the thread waits for Ask (send.ts): its row ("Just a log", "Ask …") is the thread's
+  // A post of the thread waits for Ask (send.ts): its row (the pressed sparkle, "Ask …") is the thread's
   // end, one choice there, not two (the developer, 2026-11-21: both showed after the change above).
   if (state.facet(askingAt).some((at) => at >= scope.from && at < scope.to)) return false;
   const last = state.field(markers).spans.filter((s) => s.from >= scope.from && s.from < scope.to).at(-1);
@@ -2009,12 +2035,18 @@ class ThreadBarWidget extends WidgetType {
  * An empty reply kept open in the file instead would be a marker I didn't write.
  */
 class ReplyWidget extends WidgetType {
-  constructor(readonly entry: number | null) {
+  constructor(
+    readonly entry: number | null,
+    /** The post its sparkle asks with, and whether it is pressed (`askUnder`); `null`: no sparkle. */
+    readonly ask: { from: number; pressed: boolean; aside?: boolean } | null = null,
+    /** The agent's name, in the sparkle's words: one that comes or changes draws the row again. */
+    readonly whom: string | null = null,
+  ) {
     super();
   }
 
   eq(other: ReplyWidget) {
-    return other.entry === this.entry;
+    return other.entry === this.entry && other.ask?.from === this.ask?.from && other.ask?.pressed === this.ask?.pressed && other.ask?.aside === this.ask?.aside && other.whom === this.whom;
   }
 
   toDOM(view: EditorView) {
@@ -2024,7 +2056,21 @@ class ReplyWidget extends WidgetType {
     // the entry and moves nothing as it comes and goes.
     const row = document.createElement("div");
     row.className = entry === null ? "cm-reply-row cm-reply-row-thread" : "cm-reply-row";
-    const button = row.appendChild(document.createElement("button"));
+    // The row's right end: the sparkle, then the word, a finger's width apart (the developer,
+    // 2026-12-25: "put this sparkle button right left to the Reply").
+    const end = row.appendChild(document.createElement("span"));
+    end.className = "cm-reply-end";
+    const { ask } = this;
+    if (ask) {
+      end.appendChild(
+        replyAsk(view, ask.pressed, () => {
+          if (ask.aside) for (const a of view.state.facet(asideAt)) a.back(view, ask.from);
+          else if (ask.pressed) takeBackAsk(view, ask.from);
+          else askNow(view, ask.from);
+        }),
+      );
+    }
+    const button = end.appendChild(document.createElement("button"));
     button.className = entry === null ? "cm-thread-write" : "cm-thread-write cm-thread-reply";
     // Under a note it is a comment on the note.
     const note = view.state.facet(noteThreads);
@@ -2039,7 +2085,7 @@ class ReplyWidget extends WidgetType {
     // Under a note's comments, at the row's other end: all of them deleted in one press, asked first
     // (the developer, 2026-12-05).
     if (note && entry === null) {
-      const clear = row.insertBefore(document.createElement("button"), button);
+      const clear = row.insertBefore(document.createElement("button"), end);
       clear.className = "cm-thread-write cm-comments-clear";
       clear.textContent = "Clear comments";
       clear.title = "Delete all of this note's comments";
@@ -2103,14 +2149,15 @@ function replyAfterText(state: EditorState, from: number, to: number, entry: num
   // over several lines): the row goes under those too, not between the lines of the post being
   // written (the developer's screenshot, 2026-12-07: "Clear comments" and "Comment…" under a
   // comment's first line, the cursor two lines below them).
-  return Decoration.widget({ widget: new ReplyWidget(entry), side: 2, block: true }).range(Math.max(line.to, drawnTo));
+  const ask = askUnder(state, from, to);
+  return Decoration.widget({ widget: new ReplyWidget(entry, ask, ask ? agentName(state) : null), side: 2, block: true }).range(Math.max(line.to, drawnTo));
 }
 
 /** In the thread view, the day before and after the thread, hidden, and the bar under it. */
 // Ahead of the headers' decorations: the hidden range after the thread starts
 // where the next entry's header does, and the header would win otherwise.
 // The selection is read for the bar's "Reply…" (`offersThreadReply`).
-const threadHidden = Prec.highest(EditorView.decorations.compute([threadField, "doc", "selection", markers, askingAt, authors, clockFacet, footParts], (state) => {
+const threadHidden = Prec.highest(EditorView.decorations.compute([threadField, "doc", "selection", markers, askingAt, asideAt, authors, clockFacet, footParts], (state) => {
   const note = state.facet(noteThreads);
   const scope = threadScope(state);
   if (!scope) {
@@ -2279,7 +2326,7 @@ const hoveredField = StateField.define<number | null>({
     return value;
   },
   provide: (field) =>
-    EditorView.decorations.compute([field, "doc", "selection", threadField, askingAt], (state) => {
+    EditorView.decorations.compute([field, "doc", "selection", threadField, askingAt, asideAt, markers, authors], (state) => {
       if (threadOpen(state) || state.readOnly) return Decoration.none;
       const entry = isPhone ? replyTarget(state) : state.field(field);
       if (entry === null || !offersReply(state, entry)) return Decoration.none;
@@ -2289,6 +2336,9 @@ const hoveredField = StateField.define<number | null>({
       // The entry's own request waiting for Ask (send.ts): its row is the entry's end, one choice
       // there, as in a thread's view. A reply's Ask row is its thread's, not drawn in the day.
       if (state.facet(askingAt).includes(entry)) return Decoration.none;
+      // So with a reply the row's sparkle made a request: its Ask row is drawn in the day too (send.ts).
+      const ask = askUnder(state, entry, end);
+      if (ask?.pressed && state.facet(askingAt).includes(ask.from)) return Decoration.none;
       const reply = replyAfterText(state, entry, end, entry);
       return reply ? Decoration.set([reply]) : Decoration.none;
     }),
@@ -2311,7 +2361,7 @@ const hoverTracker = ViewPlugin.fromClass(
         const { state } = this.view;
         if (threadOpen(state) || state.facet(replyStarter) === null) return;
         // Over the button itself, the thread stays hovered.
-        if (event.target instanceof Element && event.target.closest(".cm-thread-reply")) return;
+        if (event.target instanceof Element && event.target.closest(".cm-reply-end")) return;
         const pos = this.view.posAtCoords({ x: event.clientX, y: event.clientY }, false);
         const entries = entrySpans(state.field(markers).spans);
         let i = entryAt(entries, pos, state.doc.length);

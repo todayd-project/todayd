@@ -6,7 +6,7 @@
 import { EditorState } from "@codemirror/state";
 import { EditorView, runScopeHandlers } from "@codemirror/view";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { dayLog, entries, journalDate, newEntryAt, sending, setAuthors, showThreadAt, threadOpen, hoverEntry } from "./entries";
+import { dayLog, entries, journalDate, newEntryAt, sending, setAuthors, showThreadAt, threadOpen, hoverEntry, setSparkleRest } from "./entries";
 
 // No Tauri under jsdom: the day log listens to it as it starts.
 vi.hoisted(() => {
@@ -17,6 +17,7 @@ import { setOnline } from "./online";
 
 const views: EditorView[] = [];
 afterEach(() => {
+  setSparkleRest(0);
   views.splice(0).forEach((v) => v.destroy());
   forgetAsides();
   setWayToPod(null);
@@ -60,11 +61,11 @@ describe("Send in another thread's view", () => {
     ]);
     const view = await open(find, true, text);
     const rows = () => [...view.dom.querySelectorAll(".cm-send-row")].map((r) => r.textContent);
-    expect(rows()).toEqual(["Just a logAsk Otis"]);
+    expect(rows()).toEqual(["Ask Otis"]);
     view.dispatch({ effects: showThreadAt(view.state, text.indexOf("where?")) });
-    expect(rows()).toEqual(["Just a logAsk Otis"]);
+    expect(rows()).toEqual(["Ask Otis"]);
     view.dispatch({ effects: showThreadAt(view.state, text.indexOf("maybe")) });
-    expect(rows()).toEqual(["Just a logAsk Otis"]);
+    expect(rows()).toEqual(["Ask Otis"]);
   });
 });
 
@@ -138,7 +139,7 @@ describe("Send under a post made a request by its sparkle (2026-12-13)", () => {
     expect(edits).toEqual([true, false, true]);
   });
 
-  it("shows in the day view under a reply too, sends by its button or Alt+Enter, and Just a log takes the press back", async () => {
+  it("shows in the day view under a reply too, sends by its button or Alt+Enter, and its pressed sparkle takes the press back", async () => {
     const text = "<!-- entry 07:25 -->\nA screenshot.\n<!-- reply 07:26 ask -->\nwhat model\n";
     const find = vi.fn<FindUnsent>(async () => [{ entry: 0, created: "07:25", post: 1, asked: true }]);
     const state = EditorState.create({ doc: text, extensions: [entries, sendButtons(find)] });
@@ -148,8 +149,9 @@ describe("Send under a post made a request by its sparkle (2026-12-13)", () => {
     await vi.waitFor(() => expect(view.dom.querySelector(".cm-send")).not.toBeNull());
     expect(threadOpen(view.state)).toBe(false);
     expect(view.dom.querySelector(".cm-send")!.textContent).toBe("Ask Otis");
-    // Just a log: `ask` out of the marker again, the day as it was before the press.
-    view.dom.querySelector<HTMLButtonElement>(".cm-send-note")!.click();
+    // The pressed sparkle, left of Ask: `ask` out of the marker again, the day as it was before the press.
+    expect([...view.dom.querySelector(".cm-send-row")!.children].map((c) => c.className)).toEqual(["cm-ask cm-reply-ask cm-ask-pressed", "cm-send"]);
+    view.dom.querySelector<HTMLButtonElement>(".cm-send-row .cm-ask-pressed")!.click();
     expect(view.state.doc.toString()).toBe(text.replace(" ask -->", " -->"));
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
     await new Promise((r) => setTimeout(r, 250));
@@ -223,7 +225,7 @@ describe("Send", () => {
     const button = view.dom.querySelector<HTMLButtonElement>(".cm-send");
     expect(button?.textContent).toBe("Ask Otis");
     // Asked outright, it can still be just a note (2026-11-21: a line naming the agent isn't always for it).
-    expect(view.dom.querySelector(".cm-send-note")?.textContent).toBe("Just a log");
+    expect(view.dom.querySelector(".cm-send-row .cm-ask-pressed")?.getAttribute("aria-label")).toBe("Not for Otis");
     expect(button?.title).toBe("Send to Otis");
     // Under the post's last line of text, not after the blank line after it.
     const above = button!.closest(".cm-send-row")?.previousElementSibling;
@@ -266,22 +268,64 @@ describe("Send", () => {
     expect(view.dom.querySelector(".cm-entry-header")?.textContent).not.toContain("done");
   });
 
-  it("sets a request aside with Just a log, the day left as it is, until the post's words change (2026-11-21)", async () => {
+  it("sets a request aside with its pressed sparkle, the day left as it is, through what I write in it after, until the sparkle is pressed again", async () => {
     localStorage.clear();
     const find = vi.fn<FindUnsent>(async () => [{ entry: 0, created: "09:00", post: 1, asked: false }]);
-    const view = await open(find);
-    const note = view.dom.querySelector<HTMLButtonElement>(".cm-send-note")!;
-    expect(note.textContent).toBe("Just a log");
-    note.click();
-    // Nothing written: the row goes, and Reply… is the thread's end again.
+    // Today, which takes a reply: "Reply…" is at the thread's foot when no Ask row is.
+    const today = () => {
+      const state = EditorState.create({ doc, extensions: [entries, dayLog({ date: journalDate(new Date(), 0), today: true, dayStart: () => 0 }), sendButtons(find)] });
+      const made = new EditorView({ state, parent: document.body });
+      views.push(made);
+      made.dispatch({ effects: setAuthors.of({ a1: "Otis" }) });
+      made.dispatch({ effects: showThreadAt(made.state, doc.indexOf("maybe short")) });
+      return made;
+    };
+    const view = today();
+    await vi.waitFor(() => expect(view.dom.querySelector(".cm-send-row")).not.toBeNull());
+    view.dom.querySelector<HTMLButtonElement>(".cm-send-row .cm-ask-pressed")!.click();
+    // Nothing written: the row goes, and Reply… is the thread's end again, its sparkle not pressed.
     expect(view.state.doc.toString()).toBe(doc);
     expect(view.dom.querySelector(".cm-send-row")).toBeNull();
+    const off = view.dom.querySelector<HTMLButtonElement>(".cm-reply-end .cm-ask")!;
+    expect(off.className).toBe("cm-ask cm-reply-ask");
+    // Pressed, the request is on again, the day still as it is; and off once more for what follows.
+    off.click();
+    expect(view.state.doc.toString()).toBe(doc);
+    expect(view.dom.querySelector(".cm-send")?.textContent).toBe("Ask Otis");
+    expect(view.dom.querySelector(".cm-reply-end")).toBeNull();
+    view.dom.querySelector<HTMLButtonElement>(".cm-send-row .cm-ask-pressed")!.click();
+    expect(view.dom.querySelector(".cm-send-row")).toBeNull();
     // Set aside on this device: another editor on the same day doesn't bring it back.
-    const later = await open(find);
+    const later = today();
+    await new Promise((r) => setTimeout(r, 250));
     expect(later.dom.querySelector(".cm-send-row")).toBeNull();
-    // Its words changed (`//` put before them): asked about again.
-    later.dispatch({ changes: { from: doc.indexOf("maybe short"), insert: "// " } });
-    await vi.waitFor(() => expect(later.dom.querySelector(".cm-send-row")).not.toBeNull());
+    // Another day with a thread at the same time isn't that post: asked about there.
+    const other = await open(find);
+    expect(other.dom.querySelector(".cm-send-row")).not.toBeNull();
+    // Its words changed: still off (until 2026-12-25 any letter typed in it brought Ask back).
+    later.dispatch({ changes: { from: doc.indexOf("maybe short"), insert: "well, " } });
+    await new Promise((r) => setTimeout(r, 250));
+    expect(later.dom.querySelector(".cm-send-row")).toBeNull();
+  });
+
+  it("isn't sent by the second tap of a double tap on the sparkle, which stood where Ask is now", async () => {
+    const text = "<!-- entry 07:25 -->\nA screenshot.\n<!-- reply 07:26 ask -->\nwhat model\n";
+    const find = vi.fn<FindUnsent>(async () => [{ entry: 0, created: "07:25", post: 1, asked: true }]);
+    const view = new EditorView({ state: EditorState.create({ doc: text, extensions: [entries, sendButtons(find)] }), parent: document.body });
+    views.push(view);
+    view.dispatch({ effects: setAuthors.of({ a1: "Otis" }) });
+    await vi.waitFor(() => expect(view.dom.querySelector(".cm-send")).not.toBeNull());
+    // A sparkle pressed just now (off, then the row is back by undo): Ask leaves the tap alone.
+    setSparkleRest(60_000);
+    view.dom.querySelector<HTMLButtonElement>(".cm-send-row .cm-ask-pressed")!.click();
+    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
+    await vi.waitFor(() => expect(view.dom.querySelector(".cm-send")).not.toBeNull());
+    view.dom.querySelector<HTMLButtonElement>(".cm-send")!.click();
+    expect(view.state.doc.toString()).toBe(text);
+    // Later it sends.
+    setSparkleRest(0);
+    view.dom.querySelector<HTMLButtonElement>(".cm-send")!.click();
+    expect(view.state.doc.toString()).toContain("ask sent -->");
   });
 
   it("isn't asked for without an agent", async () => {

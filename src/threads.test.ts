@@ -6,7 +6,7 @@
 import { history, undo } from "@codemirror/commands";
 import { EditorState, Transaction } from "@codemirror/state";
 import { EditorView, runScopeHandlers } from "@codemirror/view";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { hideMarkup, markLinkKinds } from "./markup";
 import {
@@ -22,6 +22,7 @@ import {
   journalDate,
   mergeEntries,
   hoverEntry,
+  setSparkleRest,
   parseMarker,
   seenNewChanges,
   inSight,
@@ -46,6 +47,8 @@ const lineText = (bar: Element) => {
 
 const views: EditorView[] = [];
 afterEach(() => views.splice(0).forEach((v) => v.destroy()));
+// A sparkle pressed twice in a row here is two presses, not a double tap: its own test sets the rest.
+beforeEach(() => setSparkleRest(0));
 
 const today = journalDate(new Date(), 0);
 const now = stampAt(new Date(), today);
@@ -617,62 +620,97 @@ describe("an entry the agent posted", () => {
   });
 });
 
-describe("the header's sparkle (2026-12-13)", () => {
-  const day = `<!-- entry 07:25 -->\n![shot](attachments/2026-12-13/shot.png)\n<!-- reply 07:26 -->\nwhat model\n<!-- reply 07:27 -->\n`;
-  const asks = (view: EditorView) => [...view.contentDOM.querySelectorAll<HTMLButtonElement>(".cm-entry-header .cm-ask")];
+describe("the sparkle (2026-12-13; beside Reply… since 2026-12-25)", () => {
+  const day = `<!-- entry 07:25 -->\n![shot](attachments/2026-12-13/shot.png)\n<!-- reply 07:26 -->\nwhat model\n`;
+  // The one to press, beside "Reply…"; none is left in a header.
+  const asks = (view: EditorView) => [...view.dom.querySelectorAll<HTMLButtonElement>(".cm-reply-end .cm-ask")];
   const withAgent = (doc: string) => {
     const view = open(doc);
     view.dispatch({ effects: setAuthors.of({ a1: "Ada" }) });
     return view;
   };
+  /** In the day view, with the pointer on the day's first entry: its "Reply…" row is up. */
+  const hovered = (doc: string) => {
+    const view = withAgent(doc);
+    hoverEntry(view, 0);
+    return view;
+  };
 
-  it("makes the post a request by its marker, the text as it was, and Just a log's way back takes it out", () => {
-    const view = withAgent(day);
-    // One on each post of mine, the one with nothing written too.
-    expect(asks(view)).toHaveLength(3);
-    expect(asks(view)[1].title).toBe("Ask Ada with this post (Alt+Enter asks at once)");
-    asks(view)[1].click();
+  it("stands left of Reply…, under the post it asks with, and makes that post a request by its marker", () => {
+    const view = hovered(day);
+    expect(view.contentDOM.querySelector(".cm-entry-header .cm-ask")).toBeNull();
+    // One, in the row, before the word: for the post the row is under (the last with text).
+    expect(asks(view)).toHaveLength(1);
+    expect([...view.dom.querySelector(".cm-reply-end")!.children].map((c) => c.className)).toEqual(["cm-ask cm-reply-ask", "cm-thread-write cm-thread-reply"]);
+    expect(asks(view)[0].title).toBe("Ask Ada with this post (Alt+Enter asks at once)");
+    asks(view)[0].click();
     // Not sent: the Ask row sends it (send.test.ts).
     const marked = day.replace("<!-- reply 07:26 -->", "<!-- reply 07:26 ask -->");
     expect(text(view)).toBe(marked);
-    // Pressed, its sparkle stays in sight, muted, and nothing is lit: only an answer lights a thread.
-    expect(asks(view)[1].className).toBe("cm-ask cm-ask-pressed");
-    expect(asks(view)[1].getAttribute("aria-pressed")).toBe("true");
+    // Pressed, it is filled until the Ask row takes the row's place, and nothing is lit: only an answer lights a thread.
+    expect(asks(view)[0].className).toBe("cm-ask cm-reply-ask cm-ask-pressed");
+    expect(asks(view)[0].getAttribute("aria-pressed")).toBe("true");
     expect(view.contentDOM.querySelector(".cm-ask-lit")).toBeNull();
-    // A second press takes it back, as Just a log does.
-    asks(view)[1].click();
+    // A second press takes it back.
+    asks(view)[0].click();
     expect(text(view)).toBe(day);
-    asks(view)[1].click();
+    asks(view)[0].click();
     expect(text(view)).toBe(marked);
     expect(view.contentDOM.querySelectorAll(".cm-entry-header")[1].textContent).not.toMatch(/ask/);
-    // Taken back (Just a log, send.ts), or undone.
+    // Taken back (the pressed sparkle beside Ask, send.ts), or undone.
     expect(takeBackAsk(view, marked.indexOf("<!-- reply 07:26"))).toBe(true);
     expect(text(view)).toBe(day);
-    expect(asks(view)).toHaveLength(3);
-    asks(view)[1].click();
+    expect(asks(view)[0].className).toBe("cm-ask cm-reply-ask");
+    asks(view)[0].click();
     undo(view);
     expect(text(view)).toBe(day);
     // Sent, it isn't taken back.
     const sent = withAgent(day.replace("<!-- reply 07:26 -->", "<!-- reply 07:26 ask sent -->"));
     expect(takeBackAsk(sent, day.indexOf("<!-- reply 07:26"))).toBe(false);
-    expect(asks(sent)[1].className).toBe("cm-ask cm-ask-pressed");
-    // A post with nothing written is pressed first and written after: sent at once, it would need its words.
-    view.dispatch({ selection: { anchor: day.length } });
-    expect(askHere(view)).toBe(false);
-    expect(text(view)).toBe(day);
-    asks(view)[2].click();
-    expect(text(view)).toBe(day.replace("<!-- reply 07:27 -->", "<!-- reply 07:27 ask -->"));
+    // A post with nothing written has no row, so none to press; Alt+Enter there needs its words.
+    const empty = hovered(`${day}<!-- reply 07:27 -->\n`);
+    expect(asks(empty)).toHaveLength(0);
+    empty.dispatch({ selection: { anchor: empty.state.doc.length } });
+    expect(askHere(empty)).toBe(false);
+    expect(text(empty)).toBe(`${day}<!-- reply 07:27 -->\n`);
+  });
+
+  it("leaves the second tap of a double tap alone: it neither switches back nor reaches what stands there now", () => {
+    vi.useFakeTimers();
+    try {
+      setSparkleRest(450);
+      const view = hovered(day);
+      const marked = day.replace("<!-- reply 07:26 -->", "<!-- reply 07:26 ask -->");
+      asks(view)[0].click();
+      asks(view)[0].click();
+      expect(text(view)).toBe(marked);
+      // A moment later it is a press again.
+      vi.advanceTimersByTime(500);
+      asks(view)[0].click();
+      expect(text(view)).toBe(day);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("is at the thread's foot too, for its last post", () => {
+    const doc = "<!-- entry 07:25 -->\nA log.\n<!-- reply 07:26 -->\nwhat model\n";
+    const view = withAgent(doc);
+    // A click in a reply opens its thread.
+    view.dispatch({ selection: { anchor: doc.indexOf("what model") }, userEvent: "select.pointer" });
+    expect(view.dom.querySelector(".cm-reply-row-thread")).not.toBeNull();
+    expect(asks(view)).toHaveLength(1);
+    asks(view)[0].click();
+    expect(text(view)).toBe(doc.replace("<!-- reply 07:26 -->", "<!-- reply 07:26 ask -->"));
   });
 
   it("is asked at once by Alt+Enter from the post the cursor is in", () => {
     const view = withAgent(day);
     view.dispatch({ selection: { anchor: day.indexOf("what model") + 2 } });
-    // The cursor's post is marked, for a phone to show its sparkle only there.
-    expect([...view.contentDOM.querySelectorAll(".cm-entry-header")].map((h) => h.classList.contains("cm-post-here"))).toEqual([false, true, false]);
     expect(askHere(view)).toBe(true);
     expect(text(view)).toContain("<!-- reply 07:26 ask sent -->");
     // A post shared to the day has `sent` already: a press takes it out, so Ask is still mine to press.
-    const shared = withAgent("<!-- entry 08:00 via share sent -->\nhttps://example.org/a\n");
+    const shared = hovered("<!-- entry 08:00 via share sent -->\nhttps://example.org/a\n");
     asks(shared)[0].click();
     expect(text(shared)).toBe("<!-- entry 08:00 via share ask -->\nhttps://example.org/a\n");
   });
@@ -682,8 +720,15 @@ describe("the header's sparkle (2026-12-13)", () => {
     const view = withAgent(answered);
     const sparkles = () => [...view.contentDOM.querySelectorAll(".cm-entry-header")].map((h) => (h.querySelector(".cm-ask-lit") ? "lit" : h.querySelector(".cm-ask") ? "can" : ""));
     // The answered thread: its first log lit, nothing on its replies, mine or the agent's. One the
-    // agent only acted on (`done`) too. The thread it isn't in: one to press on each post of mine.
-    expect(sparkles()).toEqual(["lit", "", "", "", "lit", "can", "can"]);
+    // agent only acted on (`done`) too. The thread it isn't in: nothing in its headers.
+    expect(sparkles()).toEqual(["lit", "", "", "", "lit", "", ""]);
+    // Under an answered thread "Reply…" has no sparkle (a reply there gets Ask by itself); under the other it has.
+    hoverEntry(view, 0);
+    expect(view.dom.querySelector(".cm-thread-reply")).not.toBeNull();
+    expect(asks(view)).toHaveLength(0);
+    hoverEntry(view, answered.indexOf("<!-- entry 11:00"));
+    expect(asks(view)).toHaveLength(1);
+    hoverEntry(view, null);
     const lit = view.contentDOM.querySelector<HTMLElement>(".cm-ask-lit")!;
     expect(lit.tagName).toBe("SPAN");
     expect(lit.title).toBe("Ada is in this thread");
@@ -695,11 +740,14 @@ describe("the header's sparkle (2026-12-13)", () => {
     const pressed = withAgent("<!-- entry 09:00 ask sent -->\nQ?\n<!-- reply 09:01 -->\nmore\n");
     expect(pressed.contentDOM.querySelector(".cm-ask-lit")).toBeNull();
     // No agent known: nothing to press; a thread it answered is lit all the same, on a past day too.
-    expect(asks(open(day))).toHaveLength(0);
+    const none = open(day);
+    hoverEntry(none, 0);
+    expect(none.dom.querySelector(".cm-thread-reply")).not.toBeNull();
+    expect(asks(none)).toHaveLength(0);
     expect(open(answered).contentDOM.querySelectorAll(".cm-ask-lit")).toHaveLength(2);
     // An entry the agent posted itself has none; nor a past day's addendum.
     expect(withAgent('<!-- entry 07:00 by a1 "Ada" job -->\nThe week.\n<!-- reply 07:05 -->\nthanks\n').contentDOM.querySelector(".cm-ask")).toBeNull();
-    expect(asks(withAgent("<!-- entry 2026-11-12 10:00 addendum -->\nLooking back.\n<!-- reply 2026-11-12 10:05 -->\nmore\n"))).toHaveLength(0);
+    expect(asks(hovered("<!-- entry 2026-11-12 10:00 addendum -->\nLooking back.\n<!-- reply 2026-11-12 10:05 -->\nmore\n"))).toHaveLength(0);
   });
 
   it("leaves a post checked in an older day as any other: the check is gone", () => {

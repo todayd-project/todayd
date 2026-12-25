@@ -9,7 +9,8 @@ import { history, undo } from "@codemirror/commands";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { clearComments, closeThread, dayLog, deletePost, entries, footEvents, noteThreads, openThreadEntry, setFootParts, showNoteThreadAt, sinceText, startEntry, threadOpen } from "./entries";
+import { clearComments, closeThread, dayLog, deletePost, entries, footEvents, noteThreads, openThreadEntry, setAuthors, setFootParts, setSparkleRest, showNoteThreadAt, sinceText, startEntry, threadOpen } from "./entries";
+import { type FindUnsent, forgetAsides, sendButtons } from "./send";
 import { answers, applyAnswers } from "./answers";
 import { ask, type Question } from "./dialog";
 import { mailDrafts } from "./maildraft";
@@ -69,6 +70,60 @@ describe("a note's thread", () => {
     // Comments the agent never answered: none.
     const mine = open("<!-- entry 2026-11-20 09:00 -->\nWhich resort?\n<!-- reply 2026-11-28 12:31 ask -->\nAnd the trains?\n");
     expect(fold(mine)!.querySelector(".cm-fold-lit")).toBeNull();
+  });
+
+  describe("the sparkle beside Comment… (2026-12-25)", () => {
+    /** A note's thread with an agent to ask, and the requests the core would find in it. */
+    const asking = (doc: string, unsent: Awaited<ReturnType<FindUnsent>> = []) => {
+      const find = vi.fn<FindUnsent>(async () => unsent);
+      const state = EditorState.create({ doc, extensions: [history(), entries, noteThreads.of(true), dayLog({ date: KEY, today: true, dayStart: () => 0 }), sendButtons(find)] });
+      const view = new EditorView({ state, parent: document.body });
+      views.push(view);
+      view.dispatch({ effects: setAuthors.of({ a1: "Ada" }) });
+      fold(view)!.click();
+      return view;
+    };
+    const row = (view: EditorView) => [...(view.dom.querySelector(".cm-comment-row, .cm-send-row")?.querySelectorAll("button") ?? [])].map((b) => b.textContent || b.className);
+    const sparkle = (view: EditorView) => view.dom.querySelector<HTMLButtonElement>(".cm-reply-end .cm-ask, .cm-send-row .cm-ask")!;
+    beforeEach(() => {
+      setSparkleRest(0);
+      forgetAsides();
+      localStorage.clear();
+    });
+
+    it("is to press under my last comment where the agent hasn't answered, and makes that comment a request", () => {
+      const doc = "<!-- entry 2026-11-20 09:00 -->\nWhich resort?\n<!-- reply 2026-11-28 12:31 -->\nAnd the trains?\n";
+      const view = asking(doc);
+      expect(row(view)).toEqual(["Clear comments", "cm-ask cm-reply-ask", "Comment…"]);
+      sparkle(view).click();
+      expect(text(view)).toBe(doc.replace("12:31 -->", "12:31 ask -->"));
+      // Until the Ask row is up the row's own sparkle is the pressed one; a press takes it back.
+      expect(sparkle(view).className).toBe("cm-ask cm-reply-ask cm-ask-pressed");
+      sparkle(view).click();
+      expect(text(view)).toBe(doc);
+      // Nothing in a header: a note's lit mark is on the comments' line.
+      expect(view.dom.querySelector(".cm-entry-header .cm-ask")).toBeNull();
+    });
+
+    it("is pressed by itself on my comment where the agent has answered, off at a press with the note as it is, and on again", async () => {
+      const view = asking(THREAD, [{ entry: 0, created: "2026-11-20 09:00", post: 2, asked: false }]);
+      await vi.waitFor(() => expect(view.dom.querySelector(".cm-send")).not.toBeNull());
+      expect(row(view)).toEqual(["cm-ask cm-reply-ask cm-ask-pressed", "Ask Ada"]);
+      sparkle(view).click();
+      expect(text(view)).toBe(THREAD);
+      expect(row(view)).toEqual(["Clear comments", "cm-ask cm-reply-ask", "Comment…"]);
+      sparkle(view).click();
+      expect(text(view)).toBe(THREAD);
+      expect(row(view)).toEqual(["cm-ask cm-reply-ask cm-ask-pressed", "Ask Ada"]);
+    });
+
+    it("has none under the agent's comment, or with no agent", () => {
+      const view = asking("<!-- entry 2026-11-20 09:00 done -->\nWhich resort?\n<!-- reply 2026-11-20 09:01 by a1 -->\nThe one by the river.\n");
+      expect(row(view)).toEqual(["Clear comments", "Comment…"]);
+      const none = open("<!-- entry 2026-11-20 09:00 -->\nWhich resort?\n");
+      fold(none)!.click();
+      expect([...none.dom.querySelectorAll(".cm-comment-row button")].map((b) => b.textContent)).toEqual(["Clear comments", "Comment…"]);
+    });
   });
 
   it("unfolds by a click on its line, every post a reply to the note, and folds again by the line or Esc", () => {
