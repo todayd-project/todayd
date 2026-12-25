@@ -238,10 +238,20 @@ describe("a post's menu on a phone", () => {
       expect(menu()).not.toBeNull();
       // The finger's lift is no tap on the header, and leaves the menu open.
       touch("pointerup");
+      expect(header.dispatchEvent(new Event("touchend", { bubbles: true, cancelable: true }))).toBe(false);
       expect(header.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))).toBe(false);
       expect(menu()).not.toBeNull();
       document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
       expect(menu()).toBeNull();
+      // The focus iOS gives the note after such a touch goes again, so no keyboard comes up; a later one stays.
+      touch("pointerdown");
+      vi.advanceTimersByTime(600);
+      touch("pointerup");
+      view.contentDOM.focus();
+      expect(document.activeElement).not.toBe(view.contentDOM);
+      vi.advanceTimersByTime(1000);
+      view.contentDOM.focus();
+      expect(document.activeElement).toBe(view.contentDOM);
     } finally {
       vi.useRealTimers();
     }

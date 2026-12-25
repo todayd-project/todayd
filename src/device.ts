@@ -11,6 +11,15 @@ export function isTouchDevice(userAgent: string, touchPoints = 0): boolean {
   return /Android|iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && touchPoints > 1);
 }
 
+/**
+ * Keeps an iPhone's page at its own size: iOS zooms in on a field whose letters are under 16 px as it takes the
+ * focus, which pushes the page's left edge and title off the screen, and doesn't zoom back.
+ */
+export function holdScale(doc: Document) {
+  const meta = doc.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+  if (meta && !meta.content.includes("maximum-scale")) meta.content += ", maximum-scale=1";
+}
+
 /** A window too narrow for two panes side by side (Tailwind's `max-sm`). */
 export const isNarrow = () => window.matchMedia?.("(width < 40rem)").matches ?? false;
 

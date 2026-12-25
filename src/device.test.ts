@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { describe, expect, it } from "vitest";
-import { isTouchDevice, swipedBack, swipedLeft } from "./device";
+import { holdScale, isTouchDevice, swipedBack, swipedLeft } from "./device";
 
 const at = (clientX: number, clientY: number) => ({ clientX, clientY });
 
@@ -36,5 +36,14 @@ describe("swipedLeft", () => {
     expect(swipedLeft(at(200, 300), at(170, 300))).toBe(false);
     expect(swipedLeft(at(100, 300), at(200, 300))).toBe(false);
     expect(swipedLeft(at(200, 300), at(150, 500))).toBe(false);
+  });
+});
+
+describe("holdScale", () => {
+  it("keeps the page at its own size, said once", () => {
+    const doc = new DOMParser().parseFromString('<meta name="viewport" content="width=device-width, initial-scale=1.0" />', "text/html");
+    holdScale(doc);
+    holdScale(doc);
+    expect(doc.querySelector("meta")?.content).toBe("width=device-width, initial-scale=1.0, maximum-scale=1");
   });
 });

@@ -36,7 +36,7 @@ import { uploads } from "./uploads";
 import { ask } from "./dialog";
 import { templateMarkers } from "./templates";
 import { conflicts, offScreenChanges, setConflicts } from "./conflicts";
-import { FOOT_COVERED, isPhone } from "./device";
+import { FOOT_COVERED, isIOS, isPhone } from "./device";
 import { keysHere } from "./keys";
 import { searchMarks } from "./searchmarks";
 import { changeMarks } from "./changemarks";
@@ -1514,7 +1514,9 @@ export function Editor({
       // sight. A long press mid-article focused it, and this took the page to the cursor, at the
       // article's start (the developer, 2026-12-10).
       if (!view.hasFocus || view.state.readOnly) return;
-      const closed = size.width === was.width ? size.height > was.height + 100 : window.screen.height - size.height < 200;
+      // An iPhone ends the editing itself, and hides its keyboard at the first key from one that is attached,
+      // which is no end: this stopped the typing there after two letters (2026-12-25).
+      const closed = !isIOS && (size.width === was.width ? size.height > was.height + 100 : window.screen.height - size.height < 200);
       if (closed) view.contentDOM.blur();
       else view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head, { yMargin: 48 }) });
     };

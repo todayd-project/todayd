@@ -15,7 +15,14 @@ import { expect, it, vi } from "vitest";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: () => Promise.resolve([]), convertFileSrc: (path: string) => path, Channel: class {} }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: () => Promise.resolve(() => {}), emit: () => Promise.resolve() }));
 vi.mock("@tauri-apps/api/webview", () => ({ getCurrentWebview: () => ({ onDragDropEvent: () => Promise.resolve(() => {}) }) }));
-vi.mock("./device", async (actual) => ({ ...(await actual<typeof import("./device")>()), isPhone: true }));
+let ios = false;
+vi.mock("./device", async (actual) => ({
+  ...(await actual<typeof import("./device")>()),
+  isPhone: true,
+  get isIOS() {
+    return ios;
+  },
+}));
 const { Editor } = await import("./Editor");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -103,4 +110,16 @@ it("still shows the markdown of the line being written on a day", async () => {
   const { text, grids } = await tapped(undefined);
   expect(text).toContain("One **bold** word.");
   expect(grids).toBe(0);
+});
+
+it("ends the editing as Android's keyboard closes, and leaves that to an iPhone, whose keyboard also hides for an attached one", async () => {
+  for (const [on, stays] of [[false, false], [true, true]]) {
+    ios = on;
+    const { view, done } = await keyboardUp(undefined);
+    // keyboardUp gave the height back; the window says so.
+    window.dispatchEvent(new Event("resize"));
+    expect(view.hasFocus).toBe(stays);
+    done();
+  }
+  ios = false;
 });

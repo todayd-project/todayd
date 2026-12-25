@@ -77,6 +77,8 @@ export function openPostMenu(view: EditorView, header: HTMLElement, x: number, y
 
 /** How long a touch is held on a header before its menu opens, where the system doesn't say (iOS). */
 const HOLD_MS = 500;
+/** How long after that touch's lift a press or a focus is still taken as its own. */
+const LIFT_MS = 400;
 
 /** On a phone, a long press on a post's header opens its menu. */
 export function postMenu(onError: (message: string) => void) {
@@ -102,7 +104,19 @@ export function postMenu(onError: (message: string) => void) {
     const onMove = (e: PointerEvent) => {
       if (Math.hypot(e.clientX - at.x, e.clientY - at.y) > 10) window.clearTimeout(timer);
     };
-    const onEnd = () => window.clearTimeout(timer);
+    // Lifted after the menu opened: a moment more for what iOS makes of the touch, then `held` is over.
+    const onEnd = () => {
+      window.clearTimeout(timer);
+      if (held) timer = window.setTimeout(() => (held = false), LIFT_MS);
+    };
+    // iOS follows the lift with a mouse press of its own, which focused the note and brought the keyboard up under
+    // the menu (seen on an iPhone, 2026-12-25): the touch goes no further, and a focus that comes all the same goes again.
+    const onLift = (e: TouchEvent) => {
+      if (held) e.preventDefault();
+    };
+    const onFocus = () => {
+      if (held && !hadFocus) view.contentDOM.blur();
+    };
     const onClick = (e: MouseEvent) => {
       if (!held) return;
       held = false;
@@ -127,6 +141,8 @@ export function postMenu(onError: (message: string) => void) {
     view.contentDOM.addEventListener("pointermove", onMove, true);
     view.contentDOM.addEventListener("pointerup", onEnd, true);
     view.contentDOM.addEventListener("pointercancel", onEnd, true);
+    view.contentDOM.addEventListener("touchend", onLift, { capture: true, passive: false });
+    view.contentDOM.addEventListener("focus", onFocus);
     view.contentDOM.addEventListener("click", onClick, true);
     view.contentDOM.addEventListener("contextmenu", onContext, true);
     return {
@@ -136,6 +152,8 @@ export function postMenu(onError: (message: string) => void) {
         view.contentDOM.removeEventListener("pointermove", onMove, true);
         view.contentDOM.removeEventListener("pointerup", onEnd, true);
         view.contentDOM.removeEventListener("pointercancel", onEnd, true);
+        view.contentDOM.removeEventListener("touchend", onLift, true);
+        view.contentDOM.removeEventListener("focus", onFocus);
         view.contentDOM.removeEventListener("click", onClick, true);
         view.contentDOM.removeEventListener("contextmenu", onContext, true);
         closePostMenu();
