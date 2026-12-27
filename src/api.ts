@@ -108,6 +108,8 @@ export type OpenedDay = {
   no_refresh: string[];
   /** What an emptied section starts again with, by section id: the active template's text for it. */
   starts: Record<string, string>;
+  /** Today is still being made, by the pod or here: `onDayMade` says when it is there. */
+  coming: boolean;
 };
 
 /** A problem in a template's text (template.rs, `Problem`). */
@@ -1135,8 +1137,11 @@ export const api = {
    * Rust writes them into the file itself.
    */
   setOpenDay: (date: string | null) => invoke<void>("set_open_day", { date }),
-  /** Opens today, creating its file from the active template if it has none; sections then fill through `section-run` events. */
-  startDay: (date: string) => invoke<OpenedDay>("start_day", { date }),
+  /**
+   * Opens today, creating its file from the active template if it has none; sections then fill through `section-run`
+   * events. A journal with a pod has it made there: waited for `waitMs` at most, then answered as it is, `coming`.
+   */
+  startDay: (date: string, waitMs: number) => invoke<OpenedDay>("start_day", { date, waitMs }),
   /** Adds the active template's sections to today, which has a file but none; resolves with the day as written. */
   addSections: (date: string) => invoke<OpenedDay>("add_sections", { date }),
   /** Runs a section's tool again (today only); resolves with the run's id. */
@@ -1672,6 +1677,11 @@ export function onPodWork(onWork: (work: Record<string, string>) => void): Promi
 /** A journal is on its way from the pod, or has all its text here (`arrivals`). */
 export function onArrivals(onChange: () => void): Promise<() => void> {
   return listen("arrivals", () => onChange());
+}
+
+/** Today's making is over (`OpenedDay.coming`): its file is there, unless nothing makes one. */
+export function onDayMade(onMade: (date: string) => void): Promise<() => void> {
+  return listen<string>("day-made", ({ payload }) => onMade(payload));
 }
 
 /**

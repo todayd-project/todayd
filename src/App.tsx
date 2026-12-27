@@ -14,6 +14,7 @@ import {
   isApiError,
   onPodLink,
   onPodSynced,
+  onDayMade,
   onWrittenHere,
   type Away,
   type PodLink,
@@ -68,7 +69,7 @@ import { pickImages, pickPhotos } from "./images";
 import { EditBar } from "./EditBar";
 import { addAddendum, closeThread, dropEmptyPost, entryHere, minutesLeft, openThreadEntry, showNoteThreadAt, showThreadAt, showThreadOf, startEntry, startNewEntry } from "./entries";
 import { addReminder } from "./reminders";
-import { addSharedEntry, addSharedFiles, shareBody, todaysEditor } from "./share";
+import { addSharedEntry, addSharedFiles, type Share, shareBody, todaysEditor } from "./share";
 import { ReminderView } from "./ReminderView";
 import { ReminderPopups, takeNew, withNew } from "./ReminderPopup";
 import { barColor, usePrefs } from "./prefs";
@@ -98,6 +99,10 @@ const AUTOSAVE_DELAY_MS = 800;
 const POSTED_STAYS_MS = 6000;
 /** How often Rust is asked what day it is, to notice midnight passing. */
 const TODAY_POLL_MS = 30_000;
+/** How long a press to today waits for a day still being made before the page is up without it: a pod that answers at once shows no empty page. */
+const PAGE_WAIT_MS = 400;
+/** The same at the app's start, whose drawing is up meanwhile, and for something shared, which goes in once. */
+const START_WAIT_MS = 10_000;
 /** How long the day list stays open once the user starts using the note. */
 const LIST_LINGER_MS = 3000;
 
@@ -109,6 +114,8 @@ type OpenDay = {
   title: string;
   file: FileText;
   noRefresh: string[];
+  /** Today is still being made (api.ts, `OpenedDay.coming`): the page is up, its sections and other devices' logs to come. */
+  coming?: boolean;
   /** What an emptied section starts again with, by section id (a day only). */
   starts?: Record<string, string>;
   /** The template's name, when a template is open. */
@@ -641,6 +648,10 @@ export default function App() {
      * window focus, not unattended at midnight.
      */
     templateDue: false,
+    /** The open page is today still being made (`dayMade`). */
+    coming: false,
+    /** Something is about to be put in today's editor (a share): it isn't made anew meanwhile. */
+    holdPage: false,
   });
 
   // The pod out of reach is said plainly, not with the address and the network's words (online.ts).
@@ -884,9 +895,11 @@ export default function App() {
    * Opens a day. Today is opened through `start_day`, which creates its file
    * from the template if it has none (`withTemplate`, unless the switch is
    * automatic), and its sections left running by an earlier session run
-   * again.
+   * again. A pod makes it, waited for `wait` ms at most: then the page is
+   * up as it is, to write in, and the rest comes in as it is made
+   * (`dayMade`; 2026-12-27: "Go to today" did nothing for most of a minute).
    */
-  async function loadDay(date: string, withTemplate = true) {
+  async function loadDay(date: string, withTemplate = true, wait = PAGE_WAIT_MS) {
     const s = session.current;
     const load = ++s.loads;
     const today = date === s.today;
@@ -894,7 +907,7 @@ export default function App() {
       // Before the read, so a tool result for this day can't be written
       // into the file between the read and the editor showing it.
       await api.setOpenDay(date);
-      const opened = today && withTemplate ? await api.startDay(date) : await api.readDay(date);
+      const opened = today && withTemplate ? await api.startDay(date, wait) : await api.readDay(date);
       if (load !== s.loads) return; // a later click won
       showDay(date, opened);
       s.templateDue = today && !withTemplate;
@@ -904,11 +917,43 @@ export default function App() {
     }
   }
 
-  function showDay(date: string, { title, file: note, no_refresh, starts }: OpenedDay) {
+  /**
+   * Today, open while it was being made, is there: opened anew if I haven't touched it, so it stands as any day does
+   * when opened; else taken in round what I wrote. Said by Rust (`day-made`), or by a sync that brought it first.
+   */
+  async function dayMade(date: string) {
+    const s = session.current;
+    void refreshDays();
+    if (s.date !== date) return;
+    const load = s.loads;
+    const untouched = () => s.mtime === null && !s.dirty && !s.holdPage && !viewRef.current?.hasFocus;
+    const first = s.coming;
+    s.coming = false;
+    try {
+      if (first && untouched()) {
+        const opened = await api.readDay(date);
+        if (load !== s.loads || s.date !== date) return;
+        if (opened.file.mtime !== null && untouched()) {
+          showDay(date, opened);
+          await api.runPending(date);
+          return;
+        }
+      }
+      await takeInFromDisk();
+      if (s.date !== date) return;
+      setOpen((o) => (o?.date === date && o.coming ? { ...o, coming: false } : o));
+      // A section whose tool ended before its marker was in the page is run again.
+      if (first && s.mtime !== null) await api.runPending(date);
+    } catch (e) {
+      fail(e);
+    }
+  }
+
+  function showDay(date: string, { title, file: note, no_refresh, starts, coming }: OpenedDay) {
     const s = session.current;
     window.clearTimeout(s.timer);
-    Object.assign(s, { date, editing: null, list: null, memory: null, chat: null, held: false, mtime: note.mtime, saved: note.content.replace(/\r\n/g, "\n"), dirty: false, conflict: false });
-    setOpen({ id: s.nextId++, date, title, file: note, noRefresh: no_refresh, starts });
+    Object.assign(s, { date, editing: null, list: null, memory: null, chat: null, held: false, mtime: note.mtime, saved: note.content.replace(/\r\n/g, "\n"), dirty: false, conflict: false, coming });
+    setOpen({ id: s.nextId++, date, title, file: note, noRefresh: no_refresh, starts, coming });
     setBackTo(null);
     setStatus("saved");
     setNewDay(false);
@@ -1412,12 +1457,12 @@ export default function App() {
   }
 
   /** `startTodayIfDue`, with the reload to wait for; null if none was due. */
-  function startToday(): Promise<void> | null {
+  function startToday(wait?: number): Promise<void> | null {
     const s = session.current;
     if (!s.templateDue || s.date !== s.today || s.mtime !== null || s.dirty) return null;
     s.templateDue = false;
     if (!s.template) return null;
-    return loadDay(s.today);
+    return loadDay(s.today, true, wait);
   }
 
   /** "Add today's sections": the template's sections, put into today's file, which has none. */
@@ -1520,19 +1565,20 @@ export default function App() {
     }
   }
 
-  async function openDay(date: string) {
+  async function openDay(date: string, wait?: number) {
     if (date === session.current.date) {
       focusNote();
       return;
     }
-    if (await leaveCurrentDay()) await loadDay(date);
+    if (await leaveCurrentDay()) await loadDay(date, true, wait);
   }
 
   /** To today, out of a search: "← Today" on a result gone into ends the search, and "← Search results" with it (the developer, 2026-12-12). */
-  const openToday = () => {
+  const openToday = () => toToday();
+  const toToday = (wait?: number) => {
     leaveSearch();
     session.current.returnTo = null;
-    return openDay(session.current.today);
+    return openDay(session.current.today, wait);
   };
 
   function closeDay() {
@@ -1569,7 +1615,12 @@ export default function App() {
     // The open day is no longer today. If nothing was written in it, move on
     // quietly; otherwise leave it open and offer the new today.
     if (s.mtime === null && !s.dirty) await loadDay(now, false);
-    else setNewDay(now > previous ? "later" : "earlier");
+    else {
+      setNewDay(now > previous ? "later" : "earlier");
+      // A phone's app on the screen is in use, and today is its next page: made while I read the banner. Not on a
+      // computer, whose window may be up all night (`templateDue`: no tools unattended).
+      if (isPhone && now > previous && document.visibilityState === "visible") void api.startDay(now, 0).catch(() => {});
+    }
   }
 
   /** Reads the open journal's settings; picks up hand edits too. */
@@ -1682,7 +1733,7 @@ export default function App() {
     if (touched.length === 0) return;
     void refreshDays();
     if (touched.includes(".todayd.json")) void loadSettings();
-    if (s.date && touched.includes(`${s.date}.md`)) void takeInFromDisk();
+    if (s.date && touched.includes(`${s.date}.md`)) void (s.coming ? dayMade(s.date) : takeInFromDisk());
     if (touched.some((path) => path.startsWith("reminders/") || path.startsWith("jobs/"))) void refreshLists();
     if (touched.some((path) => path.startsWith("articles/") || path === ".todayd/readable.json")) {
       // One read on another device changes no address kept: the count in the pane is told all the same.
@@ -1810,10 +1861,21 @@ export default function App() {
     if (!share) return;
     if (settingsOpen !== null) await closeSettings();
     leaveSearch();
+    // Its editor isn't made anew under it, should the day come in meanwhile.
+    session.current.holdPage = true;
+    try {
+      await putShare(share);
+    } finally {
+      session.current.holdPage = false;
+    }
+  }
+
+  /** `openShare`'s work: today's editor, the files added, the entry. */
+  async function putShare(share: Share) {
     const view = await todaysEditor({
       checkToday,
-      startToday,
-      openToday,
+      startToday: () => startToday(START_WAIT_MS),
+      openToday: () => toToday(START_WAIT_MS),
       today: () => session.current.today,
       date: () => session.current.date,
       opened: () => session.current.nextId,
@@ -2731,7 +2793,8 @@ export default function App() {
         await checkToday();
         if (restored) {
           setJournal(restored);
-          await loadDay(session.current.today);
+          // The start's own drawing is up meanwhile (Starting.tsx).
+          await loadDay(session.current.today, true, START_WAIT_MS);
           syncOnOpen();
           // Drawn first: a share waits for today's editor, which isn't
           // drawn while starting (seen on the phone, 2026-11-07: every share
@@ -2839,6 +2902,7 @@ export default function App() {
     const stopImageMenu = installImageMenu(setError);
     const unlistenPod = onPodSynced(tookSync);
     const unlistenWritten = onWrittenHere((paths) => took(paths));
+    const unlistenMade = onDayMade((date) => void dayMade(date));
     const unlistenLink = onPodLink((link) => {
       setPodLink(link);
       podWay(link.connected);
@@ -2858,6 +2922,7 @@ export default function App() {
       unlistenShare.then((stop) => stop());
       unlistenPod.then((stop) => stop());
       unlistenWritten.then((stop) => stop());
+      unlistenMade.then((stop) => stop());
       unlistenLink.then((stop) => stop());
     };
   }, []);
@@ -3608,6 +3673,11 @@ export default function App() {
                 </span>
                 <Button onClick={openToday}>Go to today</Button>
               </Banner>
+            )}
+            {isToday && open.coming && (
+              <p role="status" className="mx-auto w-full max-w-(--page-width) shrink-0 px-(--page-gutter) pb-2 text-sm text-muted">
+                Getting today…
+              </p>
             )}
             {status === "conflict" && (
               <Banner>

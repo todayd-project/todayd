@@ -8,7 +8,7 @@
 //! takes in what it wrote whoever started it.
 //!
 //! While the pod can be reached, today is made there and its tools run
-//! there (SYNC-6): `start_day_on_pod`, `on_pod` and `refresh_on_pod` ask
+//! there (SYNC-6): `day_coming`, `on_pod` and `refresh_on_pod` ask
 //! it, and the live loop passes its run events on as `section-run`
 //! events. The tools' secrets sync with each sync (`sync::secrets`).
 //!
@@ -35,9 +35,10 @@ use std::{
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, async_runtime::Mutex};
+use tokio::sync::watch;
 use todayd_core::{
     attachments,
-    journal::{Error, Result},
+    journal::{Error, Journal, Result},
     uploads,
     registry,
     runner::{RunEvent, Runner},
@@ -1381,17 +1382,80 @@ pub(crate) async fn client_of(app: &AppHandle, root: &Path) -> Option<Client> {
     link.client(&dir).await.ok()
 }
 
-/// Asks the pod to make today, `date`, and syncs it here (SYNC-6). Does
-/// nothing if the journal has no pod; if the pod can't be reached, this
-/// computer makes today itself afterwards (the caller's `start_day`).
-pub async fn start_day_on_pod(app: &AppHandle, root: &Path, date: &str) {
-    let Some(client) = client_of(app, root).await else { return };
-    match client.start_day(date).await {
-        Ok(()) => {
-            let _ = sync_journal(app, root).await;
-        }
-        Err(e) => eprintln!("todayd: the pod didn't make today, so this computer does: {}", e.message),
+/// How long a new day waits for the pod's answer before this device makes
+/// it itself; the pod's then merges with it when it comes.
+const POD_ANSWERS_IN: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// The days being made now, by journal and date: one making for whoever
+/// asks, each waiting as long as it likes. The sender goes with the making.
+#[derive(Default)]
+pub struct DaysComing(StdMutex<HashMap<(PathBuf, String), watch::Receiver<()>>>);
+
+/// Makes today, `date`, in the background, for a journal with a pod: there
+/// if the pod answers, else here (SYNC-6); `day-made` says it is over. The
+/// receiver's `changed` ends with it. `None` for a journal with no pod.
+///
+/// Until 2026-12-27 the page waited for all of it, the pod's start and a
+/// sync of everything with the photos: "Go to today" did nothing for most
+/// of a minute on a phone.
+pub fn day_coming(app: &AppHandle, runner: &Runner, journal: &Journal, date: &str) -> Option<watch::Receiver<()>> {
+    let root = journal.root().to_owned();
+    link(&config_dir(app).ok()?, &root)?;
+    let key = (root.clone(), date.to_owned());
+    let days = app.state::<DaysComing>();
+    let mut days = days.0.lock().unwrap();
+    if let Some(coming) = days.get(&key) {
+        return Some(coming.clone());
     }
+    let (made, coming) = watch::channel(());
+    days.insert(key.clone(), coming.clone());
+    let (app, runner, journal, date) = (app.clone(), runner.clone(), journal.clone(), date.to_owned());
+    tauri::async_runtime::spawn(async move {
+        let asked = {
+            let (app, root, date) = (app.clone(), root.clone(), date.clone());
+            async move {
+                let Some(client) = client_of(&app, &root).await else { return false };
+                client.start_day(&date).await.inspect_err(|e| eprintln!("todayd: the pod didn't make today, so this device does: {}", e.message)).is_ok()
+            }
+        };
+        // The text first: photos new to this device come with the next sync.
+        let synced = async { drop(sync_journal_with(&app, &root, true).await) };
+        if let Err(e) = make_day(&runner, &journal, &date, asked, synced).await {
+            eprintln!("todayd: today wasn't made: {}", e.message);
+        }
+        app.state::<DaysComing>().0.lock().unwrap().remove(&key);
+        drop(made);
+        if is_open(&app, &root) {
+            let _ = app.emit("day-made", &date);
+        }
+    });
+    Some(coming)
+}
+
+/// The making itself. `asked`: the pod's answer, whether it made the day,
+/// let run to its end when it is late (a pod being started isn't left half
+/// way); `synced` brings the day here. I may have written in the day
+/// meanwhile: made here, it then gets the template's sections round that.
+async fn make_day(runner: &Runner, journal: &Journal, date: &str, asked: impl Future<Output = bool> + Send + 'static, synced: impl Future<Output = ()>) -> Result<()> {
+    let asked = tokio::spawn(asked);
+    if matches!(tokio::time::timeout(POD_ANSWERS_IN, asked).await, Ok(Ok(true))) {
+        synced.await;
+        // Here now, or the sync failed.
+        if journal.read_day(date)?.mtime.is_some() {
+            return Ok(());
+        }
+    }
+    if journal.read_day(date)?.mtime.is_none() {
+        runner.start_day(journal, date).await?;
+    }
+    // Written in while the pod was asked. With no usable template there is nothing to add.
+    if journal.read_day(date)?.mtime.is_some()
+        && let Err(e) = runner.add_sections(journal, date).await
+        && e.kind != "invalid"
+    {
+        return Err(e);
+    }
+    Ok(())
 }
 
 /// Runs `call` on the journal's pod. `None` if the journal has no pod or
@@ -2758,5 +2822,50 @@ mod tests {
         assert_eq!(numbered("My Journal", 2), "My Journal 2");
         assert_eq!(numbered("Week 2", 3), "Week 2 3");
         assert_eq!(numbered(&"x".repeat(60), 12).chars().count(), 60);
+    }
+
+    /// A journal with a template of one plain section, and a runner for it.
+    fn new_day() -> (tempfile::TempDir, super::Journal, super::Runner) {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join(".todayd/templates")).unwrap();
+        std::fs::write(dir.path().join(".todayd/templates/plain.md"), "<!-- section plan color=blue -->\n## Plan\n").unwrap();
+        todayd_core::settings::set(dir.path(), "template", "plain".into()).unwrap();
+        let journal = super::Journal::open(dir.path()).unwrap();
+        let runner = super::Runner::new(std::sync::Arc::new(|_| {}), std::sync::Arc::new(|_, _| None), Default::default(), todayd_core::tools::Context::new(None));
+        (dir, journal, runner)
+    }
+    const NEW_DAY: &str = "2026-03-10";
+    const MINE: &str = "<!-- entry 07:10 -->\nWatered the beans\n";
+
+    /// The pod made it: brought here as it is, and nothing made here.
+    #[tokio::test(start_paused = true)]
+    async fn a_new_day_the_pod_makes_is_the_pods() {
+        let (dir, journal, runner) = new_day();
+        let file = dir.path().join(format!("{NEW_DAY}.md"));
+        let theirs = "<!-- section plan color=blue -->\n## Plan\n<!-- entry 06:30 -->\nFrom the desk\n";
+        super::make_day(&runner, &journal, NEW_DAY, async { true }, async { std::fs::write(&file, theirs).unwrap() }).await.unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), theirs);
+    }
+
+    /// No answer in a few seconds, or a refusal: made here, round what I
+    /// wrote on the empty page meanwhile (2026-12-27).
+    #[tokio::test(start_paused = true)]
+    async fn a_new_day_the_pod_doesnt_make_is_made_here_round_what_i_wrote() {
+        let late = async {
+            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+            true
+        };
+        let (dir, journal, runner) = new_day();
+        let file = dir.path().join(format!("{NEW_DAY}.md"));
+        std::fs::write(&file, MINE).unwrap();
+        let began = tokio::time::Instant::now();
+        super::make_day(&runner, &journal, NEW_DAY, late, async { panic!("nothing to bring") }).await.unwrap();
+        assert!(began.elapsed() < std::time::Duration::from_secs(6), "{:?}", began.elapsed());
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(text.contains("## Plan\n") && text.ends_with(MINE), "{text}");
+
+        let (dir, journal, runner) = new_day();
+        super::make_day(&runner, &journal, NEW_DAY, async { false }, async { panic!("nothing to bring") }).await.unwrap();
+        assert!(std::fs::read_to_string(dir.path().join(format!("{NEW_DAY}.md"))).unwrap().contains("## Plan\n"));
     }
 }

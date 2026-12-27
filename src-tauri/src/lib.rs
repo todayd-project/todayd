@@ -79,6 +79,9 @@ struct OpenedDay {
     /// template's text for it (`- [ ] ` in the starter), without its last
     /// line breaks. A section the template gives no text isn't in it.
     starts: BTreeMap<String, String>,
+    /// Today is still being made (`pod::day_coming`): the file is as it is
+    /// until then, and `day-made` says when.
+    coming: bool,
 }
 
 /// The active template's starting text by section id (`OpenedDay::starts`);
@@ -107,6 +110,7 @@ fn opened_day(journal: &Journal, runner: &Runner, date: &str, file: FileText) ->
         title: journal::day_title(date)?,
         no_refresh: if today { runner.no_refresh(journal, date, &file.content) } else { Vec::new() },
         starts: section_starts(journal),
+        coming: false,
         file,
     })
 }
@@ -1149,16 +1153,28 @@ fn require_today(journal: &Journal, date: &str) -> Result<()> {
 /// Opens today, first creating its file from the active template if it has
 /// none (runner.rs). Section output arrives afterwards as `section-run`
 /// events. Without a template it reads like `read_day`.
-/// A journal with a pod has today made there, if the pod answers (SYNC-6).
+/// A journal with a pod has today made there, if the pod answers (SYNC-6):
+/// waited for `wait_ms` at most, then the day is answered as it is, `coming`.
 #[tauri::command]
-async fn start_day(app: AppHandle, state: State<'_, AppState>, runner: State<'_, Runner>, date: String) -> Result<OpenedDay> {
+async fn start_day(app: AppHandle, state: State<'_, AppState>, runner: State<'_, Runner>, date: String, wait_ms: u64) -> Result<OpenedDay> {
     let journal = state.journal()?;
     require_today(&journal, &date)?;
-    if journal.read_day(&date)?.mtime.is_none() {
-        pod::start_day_on_pod(&app, journal.root(), &date).await;
+    if !day_waited(&app, &runner, &journal, &date, std::time::Duration::from_millis(wait_ms)).await? {
+        let note = journal.read_day(&date)?;
+        return Ok(OpenedDay { coming: true, ..opened_day(&journal, &runner, &date, note)? });
     }
     let note = runner.start_day(&journal, &date).await?;
     opened_day(&journal, &runner, &date, note)
+}
+
+/// Has today made if it has no file and the journal has a pod, waiting
+/// `wait` at most; whether nothing is left to wait for.
+async fn day_waited(app: &AppHandle, runner: &Runner, journal: &Journal, date: &str, wait: std::time::Duration) -> Result<bool> {
+    if journal.read_day(date)?.mtime.is_some() {
+        return Ok(true);
+    }
+    let Some(mut coming) = pod::day_coming(app, runner, journal, date) else { return Ok(true) };
+    Ok(tokio::time::timeout(wait, coming.changed()).await.is_ok())
 }
 
 /// Where a quote was posted: the day and its entry's time.
@@ -1177,8 +1193,8 @@ struct Quoted {
 async fn post_quote(app: AppHandle, state: State<'_, AppState>, runner: State<'_, Runner>, text: String) -> Result<Quoted> {
     let journal = state.journal()?;
     let date = journal::today(settings::read(journal.root()).day_start);
-    if journal.read_day(&date)?.mtime.is_none() {
-        pod::start_day_on_pod(&app, journal.root(), &date).await;
+    // Not made in a few seconds: the quote goes in, and the day's sections come round it.
+    if day_waited(&app, &runner, &journal, &date, std::time::Duration::from_secs(8)).await? {
         runner.start_day(&journal, &date).await?;
     }
     let time = journal.quote_on_day(&date, chrono::Local::now().naive_local(), &text)?;
@@ -1749,6 +1765,7 @@ pub fn run() {
         .manage(pod::SyncLocks::default())
         .manage(pod::Live::default())
         .manage(pod::RunIds::default())
+        .manage(pod::DaysComing::default())
         .manage(pod::Work::default())
         .manage(search::Search::default())
         .manage(meaning::Meaning::default())
