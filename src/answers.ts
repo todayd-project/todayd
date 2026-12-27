@@ -2,7 +2,7 @@ import { type EditorState, Facet, type Range, StateEffect, StateField } from "@c
 import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemirror/view";
 import type { ThreadAnswer } from "./api";
 import { FOOT_COVERED } from "./device";
-import { agentName, answering, setAuthors, threadEnd } from "./entries";
+import { agentName, answering, type Asked, asked, setAuthors, threadEnd } from "./entries";
 
 // The agent's answers as it writes them (AGT-3, docs/epics/done/agent.md), drawn
 // at the end of their thread like its replies, but not in the day: the pod
@@ -24,6 +24,13 @@ import { agentName, answering, setAuthors, threadEnd } from "./entries";
 
 const LANDING_MS = 15_000;
 
+// At the press of Ask the row is there, "sending…": the post is saved, synced and found by the pod before the pod
+// has a word to say, a second or more on a slow connection with nothing to see (the developer, 2026-12-26). What the
+// pod says then takes its place. Offline there is none: Ask said it goes once back online.
+
+/** How long "sending…" stays with no word from the pod. */
+const SENDING_MS = 30_000;
+
 type Shown = {
   /** Being written, or failed. */
   answer: ThreadAnswer;
@@ -31,6 +38,8 @@ type Shown = {
   before: number;
   /** Written: `before`, until more replies than that come in. */
   landing: number | null;
+  /** Asked here, and no word of it from the pod yet. */
+  sending?: Asked;
 };
 
 const key = (a: ThreadAnswer) => `${a.entry} ${a.created}`;
@@ -38,6 +47,7 @@ const key = (a: ThreadAnswer) => `${a.entry} ${a.created}`;
 /** Changes to the answers shown (`all`: they replace those shown, but answers coming in). */
 const answerEvents = StateEffect.define<{ answers: ThreadAnswer[]; all: boolean }>();
 const dropLanding = StateEffect.define<string>();
+const dropSending = StateEffect.define<Asked>();
 
 /**
  * "Ask again" on a failed answer: the owner asks the pod. `instead`: from
@@ -52,8 +62,11 @@ type OnStop = (answer: ThreadAnswer) => void;
 
 const stopAnswer = Facet.define<OnStop, OnStop>({ combine: (values) => values[0] ?? (() => {}) });
 
+/** Whether the pod can be reached now. */
+const podReached = Facet.define<() => boolean, () => boolean>({ combine: (values) => values[0] ?? (() => true) });
+
 function update(state: EditorState, shown: Map<string, Shown>, answers: ThreadAnswer[], all: boolean): Map<string, Shown> {
-  const next = new Map(all ? [...shown].filter(([, s]) => s.landing !== null) : shown);
+  const next = new Map(all ? [...shown].filter(([, s]) => s.landing !== null || s.sending) : shown);
   for (const answer of answers) {
     const k = key(answer);
     const was = next.get(k);
@@ -68,13 +81,21 @@ function update(state: EditorState, shown: Map<string, Shown>, answers: ThreadAn
   return next;
 }
 
-/** Drops the answers written whose reply is in the day now. */
+/** The row of a post just asked with, unless one from the pod is there already. */
+function sent(state: EditorState, shown: Map<string, Shown>, ask: Asked): Map<string, Shown> {
+  const answer: ThreadAnswer = { date: "", entry: ask.entry, created: ask.created, state: "writing", replies: [], post: ask.post };
+  const was = shown.get(key(answer));
+  if (!state.facet(podReached)() || (was && was.answer.state === "writing" && was.landing === null)) return shown;
+  return new Map(shown).set(key(answer), { answer, before: threadEnd(state, ask.entry, ask.created)?.agentReplies ?? 0, landing: null, sending: ask });
+}
+
+/** Drops the answers written whose reply is in the day now, and what was being sent once it is answered. */
 function landed(state: EditorState, shown: Map<string, Shown>): Map<string, Shown> {
   const next = new Map(shown);
   for (const [k, s] of shown) {
-    if (s.landing === null) continue;
+    if (s.landing === null && !s.sending) continue;
     const thread = threadEnd(state, s.answer.entry, s.answer.created);
-    if (!thread || thread.agentReplies > s.landing) next.delete(k);
+    if (!thread || thread.agentReplies > (s.landing ?? s.before)) next.delete(k);
   }
   return next.size === shown.size ? shown : next;
 }
@@ -85,12 +106,14 @@ class AnswerWidget extends WidgetType {
     readonly name: string,
     /** Still being written; `false` once written, until its reply comes in. */
     readonly writing: boolean,
+    /** Not heard of from the pod yet. */
+    readonly sending = false,
   ) {
     super();
   }
 
   eq(other: AnswerWidget) {
-    return this.name === other.name && this.writing === other.writing && JSON.stringify(this.answer) === JSON.stringify(other.answer);
+    return this.name === other.name && this.writing === other.writing && this.sending === other.sending && JSON.stringify(this.answer) === JSON.stringify(other.answer);
   }
 
   toDOM(view: EditorView) {
@@ -149,7 +172,7 @@ class AnswerWidget extends WidgetType {
       const thinking = answer.thinking !== undefined;
       const stops = this.writing && answer.stop === true;
       if (answer.replies.length === 0) {
-        const el = header(thinking ? "thinking…" : "writing…");
+        const el = header(this.sending ? "sending…" : thinking ? "thinking…" : "writing…");
         if (stops) stop(el);
       }
       answer.replies.forEach((reply, i) => {
@@ -198,11 +221,11 @@ class AnswerWidget extends WidgetType {
 function decorate(state: EditorState, shown: Map<string, Shown>): DecorationSet {
   const name = agentName(state) ?? "The agent";
   const marks: Range<Decoration>[] = [];
-  for (const { answer, landing } of shown.values()) {
+  for (const { answer, landing, sending } of shown.values()) {
     // Being written, after its request: a follow-up typed meanwhile stays under it.
     const thread = threadEnd(state, answer.entry, answer.created, answer.state === "writing" ? answer.post : undefined);
     if (!thread) continue;
-    marks.push(Decoration.widget({ widget: new AnswerWidget(answer, name, landing === null), block: true, side: 1 }).range(thread.end));
+    marks.push(Decoration.widget({ widget: new AnswerWidget(answer, name, landing === null, !!sending), block: true, side: 1 }).range(thread.end));
   }
   return Decoration.set(marks, true);
 }
@@ -214,11 +237,15 @@ const answersField = StateField.define<{ shown: Map<string, Shown>; decorations:
     for (const e of tr.effects) {
       // A reply already in by sync drops its answer as it is written.
       if (e.is(answerEvents)) shown = landed(tr.state, update(tr.state, shown, e.value.answers, e.value.all));
+      if (e.is(asked)) shown = sent(tr.state, shown, e.value);
+      if (e.is(dropSending) && [...shown.values()].some((s) => s.sending === e.value)) shown = new Map([...shown].filter(([, s]) => s.sending !== e.value));
       if (e.is(dropLanding) && shown.get(e.value)?.landing != null) {
         shown = new Map(shown);
         shown.delete(e.value);
       }
     }
+    // The press undone: nothing was asked.
+    if (tr.isUserEvent("undo") && [...shown.values()].some((s) => s.sending)) shown = new Map([...shown].filter(([, s]) => !s.sending));
     if (tr.docChanged) shown = landed(tr.state, shown);
     const named = tr.effects.some((e) => e.is(setAuthors));
     if (shown === value.shown && !tr.docChanged && !named) return value;
@@ -228,10 +255,15 @@ const answersField = StateField.define<{ shown: Map<string, Shown>; decorations:
 });
 
 /** The agent's answers drawn in their threads; `onAgain` asks a failed one again, `onStop` stops one under way. */
-export function answers(onAgain: OnAgain, onStop: OnStop = () => {}) {
+export function answers(onAgain: OnAgain, onStop: OnStop = () => {}, reached: () => boolean = () => true) {
   // Under way in this text: clearing a note's comments says the agent stops (entries.ts).
   const busy = answering.compute([answersField], (state) => [...state.field(answersField).shown.values()].some((s) => s.landing === null && s.answer.state === "writing"));
-  return [answersField, askAgain.of(onAgain), stopAnswer.of(onStop), busy];
+  const patience = EditorView.updateListener.of(({ view, transactions }) => {
+    for (const e of transactions.flatMap((tr) => tr.effects)) {
+      if (e.is(asked)) setTimeout(() => view.dom.isConnected && view.dispatch({ effects: dropSending.of(e.value) }), SENDING_MS);
+    }
+  });
+  return [answersField, askAgain.of(onAgain), stopAnswer.of(onStop), podReached.of(reached), busy, patience];
 }
 
 /** Takes in changes to the answers (api.ts, `onAgentAnswers`). */

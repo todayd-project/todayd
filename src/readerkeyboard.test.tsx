@@ -34,7 +34,7 @@ for (const proto of [Range.prototype, Element.prototype] as unknown as { getClie
 }
 
 /** An editor on a phone, focused as a long press leaves it; then the keyboard comes up. What it dispatched at the resize. */
-async function keyboardUp(article: string | undefined): Promise<{ view: EditorView; dispatched: number; done: () => void }> {
+async function keyboardUp(article: string | undefined, cursorTop?: number): Promise<{ view: EditorView; dispatched: number; done: () => void }> {
   const viewRef = { current: null as EditorView | null };
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
@@ -62,6 +62,7 @@ async function keyboardUp(article: string | undefined): Promise<{ view: EditorVi
   const view = viewRef.current!;
   view.contentDOM.focus();
   expect(view.hasFocus).toBe(true);
+  if (cursorTop !== undefined) vi.spyOn(view, "coordsAtPos").mockReturnValue({ left: 0, right: 0, top: cursorTop, bottom: cursorTop + 20 });
   const dispatch = vi.spyOn(view, "dispatch");
   // The keyboard: the same width, much less height.
   (window as { innerHeight: number }).innerHeight -= 300;
@@ -84,6 +85,15 @@ it("still keeps the line being typed in sight on a day", async () => {
   expect(view.contentDOM.getAttribute("inputmode")).toBeNull();
   expect(dispatched).toBe(1);
   done();
+});
+
+it("stays where I am when the cursor is somewhere else: a long press in a text never tapped in (2026-12-26)", async () => {
+  // Above what is on the screen, on it (under where the keyboard comes up), and below it.
+  for (const [top, follows] of [[-1500, 0], [window.innerHeight - 100, 1], [window.innerHeight + 900, 0]]) {
+    const { dispatched, done } = await keyboardUp(undefined, top);
+    expect(dispatched).toBe(follows);
+    done();
+  }
 });
 
 /** What a tap in the bold line and then in the table leaves drawn: the text as shown, and the grids. */

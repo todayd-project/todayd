@@ -6,7 +6,8 @@
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { EditorSelection, EditorState } from "@codemirror/state";
 import { EditorView, runScopeHandlers } from "@codemirror/view";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { hideMarkup } from "./markup";
 import { addColumn, build, deleteColumn, deleteRow, inTable, insertTable, splitRow, tables } from "./tables";
 
 const views: EditorView[] = [];
@@ -193,5 +194,47 @@ describe("table commands", () => {
     addColumn(view);
     insertTable(view);
     expect(text(view)).toBe(TABLE);
+  });
+});
+
+describe("a table in a text being read (2026-12-26)", () => {
+  const read = (doc: string, cursor: number) => {
+    const state = EditorState.create({ doc, selection: { anchor: cursor }, extensions: [markdown({ base: markdownLanguage }), hideMarkup, tables] });
+    const view = new EditorView({ state, parent: document.body });
+    views.push(view);
+    return view;
+  };
+  const drawn = (view: EditorView) => view.dom.querySelectorAll(".cm-table").length;
+
+  it("is a grid with the cursor in it: opened from a search, or on the first line", () => {
+    const doc = `intro\n\n${TABLE}\n\nafter`;
+    const view = read(doc, 0);
+    view.dispatch({ selection: { anchor: doc.indexOf("2") } });
+    expect(drawn(view)).toBe(1);
+    expect(drawn(read(`${TABLE}\n\nafter`, 0))).toBe(1);
+  });
+
+  it("shows its markdown at a press in a cell, and stays so though the page was scrolled just before", () => {
+    vi.useFakeTimers();
+    const view = read(`${TABLE}\n\nafter`, 0);
+    view.scrollDOM.dispatchEvent(new Event("scroll"));
+    vi.advanceTimersByTime(1000);
+    view.dom.querySelectorAll(".cm-table td")[1].dispatchEvent(new MouseEvent("mousedown", { button: 0, bubbles: true }));
+    expect(drawn(view)).toBe(0);
+    vi.advanceTimersByTime(5000);
+    expect(drawn(view)).toBe(0);
+    vi.useRealTimers();
+  });
+
+  it("is a grid again once the text is left", () => {
+    vi.useFakeTimers();
+    const view = read(`${TABLE}\n\nafter`, 0);
+    view.dom.querySelectorAll(".cm-table td")[1].dispatchEvent(new MouseEvent("mousedown", { button: 0, bubbles: true }));
+    vi.advanceTimersByTime(50);
+    expect(drawn(view)).toBe(0);
+    view.contentDOM.dispatchEvent(new FocusEvent("blur"));
+    vi.advanceTimersByTime(50);
+    expect(drawn(view)).toBe(1);
+    vi.useRealTimers();
   });
 });

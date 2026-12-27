@@ -731,6 +731,13 @@ function asksOf(state: EditorState, spans: Span[]): Asks[] {
 export const sending = Annotation.define<boolean>();
 
 /**
+ * A post just asked with, by its thread and its place in it (0 the entry's text, then its replies): its answer's
+ * row says "sending…" at the press, until the pod says what it is doing (answers.ts).
+ */
+export type Asked = { entry: number; created: string; post: number };
+export const asked = StateEffect.define<Asked>();
+
+/**
  * The sparkle's press on the post whose marker starts at `from`: `ask` into
  * its marker, which makes it a request waiting for Ask (send.ts); one
  * undoable change. With `send` (Alt+Enter, which no stray tap makes), `sent`
@@ -752,7 +759,13 @@ export function askNow(view: EditorView, from: number, send = false): boolean {
   // A post shared to the day came with `sent` (the pod looks at its link at once): out with it at
   // a press, or the press alone would send. Ask puts it back.
   const next = [...words.filter((w) => w !== "sent"), ASK, ...(send ? ["sent"] : [])];
-  view.dispatch({ changes: { from: span.from, to: span.to, insert: markerLine(created, edited, next.join(" "), kind) }, annotations: send ? sending.of(true) : undefined });
+  const heads = entrySpans(spans);
+  const entry = heads.filter((s) => s.from <= from).length - 1;
+  view.dispatch({
+    changes: { from: span.from, to: span.to, insert: markerLine(created, edited, next.join(" "), kind) },
+    annotations: send ? sending.of(true) : undefined,
+    effects: send && entry >= 0 ? asked.of({ entry, created: heads[entry].marker.created, post: i - spans.indexOf(heads[entry]) }) : [],
+  });
   return true;
 }
 
@@ -3665,6 +3678,11 @@ export function dayLog(opts: {
           this.pointerAt = Date.now();
           // A click in the note that has the focus already: after it has placed the cursor.
           if (this.view.hasFocus) window.setTimeout(() => this.check(false, true));
+        },
+        contextmenu() {
+          // A phone's long press focuses the text with no mousedown: a press all the same, and the word it
+          // selected stays (`heldword.ts`, 2026-12-26). The cursor went to the day's end.
+          this.pointerAt = Date.now();
         },
         focus() {
           // Back from the image picker: the images go where I was writing.

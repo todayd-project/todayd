@@ -8,7 +8,7 @@ import { EditorView } from "@codemirror/view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { answers, applyAnswers, shownAnswers } from "./answers";
 import type { ThreadAnswer } from "./api";
-import { entries, setAuthors } from "./entries";
+import { asked, entries, setAuthors } from "./entries";
 
 const views: EditorView[] = [];
 afterEach(() => {
@@ -194,5 +194,54 @@ describe("a failed answer", () => {
       [failed, "anthropic"],
       [failed, undefined],
     ]);
+  });
+});
+
+describe("the row at the press of Ask (2026-12-26)", () => {
+  const press = (view: EditorView) => view.dispatch({ effects: asked.of({ entry: 0, created: "09:00", post: 0 }) });
+
+  it("says it is sending at once, then what the pod says", () => {
+    const view = open();
+    press(view);
+    expect(drawn(view)?.textContent).toBe("Otissending…");
+    // The pod's list of what it is on, without this yet, leaves it.
+    applyAnswers(view, [], true);
+    expect(drawn(view)?.textContent).toBe("Otissending…");
+    applyAnswers(view, [writing()], false);
+    expect(drawn(view)?.textContent).toBe("Otiswriting…");
+    expect(view.dom.querySelectorAll(".cm-answer")).toHaveLength(1);
+  });
+
+  it("goes when the reply comes in first, when the pod has nothing to say, and after a while with no word", () => {
+    vi.useFakeTimers();
+    const view = open();
+    press(view);
+    view.dispatch({ changes: { from: doc.indexOf("\n\n") + 1, insert: "<!-- reply 09:01 by a1 -->\nMiso.\n" } });
+    expect(drawn(view)).toBeNull();
+    press(view);
+    applyAnswers(view, [{ ...thread, state: "ended" }], false);
+    expect(drawn(view)).toBeNull();
+    press(view);
+    vi.advanceTimersByTime(29_000);
+    expect(drawn(view)).not.toBeNull();
+    vi.advanceTimersByTime(2_000);
+    expect(drawn(view)).toBeNull();
+  });
+
+  it("isn't taken for an answer under way by the timer of an earlier press", () => {
+    vi.useFakeTimers();
+    const view = open();
+    press(view);
+    applyAnswers(view, [writing("Miso")], false);
+    vi.advanceTimersByTime(31_000);
+    expect(drawn(view)?.textContent).toContain("Miso");
+  });
+
+  it("isn't there offline: Ask said it goes once back online", () => {
+    const state = EditorState.create({ doc, extensions: [entries, answers(() => {}, () => {}, () => false)] });
+    const view = new EditorView({ state, parent: document.body });
+    views.push(view);
+    press(view);
+    expect(drawn(view)).toBeNull();
   });
 });

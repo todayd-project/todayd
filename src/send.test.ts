@@ -6,7 +6,7 @@
 import { EditorState } from "@codemirror/state";
 import { EditorView, runScopeHandlers } from "@codemirror/view";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { dayLog, entries, journalDate, newEntryAt, sending, setAuthors, showThreadAt, threadOpen, hoverEntry, setSparkleRest } from "./entries";
+import { type Asked, asked, dayLog, entries, journalDate, newEntryAt, sending, setAuthors, showThreadAt, threadOpen, hoverEntry, setSparkleRest } from "./entries";
 
 // No Tauri under jsdom: the day log listens to it as it starts.
 vi.hoisted(() => {
@@ -117,8 +117,11 @@ describe("Send under a post made a request by its sparkle (2026-12-13)", () => {
     const find = vi.fn<FindUnsent>(async () => [{ entry: 0, created: "07:25", post: 1, asked: true }]);
     // As Editor.tsx tells the app of each edit: whether it sent a post.
     const edits: boolean[] = [];
+    // And the answer's row, at once, of the post asked with (2026-12-26).
+    const rows: Asked[] = [];
     const told = EditorView.updateListener.of((update) => {
       if (update.docChanged) edits.push(update.transactions.some((tr) => tr.annotation(sending) === true));
+      for (const e of update.transactions.flatMap((tr) => tr.effects)) if (e.is(asked)) rows.push(e.value);
     });
     const state = EditorState.create({ doc: text, extensions: [entries, sendButtons(find), told] });
     const view = new EditorView({ state, parent: document.body });
@@ -128,6 +131,7 @@ describe("Send under a post made a request by its sparkle (2026-12-13)", () => {
     view.dom.querySelector<HTMLButtonElement>(".cm-send")!.click();
     expect(view.state.doc.toString()).toContain("<!-- reply 07:26 ask sent -->");
     expect(edits).toEqual([true]);
+    expect(rows).toEqual([{ entry: 0, created: "07:25", post: 1 }]);
     // Alt+Enter in a post that waits sends it the same way.
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
     await new Promise((r) => setTimeout(r, 250));

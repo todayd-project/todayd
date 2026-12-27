@@ -3,10 +3,12 @@ import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import { type Command, Decoration, type DecorationSet, EditorView, keymap, WidgetType } from "@codemirror/view";
 import { authorOf, isAgent, parseMarker, startEntryForInsert } from "./entries";
 import { FORMAT } from "./format";
+import { isReading, setReading } from "./markup";
 
 // Markdown tables (`| a | b |`, GFM): shown as a grid while no selection
-// touches their lines, and as their markdown while the cursor is in them, as
-// other rendered markdown is (markup.ts). Clicking a cell puts the cursor in
+// touches their lines, and as their markdown while I write with the cursor in
+// them, as other rendered markdown is (markup.ts: a text just opened, or left,
+// is read, wherever its cursor is). Clicking a cell puts the cursor in
 // that cell's text. Tab and Shift+Tab move between cells, Tab in the last
 // cell and Enter at the end of a row add a row, and the right-click menu
 // inserts a table and adds or deletes rows and columns.
@@ -214,7 +216,7 @@ class GridWidget extends WidgetType {
         td.addEventListener("mousedown", (e) => {
           if (e.button !== 0) return;
           e.preventDefault();
-          view.dispatch({ selection: { anchor: view.posAtDOM(wrap) + cell.target } });
+          view.dispatch({ selection: { anchor: view.posAtDOM(wrap) + cell.target }, effects: setReading.of(false) });
           view.focus();
         });
       }
@@ -245,10 +247,11 @@ function postClass(state: EditorState, pos: number): string {
   return "";
 }
 
-/** Line numbers that a selection range touches: a table on them shows its markdown. */
+/** Whether I'm writing with a selection in the table: it shows its markdown. */
 function touched(state: EditorState, table: Table): boolean {
   // Never in a text that is only read (an article): a tap in its table isn't writing.
-  return !state.readOnly && state.selection.ranges.some((r) => r.from <= table.to && r.to >= table.from);
+  // Nor in one I'm reading: a search result opened with the cursor on a word of a table showed its pipes (2026-12-26).
+  return !state.readOnly && !isReading(state) && state.selection.ranges.some((r) => r.from <= table.to && r.to >= table.from);
 }
 
 /** The grids for the tables no selection touches; exported for checks outside the editor. */
@@ -268,7 +271,7 @@ export function build(state: EditorState): DecorationSet {
 const grids = StateField.define<DecorationSet>({
   create: build,
   update: (value, tr) =>
-    tr.docChanged || tr.selection || syntaxTree(tr.state) !== syntaxTree(tr.startState) ? build(tr.state) : value,
+    tr.docChanged || tr.selection || isReading(tr.state) !== isReading(tr.startState) || syntaxTree(tr.state) !== syntaxTree(tr.startState) ? build(tr.state) : value,
   provide: (field) => EditorView.decorations.from(field),
 });
 
@@ -279,7 +282,7 @@ const emptyRow = (columns: number) => "|" + "  |".repeat(columns);
 
 function selectCell(view: EditorView, cell: Cell) {
   const { from, to } = cellText(view.state.doc, cell);
-  view.dispatch({ selection: EditorSelection.range(from, to), scrollIntoView: true });
+  view.dispatch({ selection: EditorSelection.range(from, to), effects: setReading.of(false), scrollIntoView: true });
 }
 
 /** Adds an empty row after `row` and puts the cursor in its first cell. */

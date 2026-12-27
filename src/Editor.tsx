@@ -22,7 +22,7 @@ import { addendumOpen, addendumRanges, dayLog, entries, entryNotesFacet, footEve
 import { formatKeymap } from "./format";
 import { linkClicks, openTarget, selectedLink } from "./links";
 import { hideMarkup, markLinkKinds, OPEN_LINK_EVENT, setTriggers } from "./markup";
-import { whenOnline } from "./online";
+import { isOnline, whenOnline } from "./online";
 import { inTable, tables } from "./tables";
 import { copyLabel, copyLinkAt, headingAt, linkHome, pasteFromRoot } from "./copylink";
 import { emptyDay } from "./emptyday";
@@ -38,6 +38,8 @@ import { templateMarkers } from "./templates";
 import { conflicts, offScreenChanges, setConflicts } from "./conflicts";
 import { isIOS, isPhone } from "./device";
 import { footRoom } from "./footroom";
+import { heldWord } from "./heldword";
+import { secondPress } from "./secondpress";
 import { tapCursor } from "./tapcursor";
 import { keysHere } from "./keys";
 import { searchMarks } from "./searchmarks";
@@ -191,7 +193,6 @@ const theme = EditorView.theme(
     ".cm-addendum-line": {
       fontFamily: "var(--font-serif)",
       fontStyle: "italic",
-      backgroundColor: "color-mix(in srgb, var(--color-warning) 8%, transparent)",
       borderLeft: "3px solid color-mix(in srgb, var(--color-warning) 70%, transparent)",
       paddingLeft: "10px !important",
     },
@@ -1099,6 +1100,16 @@ type Props = {
 /** Whether the day has an addendum's thread. */
 const hasAddendum = (state: EditorState) => addendumRanges(state).length > 0;
 
+/**
+ * Whether the cursor's line was on the screen while the window was `height` high: only then does it stay in sight as
+ * the keyboard comes up. One left elsewhere, as in a note never tapped in, isn't where I am (2026-12-26: a long press
+ * on a word took a note to its top).
+ */
+function cursorSeen(view: EditorView, height: number): boolean {
+  const at = view.coordsAtPos(view.state.selection.main.head);
+  return at !== null && at.bottom >= 0 && at.top <= height;
+}
+
 export function Editor({
   date,
   file,
@@ -1413,6 +1424,7 @@ export function Editor({
                 (answer, instead) =>
                   whenOnline(() => (instead ? api.agentAgainOnTodayds(answer, instead) : api.agentAgain(answer))).catch((e) => onError(isApiError(e) ? e.message : String(e))),
                 (answer) => void api.agentStop(answer).catch((e) => onError(isApiError(e) ? e.message : String(e))),
+                isOnline,
               ),
               entryDate === date ? sendButtons(api.agentRequests) : [],
               // A workflow's plan: Start, Done, Cancel… under its post (WF-4).
@@ -1447,6 +1459,8 @@ export function Editor({
         ]),
         theme,
         isIOS ? tapCursor() : [],
+        isPhone && !isIOS ? heldWord() : [],
+        secondPress,
         footRoom,
         // In flow the page scrolls: the editor is as tall as its text, and the page keeps the scrollbar's room.
         // The room under the last line is the page's too, not each editor's.
@@ -1514,7 +1528,7 @@ export function Editor({
       // which is no end: this stopped the typing there after two letters (2026-12-25).
       const closed = !isIOS && (size.width === was.width ? size.height > was.height + 100 : window.screen.height - size.height < 200);
       if (closed) view.contentDOM.blur();
-      else view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head, { yMargin: 48 }) });
+      else if (size.width !== was.width || cursorSeen(view, was.height)) view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head, { yMargin: 48 }) });
     };
     if (isPhone) window.addEventListener("resize", followWindow);
     // The way back to the top shows once more than a screen and a half has

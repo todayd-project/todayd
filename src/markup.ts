@@ -397,7 +397,7 @@ const quoteLine = Decoration.line({ class: "cm-md-quote" });
 const itemLine = Decoration.line({ class: "cm-md-item" });
 
 /** Draws every line, the cursor's too: I'm reading, not writing (see the top). */
-const setReading = StateEffect.define<boolean>();
+export const setReading = StateEffect.define<boolean>();
 
 const readingField = StateField.define<boolean>({
   // Reading until the note gets the focus or I type or click: a note just
@@ -414,6 +414,9 @@ const readingField = StateField.define<boolean>({
   },
 });
 
+/** Whether the text is being read, so every line of it is drawn; a table asks too (tables.ts). */
+export const isReading = (state: EditorState): boolean => state.field(readingField, false) ?? false;
+
 /** How long after scrolling, with nothing typed or clicked, the cursor's lines are drawn too. */
 const READING_AFTER_SCROLL_MS = 3000;
 
@@ -421,7 +424,7 @@ const READING_AFTER_SCROLL_MS = 3000;
 function activeLines(state: EditorState): Set<number> {
   const lines = new Set<number>();
   // A text that is only read (an article) is drawn on every line: a tap or a selection in it isn't writing.
-  if (state.readOnly || state.field(readingField, false)) return lines;
+  if (state.readOnly || isReading(state)) return lines;
   for (const range of state.selection.ranges) {
     const last = state.doc.lineAt(range.to).number;
     for (let n = state.doc.lineAt(range.from).number; n <= last; n++) lines.add(n);
@@ -645,7 +648,8 @@ const reading = ViewPlugin.fromClass(
     }
 
     update(update: ViewUpdate) {
-      if (update.transactions.some((tr) => tr.annotation(Transaction.userEvent))) {
+      // A cell of a table pressed says so by the effect alone (tables.ts).
+      if (update.transactions.some((tr) => tr.annotation(Transaction.userEvent) || tr.effects.some((e) => e.is(setReading) && !e.value))) {
         this.writtenAt = Date.now();
         window.clearTimeout(this.timer);
       }

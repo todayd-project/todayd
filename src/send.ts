@@ -1,6 +1,6 @@
 import { type EditorState, Facet, Prec, StateEffect, StateField } from "@codemirror/state";
 import { type Command, Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType, keymap } from "@codemirror/view";
-import { agentId, agentName, asideAt, fileDate, askHere, askingAt, justSparkled, markerLine, replyAsk, newEntryAt, sending, takeBackAsk, openThreadEntry, postMarker, postRange, setAuthors, threadScope } from "./entries";
+import { agentId, agentName, asideAt, asked, fileDate, askHere, askingAt, justSparkled, markerLine, replyAsk, newEntryAt, sending, takeBackAsk, openThreadEntry, postMarker, postRange, setAuthors, threadScope } from "./entries";
 
 /** Whether the entry whose marker starts at `from` has replies: a thread to open. */
 const hasReplies = (state: EditorState, from: number) => (postRange(state, from)?.replies ?? 0) > 0;
@@ -162,7 +162,7 @@ export function send(view: EditorView, unsent: Unsent): boolean {
   const { created, edited, rest, kind } = span.marker;
   if (rest.split(" ").includes("sent")) return false;
   const insert = markerLine(created, edited, rest ? `${rest} sent` : "sent", kind);
-  view.dispatch({ changes: { from: span.from, to: span.to, insert }, effects: setUnsent.of(view.state.field(unsentField).list.filter((u) => u !== unsent)), annotations: sending.of(true) });
+  view.dispatch({ changes: { from: span.from, to: span.to, insert }, effects: [setUnsent.of(view.state.field(unsentField).list.filter((u) => u !== unsent)), asked.of({ entry: unsent.entry, created: unsent.created, post: unsent.post })], annotations: sending.of(true) });
   return true;
 }
 

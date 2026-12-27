@@ -3984,7 +3984,18 @@ export default function App() {
           menu={noteMenu}
           notes={notes}
           onClose={() => setNoteMenu(null)}
-          onOpen={(name) => void routeLanded.current.then(() => openNote(name))}
+          // My copy at once; the log just put in it comes as the sync lands, taken in like any (2026-12-26: opening
+          // waited for the sync, seconds on a slow connection with nothing to see).
+          onOpen={(name) =>
+            void openNote(name)
+              .then(() => routeLanded.current)
+              .then(() => {
+                // A sync that landed while the note was being read was before it was the open one (`took`).
+                if (session.current.chat !== name) return;
+                setDocVersion((v) => v + 1);
+                return refreshNoteMeta();
+              })
+          }
           onAdd={(name, label, target) => noteChanged(api.addToNote(name, label, target))}
           onStart={startNoteFrom}
           onTakeOut={(name, target) => void takeOutOfNote(name, target)}
