@@ -278,11 +278,13 @@ export function NoteMenu({ menu, notes, onClose, onOpen, onAdd, onStart, onTakeO
               <button
                 key={t.name}
                 role="menuitem"
-                disabled={there || now || busy}
-                aria-label={there ? `In ${t.title}` : now ? `Added to ${t.title}` : `Add to ${t.title}`}
-                className={`${item} ${there || busy ? "text-muted" : now ? "text-fg" : "text-fg hover:bg-hover"}`}
-                title={there || now ? "In this note already" : t.summary || `Add to ${t.title}`}
-                onClick={() => add(t.name)}
+                disabled={busy}
+                aria-label={there ? `In ${t.title}: open it` : now ? `Added to ${t.title}: open it` : `Add to ${t.title}`}
+                className={`${item} ${busy ? "text-muted" : there ? "text-muted hover:bg-hover hover:text-fg" : "text-fg hover:bg-hover"}`}
+                title={there || now ? "Open the note" : t.summary || `Add to ${t.title}`}
+                // The log is in it: a press opens the note, as on the agent's own picks above (2026-12-27: a row
+                // that said Added couldn't be opened).
+                onClick={there || now ? act(() => onOpen(t.name)) : () => add(t.name)}
               >
                 <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: noteColor(t.color) }} />
                 <span className="truncate">{t.title}</span>

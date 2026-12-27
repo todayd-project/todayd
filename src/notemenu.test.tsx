@@ -75,7 +75,6 @@ describe("the notes menu by a log", () => {
     await act(async () => item("Kotor").click());
     expect(done).toEqual(["add Kotor trip plugins 2026-11-07.md#11:02"]);
     expect(item("Kotor").textContent).toBe("Kotor tripAdded");
-    expect(item("Kotor").disabled).toBe(true);
     await act(async () => item("Start a note").click());
     expect(done.at(-1)).toBe("start plugins 2026-11-07.md#11:02");
   });
@@ -257,6 +256,26 @@ describe("the notes menu by a log", () => {
     await act(async () => settle.ok());
     expect(item("Kotor").textContent).toBe("Kotor tripAdded");
     expect(done).toEqual([]);
+  });
+
+  it("opens a note the log is in: one I just added it to, and one found by its name (2026-12-27)", async () => {
+    const many: Note[] = Array.from({ length: 12 }, (_, n) => ({ name: `Note ${n}`, title: `Note ${n}`, summary: "", status: "active", color: null, new: 0, updated: "2026-01-01" }));
+    await act(async () =>
+      root.render(
+        <NoteMenu menu={{ kind: "entry", target: "2026-11-07.md#11:02", label: "plugins", at: { x: 10, y: 10 }, inNotes: ["Note 11"] }} notes={many} onClose={() => done.push("closed")} onOpen={(t) => done.push(`open ${t}`)} onAdd={(t) => done.push(`add ${t}`)} onStart={() => {}} onTakeOut={() => {}} />,
+      ),
+    );
+    await act(async () => item("Note 0").click());
+    expect(done).toEqual(["add Note 0"]);
+    await act(async () => item("Note 0").click());
+    expect(done).toEqual(["add Note 0", "closed", "open Note 0"]);
+    const box = document.querySelector<HTMLInputElement>('input[aria-label="Find a note by its title"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(box, "note 11");
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => item("Note 11").click());
+    expect(done.slice(3)).toEqual(["closed", "open Note 11"]);
   });
 
   it("offers a note however many logs wait in its New", async () => {

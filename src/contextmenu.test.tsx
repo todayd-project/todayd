@@ -96,6 +96,8 @@ describe("the right-click menu", () => {
     expect(await items("https://essays.example/p/an-essay")).toEqual(["Open link", "Open saved text", "All articles"]);
     const saved: string[] = [];
     await act(async () => openContextMenu({ view, x: 10, y: 10, link: "https://essays.example/p/an-essay", onOpenLink: (target) => saved.push(target) }));
+    // The menu it replaced goes at the next tick: until then its items were the first found here.
+    await act(async () => new Promise((r) => setTimeout(r, 0)));
     [...document.querySelectorAll<HTMLElement>('[role="menu"] button')].find((b) => b.textContent === "Open saved text")!.click();
     expect(saved).toEqual(["articles/An%20essay.md"]);
     setOnWeb([]);
