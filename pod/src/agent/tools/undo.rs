@@ -85,7 +85,7 @@ pub fn apply(journal: &PodJournal, undo: &Undo, who: (&str, &str)) -> Result<Str
         }
         Undo::Merge { note } => {
             let named = title_now(journal, note);
-            crate::agent::notes::undo(journal, note).map(|()| format!("undid the change to {named}'s document"))
+            crate::agent::notes::undo(journal, note, false).map(|()| format!("undid the change to {named}'s document"))
         }
         Undo::Draft { note, before } => {
             let named = title_now(journal, note);

@@ -7303,7 +7303,7 @@ async fn in_a_shared_note_the_agents_edit_waits_for_me_and_an_empty_document_is_
 }
 
 #[tokio::test]
-async fn in_a_shared_note_the_agent_neither_retitles_nor_merges() {
+async fn in_a_shared_note_the_agent_neither_retitles_nor_merges_and_my_press_does() {
     let now = chrono::Local::now().format("%Y-%m-%d %H:%M").to_string();
     let pod = answering().await;
     let root = pod.day.parent().unwrap().to_owned();
@@ -7321,12 +7321,24 @@ async fn in_a_shared_note_the_agent_neither_retitles_nor_merges() {
         { "note": "Money", "id": "Yk3vP9aQ2mLr7TbY0cHd5w", "token": "t", "link": "l", "made": 1 },
     ]).to_string()).unwrap();
 
-    // A merge is refused in words, before any model is asked.
+    // A merge of the agent's is refused in words, and nothing is written.
     let asked = pod.fake.seen.lock().unwrap().len();
-    let refused = client.note_merge_with("Foodies", "").await.unwrap_err();
-    assert!(refused.message.contains("shared on the web"), "{}", refused.message);
-    assert_eq!(pod.fake.seen.lock().unwrap().len(), asked);
+    pod.fake.script.lock().unwrap().extend([json!([{ "name": "merge_note", "input": { "note": "Foodies" } }]).to_string(), "That one waits on you.".into()]);
+    fs::write(&pod.day, format!("<!-- entry {now} -->\nCrispy Co, fried chicken in Hapjeong\n<!-- entry {} sent -->\n// merge foodies\n", chrono::Local::now().format("%H:%M"))).unwrap();
+    pod.until(WAIT, |t| t.contains("waits on you")).await;
+    let results = tool_results(&pod.fake, asked + 1).await;
+    assert!(results[0].0.contains("shared on the web") && results[0].0.contains("Press Merge"), "{results:?}");
     assert_eq!(fs::read_to_string(root.join("notes/Foodies.md")).unwrap(), note);
+
+    // My own press merges (2026-12-26), and Undo puts it back.
+    pod.fake.script.lock().unwrap().push_back(format!("- Katsuya, tonkatsu, Seongsu\n- Crispy Co, fried chicken, Hapjeong ([c](../{target}))\n"));
+    assert_eq!(client.note_merge_with("Foodies", "").await.unwrap().merged, 1);
+    let merged = fs::read_to_string(root.join("notes/Foodies.md")).unwrap();
+    assert!(merged.contains("fried chicken, Hapjeong") && !merged.contains("## New"), "{merged}");
+    client.note_undo("Foodies").await.unwrap();
+    let back = fs::read_to_string(root.join("notes/Foodies.md")).unwrap();
+    assert!(!back.contains("fried chicken") && back.contains(&format!("(../{target})")), "{back}");
+    let asked = pod.fake.seen.lock().unwrap().len();
 
     // Its title is the page's: not the agent's to change. Its colour is.
     pod.fake.script.lock().unwrap().extend([

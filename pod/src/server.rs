@@ -1768,7 +1768,7 @@ async fn merge_note(State(pod): State<Arc<Pod>>, Path(journal): Path<String>, Js
     let Some(j) = pod.journal(&journal) else {
         return no_journal();
     };
-    let how = crate::agent::notes::MergeHow { note: note.note, only: note.only, notes: note.notes };
+    let how = crate::agent::notes::MergeHow { note: note.note, only: note.only, notes: note.notes, mine: true };
     match crate::agent::notes::merge(&pod.agent, &j, &note.name, &how).await {
         Ok(done) => Json(todayd_core::sync::api::NoteMerged { merged: done.merged, left_out: done.left_out, logs: done.logs }).into_response(),
         Err(why) => error(StatusCode::SERVICE_UNAVAILABLE, "agent", &why),
@@ -1955,7 +1955,7 @@ async fn undo_note(State(pod): State<Arc<Pod>>, Path(journal): Path<String>, Jso
     let Some(j) = pod.journal(&journal) else {
         return no_journal();
     };
-    match blocking(move || crate::agent::notes::undo(&j, &note.name).map_err(std::io::Error::other)).await {
+    match blocking(move || crate::agent::notes::undo(&j, &note.name, true).map_err(std::io::Error::other)).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(e) => error(StatusCode::CONFLICT, "conflict", &e.to_string()),
     }

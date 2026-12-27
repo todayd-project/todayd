@@ -1673,6 +1673,9 @@ pub struct MergeHow {
     pub only: Vec<String>,
     /// For one log, by its target.
     pub notes: BTreeMap<String, String>,
+    /// I pressed Merge, on a device: it goes into a note shared on the web too, which a merge of the
+    /// agent's or a workflow's doesn't (docs/areas/sharing.md).
+    pub mine: bool,
 }
 
 impl MergeHow {
@@ -1835,9 +1838,10 @@ pub async fn merge(agent: &Agent, journal: &Arc<PodJournal>, name: &str, how: &M
         return Err(format!("{name} is an index: nothing is merged into it"));
     }
     // A merge writes the document anew, from my logs: in a note shared on
-    // the web that would publish what I haven't read (share-note.md, SHARE-5).
-    if crate::shares::is_shared(journal.data_dir(), name) {
-        return Err(format!("{name} is shared on the web: a merge would put on its page what you haven't read. Ask for the change in the note's thread, where it comes as suggestions to approve, or stop sharing the note first"));
+    // the web the agent's would publish what I haven't read (share-note.md,
+    // SHARE-5). My own press is my edit (2026-12-26).
+    if !how.mine && crate::shares::is_shared(journal.data_dir(), name) {
+        return Err(format!("{name} is shared on the web: a merge the agent makes would put on its page what you haven't read. Press Merge on the note's page, or ask for the change in the note's thread, where it comes as suggestions to approve"));
     }
     // Those left out by a merge before wait for me, not for the model.
     let in_new: Vec<String> = notes::new_items(&text).into_iter().map(|l| l.target).collect();
@@ -1947,7 +1951,8 @@ pub async fn merge(agent: &Agent, journal: &Arc<PodJournal>, name: &str, how: &M
     // history.
     cut_short.retain(|t| used_targets.contains(t));
     let rest = cut_short.clone();
-    let merged = tokio::task::spawn_blocking(move || write_merge(&j, &name_owned, &doc, &answer, &used, &left, &rest).map(|w| w.0)).await.map_err(|e| e.to_string())??;
+    let mine = how.mine;
+    let merged = tokio::task::spawn_blocking(move || write_merge(&j, &name_owned, &doc, &answer, &used, &left, &rest, mine).map(|w| w.0)).await.map_err(|e| e.to_string())??;
     // Each thread as merged: what an update is measured from.
     update_merged(journal, name, |known| {
         for (target, text) in texts.into_iter().filter(|(t, _)| used_targets.contains(t)) {
@@ -2232,11 +2237,18 @@ fn without_empty_merged(doc: &str) -> String {
     out.trim().to_owned()
 }
 
+/// Writes a note's file, as mine (`Store::put_mine`) where I pressed for the
+/// change, else as the agent's, which a note shared on the web refuses.
+fn put_as(journal: &PodJournal, path: &str, bytes: &[u8], rev: u64, mine: bool) -> Result<Put, String> {
+    let put = if mine { journal.store.put_mine(path, bytes, Expect::Rev(rev), None, WRITER) } else { journal.store.put(path, bytes, Expect::Rev(rev), None, WRITER) };
+    put.map_err(|e| e.to_string())
+}
+
 /// Writes the merged document, its summary at its top as it is, unless the
 /// document changed while the model wrote (`doc` is what it was given);
 /// keeps the versions for Undo. The logs of `rest` were read in part: each
 /// goes back to New as an update, for its rest.
-fn write_merge(journal: &PodJournal, name: &str, doc: &str, answer: &str, merged: &[notes::Logged], left_out: &[String], rest: &[String]) -> Result<(usize, String), String> {
+fn write_merge(journal: &PodJournal, name: &str, doc: &str, answer: &str, merged: &[notes::Logged], left_out: &[String], rest: &[String], mine: bool) -> Result<(usize, String), String> {
     let path = notes::path(name);
     for _ in 0..5 {
         let (bytes, rev) = journal.store.read(&path).map_err(|e| e.to_string())?.ok_or("The note was deleted")?;
@@ -2247,7 +2259,7 @@ fn write_merge(journal: &PodJournal, name: &str, doc: &str, answer: &str, merged
         let after = notes::with_merged(&now, &with_lead_of(&now, answer), merged, left_out);
         let after = rest.iter().fold(after, |text, target| notes::with_update(&text, "", target).unwrap_or(text));
         let after = stamped(&now, after);
-        match journal.store.put(&path, after.as_bytes(), Expect::Rev(rev), None, WRITER).map_err(|e| e.to_string())? {
+        match put_as(journal, &path, after.as_bytes(), rev, mine)? {
             Put::Stored(_) | Put::Merged(_) => {
                 let dir = merges_dir(journal, name);
                 std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -2386,7 +2398,7 @@ pub fn last_merge(journal: &PodJournal, name: &str) -> Option<todayd_core::sync:
 
 /// Puts back note `name`'s file from before its last merge (TOP-4), with
 /// what came into New since; refused once the document was changed after.
-pub fn undo(journal: &PodJournal, name: &str) -> Result<(), String> {
+pub fn undo(journal: &PodJournal, name: &str, mine: bool) -> Result<(), String> {
     if !notes::is_name(name) {
         return Err("Not a note's name".into());
     }
@@ -2411,7 +2423,7 @@ pub fn undo(journal: &PodJournal, name: &str) -> Result<(), String> {
             Some(day) => notes::with_field(&back, notes::UPDATED_ON, &day),
             None => notes::without_field(&back, notes::UPDATED_ON),
         };
-        match journal.store.put(&path, back.as_bytes(), Expect::Rev(rev), None, WRITER).map_err(|e| e.to_string())? {
+        match put_as(journal, &path, back.as_bytes(), rev, mine)? {
             Put::Stored(_) | Put::Merged(_) => {
                 let _ = std::fs::remove_file(dir.join("wrote.md"));
                 let _ = std::fs::remove_file(dir.join("before.md"));
