@@ -429,7 +429,7 @@ class HeaderWidget extends WidgetType {
       el.classList.add("cm-addendum-header");
       const tag = el.appendChild(document.createElement("span"));
       tag.className = "cm-addendum-tag";
-      tag.innerHTML = `${STICKY_NOTE}<span>Addendum</span>`;
+      tag.innerHTML = `${STICKY_NOTE}<span>Later</span>`;
     }
     // The answer to one of the agent's jobs, posted at its time (agent jobs
     // epic, JOB-4): a small muted tag, so it reads as something it was asked

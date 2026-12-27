@@ -3533,8 +3533,8 @@ export default function App() {
                       time. Muted to start one; in the accent when there is one, to go to it. */}
                   {!isToday && !keyboardUp && (
                     <button
-                      title={hasAddendum ? "Addendum" : "Add an addendum"}
-                      aria-label={hasAddendum ? "Go to the addendum" : "Add an addendum"}
+                      title={hasAddendum ? "Later" : "Add to this day"}
+                      aria-label={hasAddendum ? "Go to what was added later" : "Add to this day"}
                       className={`shrink-0 rounded-full p-1.5 hover:bg-accent/12 ${hasAddendum ? "text-accent" : "text-muted hover:text-fg"}`}
                       onClick={() => viewRef.current && addAddendum(viewRef.current, open.date)}
                     >

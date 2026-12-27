@@ -151,9 +151,9 @@ impl Entry {
         self.rest.split(' ').any(|w| w == ADDENDUM)
     }
 
-    /// What a search result shows for it: "Addendum", or its creation time.
+    /// What a search result shows for it: "Later" for the addendum, as the app does, or its creation time.
     pub fn label(&self) -> &str {
-        if self.is_addendum() { "Addendum" } else { &self.created }
+        if self.is_addendum() { "Later" } else { &self.created }
     }
 
     /// Everything after the marker line, verbatim: the entry's own text and
@@ -1003,7 +1003,7 @@ Last one, no final newline";
         let log = DayLog::parse(text);
         assert_eq!(log.to_text(), text);
         let addendum = log.addendum().unwrap();
-        assert_eq!((addendum.created.as_str(), addendum.label(), addendum.replies.len()), ("2026-11-12 10:00", "Addendum", 1));
+        assert_eq!((addendum.created.as_str(), addendum.label(), addendum.replies.len()), ("2026-11-12 10:00", "Later", 1));
         assert_eq!(log.entries[0].label(), "09:00");
         assert!(DayLog::parse("<!-- entry 09:00 not-an-addendum -->\nx\n").addendum().is_none());
     }

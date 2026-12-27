@@ -187,9 +187,11 @@ const theme = EditorView.theme(
       borderLeft: "3px solid var(--color-accent)",
     },
     // A past day's addendum (past-days epic, PD-4): written later, looking
-    // back. A note and the word in its header, its text in the serif italic
-    // of the day's summary, on a warm tint with a bar at its left.
-    ".cm-addendum-tag": { display: "inline-flex", alignItems: "center", gap: "4px", alignSelf: "center", color: "var(--color-warning)", fontWeight: "600" },
+    // back. A note and "Later" in its header, muted, its text in the serif
+    // italic of the day's summary with a bar at its left. Until 2026-12-27
+    // the word was "Addendum", in bold amber over a tint; files keep that
+    // word in the marker.
+    ".cm-addendum-tag": { display: "inline-flex", alignItems: "center", gap: "4px", alignSelf: "center", color: "var(--color-muted)" },
     ".cm-addendum-line": {
       fontFamily: "var(--font-serif)",
       fontStyle: "italic",

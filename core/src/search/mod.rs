@@ -67,7 +67,7 @@ use crate::{
 
 /// Changes when what is indexed, or how, changes: an index from another
 /// version is rebuilt.
-const VERSION: &str = "todayd-search 4";
+const VERSION: &str = "todayd-search 5";
 const TOKENIZER: &str = "words";
 /// How fast a match's weight falls with its day's age: halved every this
 /// many days, down to `OLDEST_WEIGHT` (docs/epics/search.md, Design).

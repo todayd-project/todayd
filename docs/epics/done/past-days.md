@@ -48,13 +48,13 @@ Same again this week.
 - **Open at any time:** the freeze doesn't reach it. A new reply starts in it on any day, as on today. The editor's today-only parts work there on a past day: a new reply when I come back, its header with the time, Ctrl+Enter, Reply (Ctrl+Shift+Enter, the phone's edit bar), the phone's new post (`phoneEntry`). They are installed for today only now (`dayLog` with `today`, `replyStarter`'s `isLive`); on a past day they are scoped to the addendum's thread.
 - **No agent in it** (the developer, 2026-11-10: it would complicate the design). Trigger words (`//`, its name, Hey) are ignored there: no sparkle, no Send (`sendButtons` stays today-only). The pod looks for requests on today only (`look` in `pod/src/agent/answers.rs`), so it never sees them. Its replies are mine.
 - **One per day.** One small icon in the day's header area, by its date label, on past days only (Lucide's `sticky-note`), in two states:
-  - The day has no addendum: muted, tooltip "Add an addendum". A click adds its marker at the end of the file, dated now, with the cursor in its text (in the day view: in its thread's view, writing under the empty entry started a reply, 2026-11-10). Reply opens its thread.
-  - The day has one: in the accent, tooltip "Addendum". A click scrolls to it.
-- **Deleted as a thread is:** Delete on its header takes it with its replies; emptied and left with no replies, it goes as an entry does. The icon goes back to "Add an addendum".
+  - The day has no addendum: muted, tooltip "Add to this day" ("Add an addendum" until 2026-12-27, when the app's word for it became "Later": `areas/day-log.md`). A click adds its marker at the end of the file, dated now, with the cursor in its text (in the day view: in its thread's view, writing under the empty entry started a reply, 2026-11-10). Reply opens its thread.
+  - The day has one: in the accent, tooltip "Later". A click scrolls to it.
+- **Deleted as a thread is:** Delete on its header takes it with its replies; emptied and left with no replies, it goes as an entry does. The icon goes back to "Add to this day".
 - It can hold images like any text (drop, paste).
 - A day with no entries (text before the first entry only) can have one too, at the end.
 - A file with two (merged from two devices, or written by hand) shows both as addenda; nothing rewrites it. The icon scrolls to the last.
-- **Search** indexes it as the entry it is, replies and all, so nothing new is needed to find it; a result in it reads "Addendum" with the day's date.
+- **Search** indexes it as the entry it is, replies and all, so nothing new is needed to find it; a result in it reads "Later" with the day's date.
 
 ## The agent's addendum skill
 

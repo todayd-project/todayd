@@ -284,7 +284,7 @@ describe("the addendum's look (PD-4)", () => {
     clock = new Date(2026, 2, 12, 9, 30);
     const view = open(doc + "<!-- entry 2026-03-11 20:00 addendum -->\nLooking back\n<!-- reply 2026-03-11 20:05 -->\nmore\n");
     const tags = [...view.dom.querySelectorAll(".cm-addendum-tag")].map((t) => t.textContent);
-    expect(tags).toEqual(["Addendum"]);
+    expect(tags).toEqual(["Later"]);
     expect([...view.dom.querySelectorAll(".cm-addendum-line")].map((l) => l.textContent)).toEqual(["Looking back"]);
     // The header shows the tag, not the word.
     expect(view.dom.querySelector(".cm-addendum-header .cm-entry-meta")).toBeNull();

@@ -1131,7 +1131,7 @@ fn changes(ready: &Ready, role: Role) -> String {
         ("add_job", "a job for later"),
         ("remember", "a memory"),
         ("set_subtitle", "a day's subtitle"),
-        ("set_addendum", "a past day's addendum"),
+        ("set_addendum", "a later note on a past day"),
         ("set_note", "what a note's page does at once (its settings, a log put in or taken out, a merge)"),
     ]);
     let lookup = if ready.online() { "" } else { ", or look anything up online" };
