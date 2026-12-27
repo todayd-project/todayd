@@ -45,10 +45,17 @@ export const BUILT_IN: Ability[] = [
     // under) is mine, not a tool, so none is named.
     name: "template",
     title: "Template",
-    fills: "your weekly todo, carried from day to day through the week.",
     reads: "your daily template.",
     asks: "changes to your template.",
     note: "A section with no tool is yours to write under. Calendar and Markets fill sections too: they are under Connections.",
+  },
+  {
+    // The week's plan (`areas/plan.md`): one page a week, a list for the week and one for each day.
+    name: "plan",
+    title: "Plan",
+    fills: "Today's list, from your week's plan.",
+    reads: "your week's plan, this week's or another's.",
+    writes: "adds a line to a day or to the week, ticks one, rewords it, moves it or takes it out.",
   },
   {
     name: "notes",

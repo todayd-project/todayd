@@ -487,7 +487,7 @@ async fn past_days_without_a_subtitle_get_one_from_the_conversation_model() {
     // Written once the pod runs: a change wakes the routine, as a new day's first entry does.
     for (n, text) in [
         (1, "<!-- subtitle Kept Words -->\n<!-- entry 09:00 -->\nalready named\n"),
-        (3, "<!-- section weekly plugin=weekly-todo -->\n## Weekly todo\n- [ ] x\n"),
+        (3, "<!-- section weekly plugin=plan -->\n## Weekly todo\n- [ ] x\n"),
         (2, "<!-- entry 09:00 -->\nrain all day, a long nap\n"),
         (4, "<!-- subtitle <invoke name=\"set_subtitle\"> -->\n<!-- entry 09:00 -->\na new start\n"),
         (5, "<!-- entry 09:00 -->\nquiet\n"),
@@ -1405,7 +1405,7 @@ async fn it_searches_my_notes_and_shows_its_tools_at_work() {
     let (_, first) = pod.fake.seen.lock().unwrap()[0].clone();
     let system = first["system"][0]["text"].as_str().unwrap();
     assert!(system.contains("- earlier-days: ") && system.contains("- search-notes: "), "{system}");
-    assert_eq!(tools_offered(&pod.fake, 0), ["read_skill", "read_day", "list_days", "search_journal", "propose_edit", "propose_delete", "view_image", "set_subtitle", "set_addendum", "delete_addendum", "web_search", "fetch_page", "list_articles", "read_article", "keep_article", "research", "run_python", "fetch_file", "add_entry", "reply_in_thread", "save_image", "read_calendar", "draft_event", "read_markets", "list_reminders", "add_reminder", "change_reminder", "list_jobs", "add_job", "change_job", "remember", "list_notes", "read_note", "create_note", "set_note", "add_to_note", "remove_from_note", "merge_note", "edit_note", "move_content", "list_indexes", "file_in_index", "create_index", "start_workflow", "steer_workflow", "list_workflows", "read_template", "propose_template_change", "propose_skill_change", "list_upload", "read_upload", "run_calls", "undo_workflow"]);
+    assert_eq!(tools_offered(&pod.fake, 0), ["read_skill", "read_day", "list_days", "search_journal", "propose_edit", "propose_delete", "view_image", "set_subtitle", "set_addendum", "delete_addendum", "web_search", "fetch_page", "list_articles", "read_article", "keep_article", "research", "run_python", "fetch_file", "add_entry", "reply_in_thread", "save_image", "read_calendar", "draft_event", "read_markets", "list_reminders", "add_reminder", "change_reminder", "read_week_plan", "add_to_week_plan", "change_week_plan", "list_jobs", "add_job", "change_job", "remember", "list_notes", "read_note", "create_note", "set_note", "add_to_note", "remove_from_note", "merge_note", "edit_note", "move_content", "list_indexes", "file_in_index", "create_index", "start_workflow", "steer_workflow", "list_workflows", "read_template", "propose_template_change", "propose_skill_change", "list_upload", "read_upload", "run_calls", "undo_workflow"]);
     // The skill's instructions, then the entry found, whole, with its day.
     assert!(tool_results(&pod.fake, 1).await[0].0.contains("search_journal` finds"));
     let (found, error) = tool_results(&pod.fake, 2).await.remove(0);
@@ -1448,7 +1448,7 @@ async fn a_tool_turned_off_goes_and_a_skill_that_needs_it_waits() {
     ]);
     fs::write(&pod.day, "<!-- entry 09:00 sent -->\n// split my Kotor note in two\n\n").unwrap();
     pod.until(WAIT, |t| t.contains("by a1")).await;
-    assert_eq!(tools_offered(&pod.fake, 0), ["read_skill", "read_day", "list_days", "search_journal", "propose_edit", "propose_delete", "view_image", "set_subtitle", "set_addendum", "delete_addendum", "web_search", "fetch_page", "list_articles", "read_article", "keep_article", "research", "run_python", "fetch_file", "add_entry", "reply_in_thread", "save_image", "read_calendar", "draft_event", "read_markets", "list_reminders", "add_reminder", "change_reminder", "list_jobs", "add_job", "change_job", "remember", "list_notes", "read_note", "create_note", "set_note", "add_to_note", "remove_from_note", "merge_note", "edit_note", "move_content", "list_indexes", "file_in_index", "create_index", "read_template", "propose_template_change", "propose_skill_change", "list_upload", "read_upload", "run_calls"]);
+    assert_eq!(tools_offered(&pod.fake, 0), ["read_skill", "read_day", "list_days", "search_journal", "propose_edit", "propose_delete", "view_image", "set_subtitle", "set_addendum", "delete_addendum", "web_search", "fetch_page", "list_articles", "read_article", "keep_article", "research", "run_python", "fetch_file", "add_entry", "reply_in_thread", "save_image", "read_calendar", "draft_event", "read_markets", "list_reminders", "add_reminder", "change_reminder", "read_week_plan", "add_to_week_plan", "change_week_plan", "list_jobs", "add_job", "change_job", "remember", "list_notes", "read_note", "create_note", "set_note", "add_to_note", "remove_from_note", "merge_note", "edit_note", "move_content", "list_indexes", "file_in_index", "create_index", "read_template", "propose_template_change", "propose_skill_change", "list_upload", "read_upload", "run_calls"]);
     let (_, first) = pod.fake.seen.lock().unwrap()[0].clone();
     let system = first["system"][0]["text"].as_str().unwrap();
     assert!(!system.contains("- workflows: ") && system.contains("- research: ") && system.contains("- search-notes: "), "{system}");
@@ -1618,7 +1618,7 @@ async fn it_searches_the_web_and_reads_only_pages_it_was_given() {
     assert!(text.contains("Rust 1.90 is out"), "{text}");
     // A page's label leaves its port out.
     assert_eq!(tools, ["searched the web for “rust 1.90 release”", "read 127.0.0.1/rust-1-90", "read 127.0.0.1/notes", "read 127.0.0.1/data.json"]);
-    assert_eq!(tools_offered(&fake, n), ["read_skill", "read_day", "list_days", "search_journal", "propose_edit", "propose_delete", "view_image", "set_subtitle", "set_addendum", "delete_addendum", "web_search", "fetch_page", "list_articles", "read_article", "keep_article", "research", "run_python", "fetch_file", "add_entry", "reply_in_thread", "save_image", "read_calendar", "draft_event", "read_markets", "list_reminders", "add_reminder", "change_reminder", "list_jobs", "add_job", "change_job", "remember", "list_notes", "read_note", "create_note", "set_note", "add_to_note", "remove_from_note", "merge_note", "edit_note", "move_content", "list_indexes", "file_in_index", "create_index", "start_workflow", "steer_workflow", "list_workflows", "read_template", "propose_template_change", "propose_skill_change", "list_upload", "read_upload", "run_calls", "undo_workflow"]);
+    assert_eq!(tools_offered(&fake, n), ["read_skill", "read_day", "list_days", "search_journal", "propose_edit", "propose_delete", "view_image", "set_subtitle", "set_addendum", "delete_addendum", "web_search", "fetch_page", "list_articles", "read_article", "keep_article", "research", "run_python", "fetch_file", "add_entry", "reply_in_thread", "save_image", "read_calendar", "draft_event", "read_markets", "list_reminders", "add_reminder", "change_reminder", "read_week_plan", "add_to_week_plan", "change_week_plan", "list_jobs", "add_job", "change_job", "remember", "list_notes", "read_note", "create_note", "set_note", "add_to_note", "remove_from_note", "merge_note", "edit_note", "move_content", "list_indexes", "file_in_index", "create_index", "start_workflow", "steer_workflow", "list_workflows", "read_template", "propose_template_change", "propose_skill_change", "list_upload", "read_upload", "run_calls", "undo_workflow"]);
 
     let found = tool_results(&fake, n + 1).await;
     assert!(!found[0].1 && found[0].0.contains(&format!("{site}/rust-1-90")) && found[0].0.contains("Faster builds."), "{found:?}");
@@ -2215,6 +2215,59 @@ async fn it_keeps_my_reminders_when_asked() {
     assert!(!changed[0].1 && !changed[1].1, "{changed:?}");
     assert!(changed[2].0.contains("No reminder in that list has that line"), "{changed:?}");
     // Nothing outside reminders/ was written.
+    assert!(!pod.day.with_file_name("secrets.md").exists());
+}
+
+/// The plan guide's tools (docs/areas/plan.md): lines go into the week's
+/// plan in `plans/`, and today's section that shows its own list follows.
+#[tokio::test]
+async fn it_keeps_my_weeks_plan_when_asked() {
+    let pod = answering().await;
+    let date = pod.date();
+    let today = chrono::NaiveDate::parse_from_str(&date, "%Y-%m-%d").unwrap();
+    let week = |day: chrono::NaiveDate| todayd_core::plans::first_day(day, chrono::Weekday::Sun).format("%Y-%m-%d").to_string();
+    let later = today + chrono::Duration::days(7);
+    // Today shows its own list, filled this morning, and still has a list of the week from before the plan.
+    let day = "<!-- section weekly plugin=weekly-todo filled 07:00 -->\n## This week\n- [ ] Book the dentist\n\n<!-- section today plugin=plan filled 07:00 -->\n## Today\n- [ ] \n\n<!-- entry 09:12 sent -->\n// put the plumber on today, and the passport on next week\n";
+    pod.fake.script.lock().unwrap().extend([
+        json!([
+            { "name": "add_to_week_plan", "input": { "text": "Call the plumber", "day": date } },
+            { "name": "add_to_week_plan", "input": { "text": "Renew the passport" } },
+            { "name": "add_to_week_plan", "input": { "text": "x", "day": "../secrets" } },
+        ])
+        .to_string(),
+        json!([{ "name": "read_week_plan", "input": {} }]).to_string(),
+        json!([
+            { "name": "change_week_plan", "input": { "line": "- [ ] Call the plumber", "day": date, "done": true } },
+            { "name": "change_week_plan", "input": { "line": "- [ ] Renew the passport", "to_week": later.format("%Y-%m-%d").to_string() } },
+            { "name": "change_week_plan", "input": { "line": "- [ ] Not there", "delete": true } },
+        ])
+        .to_string(),
+        "On today's list: call the plumber, ticked. The passport is on next week's.".into(),
+    ]);
+    fs::write(&pod.day, day).unwrap();
+    let text = pod.until(WAIT, |t| t.contains("by a1")).await;
+    assert!(text.contains("<!-- entry 09:12 done -->") && text.contains("On today's list"), "{text}");
+    // This week's plan, made from what today showed: the plumber on today, ticked; the passport gone to next week's own list.
+    let plans = pod.day.with_file_name("plans");
+    let plan = fs::read_to_string(plans.join(format!("{}.md", week(today)))).unwrap();
+    assert_eq!(todayd_core::plans::block(&plan, "week").unwrap(), "- [ ] Book the dentist", "{plan}");
+    assert_eq!(todayd_core::plans::block(&plan, &date).unwrap(), "- [x] Call the plumber", "{plan}");
+    let next = fs::read_to_string(plans.join(format!("{}.md", week(later)))).unwrap();
+    assert_eq!(todayd_core::plans::block(&next, "week").unwrap(), "- [ ] Renew the passport", "{next}");
+    // Today's own list follows the plan; the old list of the week stays as it was.
+    assert_eq!(todayd_core::plans::block(&text, "today").unwrap(), "- [x] Call the plumber", "{text}");
+    assert_eq!(todayd_core::plans::block(&text, "weekly").unwrap(), "- [ ] Book the dentist", "{text}");
+    let added = tool_results(&pod.fake, 1).await;
+    assert!(!added[0].1 && added[0].0.starts_with("Added to ") && added[0].0.ends_with(": Call the plumber."), "{added:?}");
+    assert!(!added[1].1 && added[1].0.starts_with("Added to the week of "), "{added:?}");
+    assert!(added[2].1 && added[2].0.contains("isn't a date"), "{added:?}");
+    let read = tool_results(&pod.fake, 2).await;
+    assert!(read[0].0.contains(&format!("today (day {date})\n- [ ] Call the plumber\n")) && read[0].0.contains("- [ ] Book the dentist\n- [ ] Renew the passport\n"), "{read:?}");
+    let changed = tool_results(&pod.fake, 3).await;
+    assert!(!changed[0].1 && changed[1].0.starts_with("Done: now in the week of "), "{changed:?}");
+    assert!(changed[2].0.contains("No line of that list reads so"), "{changed:?}");
+    // Nothing outside plans/ and today was written.
     assert!(!pod.day.with_file_name("secrets.md").exists());
 }
 

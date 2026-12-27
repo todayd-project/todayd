@@ -158,7 +158,7 @@ mod tests {
         assert!(found[2].contains("takes no input named symbols; it takes days, lines"), "{found:?}");
         assert!(found[3].contains("lines is a number from 1 to 50"), "{found:?}");
         // A tool with none of its own, and a skill, take `lines` only.
-        for name in ["weekly-todo", "yesterday"] {
+        for name in ["plan", "yesterday"] {
             let tool = find(name).unwrap();
             assert!(problems(&*tool, &given(&[("lines", "6")])).is_empty());
             assert_eq!(problems(&*tool, &given(&[("days", "2")])).len(), 1, "{name}");

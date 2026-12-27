@@ -41,13 +41,13 @@ it("shows the pod's groups as its own Built in row does, and says in a line what
   await act(async () => root.render(<LocalTools switches={<p data-first>first</p>} connections={<p data-conn>connections</p>} />));
   const names = () => [...document.querySelectorAll("[data-built-in] button")] as HTMLElement[];
   expect(document.querySelector("[data-built-in]")?.previousElementSibling?.textContent).toBe("Built in");
-  expect(names().map((b) => b.textContent)).toEqual(["Journal", "Template", "Notes", "Articles", "Memory and skills"]);
+  expect(names().map((b) => b.textContent)).toEqual(["Journal", "Template", "Plan", "Notes", "Articles", "Memory and skills"]);
   expect(document.querySelector("[data-needs-pod]")?.textContent).toBe("Mail, reminders, jobs, files and research need a pod.");
   // In the pod pane's order: the switches, the connections, Built in.
   const order = [...document.querySelectorAll("[data-first], [data-python-switch], [data-conn], [data-built-in]")].map((e) => Object.keys((e as HTMLElement).dataset)[0]);
   expect(order).toEqual(["first", "pythonSwitch", "conn", "builtIn"]);
   expect(document.querySelector("[data-ability]")).toBeNull();
-  await act(async () => names()[3].click());
+  await act(async () => names()[4].click());
   const open = document.querySelector("[data-ability=articles]")!.textContent!;
   expect(open).toContain("Reads");
   expect(open).toContain("Keeping a page as an article needs a pod.");

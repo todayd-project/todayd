@@ -317,6 +317,22 @@ describe("go to a date", () => {
     expect(document.querySelector("[data-day]")).toBeNull();
   });
 
+  it("has the week's plan by Today, and the date picker at the list's end", async () => {
+    let plans = 0;
+    await render(days, { onPlan: () => plans++ });
+    const today = [...document.querySelectorAll("[data-row]")].find((r) => r.textContent === "Today")!;
+    // The plan is in Today's row; the date picker is not, and comes after the last day.
+    expect(today.parentElement!.querySelector("[data-plan]")).not.toBeNull();
+    expect(today.parentElement!.querySelector("[data-go-to-date]")).toBeNull();
+    const rows = [...document.querySelectorAll("[data-row], [data-go-to-date]")];
+    expect(rows[rows.length - 1].hasAttribute("data-go-to-date")).toBe(true);
+    await click(document.querySelector("[data-plan]"));
+    expect(plans).toBe(1);
+    expect(document.querySelector("[data-plan]")!.getAttribute("aria-pressed")).toBe("false");
+    await render(days, { onPlan: () => plans++, planOpen: true });
+    expect(document.querySelector("[data-plan]")!.getAttribute("aria-pressed")).toBe("true");
+  });
+
   it("goes back a level with Esc, then to the list", async () => {
     await render(days);
     await click(document.querySelector("[data-go-to-date]"));

@@ -9,7 +9,7 @@
 //! and the edits it proposes for review (`propose_edit`, AGT-7), which
 //! change nothing until I approve them, and reach only my own posts in
 //! the thread asked in; and, written at once, a day's subtitle
-//! (`set_subtitle`), my reminder lists (`reminders.rs`), its jobs
+//! (`set_subtitle`), my reminder lists (`reminders.rs`), the week's plan (`plan.rs`), its jobs
 //! (`jobs.rs`), its memory (`memory.rs`) and my notes' New
 //! (`notes.rs`).
 //!
@@ -38,6 +38,7 @@ mod memory;
 pub mod new_note;
 pub mod uploads;
 mod photos;
+mod plan;
 pub mod post;
 pub mod python;
 mod reminders;
@@ -398,7 +399,7 @@ impl Bounds {
 }
 
 /// Every tool there is.
-static ALL: [&dyn Tool; 57] = [&ReadSkill, &days::ReadDay, &days::ListDays, &search::SearchJournal, &edit::ProposeEdit, &delete::ProposeDelete, &photos::ViewImage, &subtitle::SetSubtitle, &addendum::SetAddendum, &addendum::DeleteAddendum, &web::WebSearch, &web::FetchPage, &articles::ListArticles, &articles::ReadArticle, &articles::KeepArticle, &web::Research, &python::RunPython, &data::FetchFile, &post::AddEntry, &post::ReplyInThread, &web::SaveImage, &calendar::ReadCalendar, &calendar::DraftEvent, &markets::ReadMarkets, &reminders::ListReminders, &reminders::AddReminder, &reminders::ChangeReminder, &jobs::ListJobs, &jobs::AddJob, &jobs::ChangeJob, &memory::Remember, &notes::ListNotes, &notes::ReadNote, &new_note::CreateNote, &notes::SetNote, &notes::AddToNote, &notes::RemoveFromNote, &notes::MergeNote, &notes::EditNote, &notes::MoveContent, &indexes::ListIndexes, &indexes::FileInIndex, &indexes::CreateIndex, &workflow::StartWorkflow, &workflow::SteerWorkflow, &workflow::ListWorkflows, &template::ReadTemplate, &template::ProposeTemplateChange, &skill::ProposeSkillChange, &uploads::ListUpload, &uploads::ReadUpload, &workflow::RunCalls, &workflow::UndoWorkflow, &mail::SearchMail, &mail::ReadMail, &mail::ReadMailAttachment, &mail::DraftMail];
+static ALL: [&dyn Tool; 60] = [&ReadSkill, &days::ReadDay, &days::ListDays, &search::SearchJournal, &edit::ProposeEdit, &delete::ProposeDelete, &photos::ViewImage, &subtitle::SetSubtitle, &addendum::SetAddendum, &addendum::DeleteAddendum, &web::WebSearch, &web::FetchPage, &articles::ListArticles, &articles::ReadArticle, &articles::KeepArticle, &web::Research, &python::RunPython, &data::FetchFile, &post::AddEntry, &post::ReplyInThread, &web::SaveImage, &calendar::ReadCalendar, &calendar::DraftEvent, &markets::ReadMarkets, &reminders::ListReminders, &reminders::AddReminder, &reminders::ChangeReminder, &plan::ReadPlan, &plan::AddToPlan, &plan::ChangePlan, &jobs::ListJobs, &jobs::AddJob, &jobs::ChangeJob, &memory::Remember, &notes::ListNotes, &notes::ReadNote, &new_note::CreateNote, &notes::SetNote, &notes::AddToNote, &notes::RemoveFromNote, &notes::MergeNote, &notes::EditNote, &notes::MoveContent, &indexes::ListIndexes, &indexes::FileInIndex, &indexes::CreateIndex, &workflow::StartWorkflow, &workflow::SteerWorkflow, &workflow::ListWorkflows, &template::ReadTemplate, &template::ProposeTemplateChange, &skill::ProposeSkillChange, &uploads::ListUpload, &uploads::ReadUpload, &workflow::RunCalls, &workflow::UndoWorkflow, &mail::SearchMail, &mail::ReadMail, &mail::ReadMailAttachment, &mail::DraftMail];
 
 /// No tool is `strict` (2026-11-06): Anthropic compiles a grammar for a
 /// request's strict tool schemas before it answers, which took 25 to 50 s

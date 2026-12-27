@@ -17,7 +17,7 @@ use serde::Serialize;
 use std::collections::HashMap;
 
 use super::{Piece, found::snippet_of, meaning::NoteHit, query::Query, words};
-use crate::{articles, memory, reminders, notes};
+use crate::{articles, memory, reminders, notes, plans};
 
 /// A section of a note's document, or the note itself (its title and summary), found.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -340,6 +340,80 @@ pub fn reminders(root: &Path, query: &Query, now: NaiveDateTime, twelve: bool, l
     }
     // Open first, the soonest first; those with no time after.
     found.sort_by(|(a, x), (b, y)| x.done.cmp(&y.done).then(a.is_none().cmp(&b.is_none())).then(a.cmp(b)));
+    found.into_iter().take(limit).map(|(_, f)| f).collect()
+}
+
+/// A row of a week's plan found (docs/areas/plan.md).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PlanFound {
+    /// The week's first day: its plan's file.
+    pub week: String,
+    /// The day whose list has the row; `None` in the week's own list.
+    pub day: Option<String>,
+    /// Where it is, in words: `Mon, Dec 28`, or the week (`Dec 27 – Jan 2`).
+    pub label: String,
+    /// Its line as written, to find it on the plan's page.
+    pub line: String,
+    pub done: bool,
+    pub snippet: Vec<Piece>,
+}
+
+/// The words of a row of a plan, and whether it is ticked; `None` for a line with no words.
+fn plan_row(line: &str) -> Option<(&str, bool)> {
+    let item = line.trim_start().strip_prefix("- ")?;
+    let (words, done) = match item.get(..4) {
+        Some("[ ] ") => (&item[4..], false),
+        Some("[x] " | "[X] ") => (&item[4..], true),
+        _ => (item, false),
+    };
+    let words = words.trim();
+    (!words.is_empty() && words != "[ ]").then_some((words, done))
+}
+
+/// The rows of the weeks' plans with every word of `query` (or, when it
+/// says a time, those of its days), open before done, the latest day
+/// first; at most `limit`. The plans are a few small files (one a week),
+/// read and matched at each search, as the reminders are. A row of a day
+/// that has come is left out where the day's own file has it (its "Today"
+/// section shows the plan): the days' results find it there.
+pub fn plans(root: &Path, query: &Query, today: &str, limit: usize) -> Vec<PlanFound> {
+    if query.is_empty() {
+        return Vec::new();
+    }
+    let Ok(items) = fs::read_dir(root.join(plans::FOLDER)) else { return Vec::new() };
+    let mut found: Vec<(String, PlanFound)> = Vec::new();
+    for item in items.flatten() {
+        let Ok(file) = item.file_name().into_string() else { continue };
+        let Some(first) = file.strip_suffix(".md").and_then(|week| crate::journal::parse_date(week).ok()) else { continue };
+        let Ok(text) = fs::read_to_string(item.path()) else { continue };
+        let week = first.to_string();
+        let cards = std::iter::once((None, first, plans::title(first))).chain(plans::days(first).map(|day| (Some(day.to_string()), day, day.format("%a, %b %-d").to_string())));
+        for (day, date, label) in cards {
+            // A time said: the days in it; the week's own list when its week reaches into it.
+            if let Some(when) = &query.when {
+                let last = if day.is_some() { date } else { plans::days(first).last().unwrap_or(date) };
+                if date > when.to || last < when.from {
+                    continue;
+                }
+            }
+            let Some(list) = plans::block(&text, day.as_deref().unwrap_or(plans::WEEK)) else { continue };
+            let mut in_day: Option<String> = None;
+            for line in list.lines() {
+                let Some((words, done)) = plan_row(line) else { continue };
+                if score(query, words).is_none() {
+                    continue;
+                }
+                if let Some(day) = day.as_deref().filter(|day| *day <= today) {
+                    let written = in_day.get_or_insert_with(|| fs::read_to_string(root.join(format!("{day}.md"))).unwrap_or_default());
+                    if written.lines().any(|l| plan_row(l).is_some_and(|(w, _)| w == words)) {
+                        continue;
+                    }
+                }
+                found.push((date.to_string(), PlanFound { week: week.clone(), day: day.clone(), label: label.clone(), line: line.trim_end().to_owned(), done, snippet: snippet_of(&without_links(words), false, query) }));
+            }
+        }
+    }
+    found.sort_by(|(a, x), (b, y)| x.done.cmp(&y.done).then(b.cmp(a)).then(x.day.is_some().cmp(&y.day.is_some())));
     found.into_iter().take(limit).map(|(_, f)| f).collect()
 }
 
@@ -761,6 +835,29 @@ Tomatoes sown.
         assert_eq!(text(&found[0].snippet), "Book the [resort] in Kotor");
         let today = Query::with_dates("today", now.date(), chrono::Weekday::Mon);
         assert_eq!(reminders(dir.path(), &today, now, false, 10).iter().map(|f| f.line.as_str()).collect::<Vec<_>>(), ["- [ ] 2026-11-08 18:00 Call mom"]);
+    }
+
+    #[test]
+    fn rows_of_the_weeks_plans_are_found_where_no_day_has_them() {
+        let plan = "<!-- section week color=blue -->\n## This week\n- [ ] Renew the passport\n- [x] Passport photos\n\
+                    <!-- section 2026-10-19 color=green -->\n## Monday, Oct 19\n- [ ] Passport office hours\n\
+                    <!-- section 2026-10-22 color=green -->\n## Thursday, Oct 22\n- [ ] Post the passport form\n- [ ] \n";
+        let day = "<!-- section today plugin=plan -->\n## Today\n- [x] Passport office hours\n<!-- entry 09:00 -->\nWent early.\n";
+        let dir = journal(&[("plans/2026-10-18.md", plan), ("2026-10-19.md", day), ("plans/notes.md", "- [ ] passport\n")]);
+        let found = plans(dir.path(), &Query::parse("passport"), "2026-10-20", 10);
+        let shown: Vec<(&str, Option<&str>, &str, bool)> = found.iter().map(|f| (f.label.as_str(), f.day.as_deref(), f.line.as_str(), f.done)).collect();
+        // Monday's row is in Monday's file: the days find it. Open before done, the latest day first.
+        assert_eq!(shown, [
+            ("Thu, Oct 22", Some("2026-10-22"), "- [ ] Post the passport form", false),
+            ("Oct 18 – 24", None, "- [ ] Renew the passport", false),
+            ("Oct 18 – 24", None, "- [x] Passport photos", true),
+        ]);
+        assert_eq!((found[0].week.as_str(), text(&found[0].snippet).as_str()), ("2026-10-18", "Post the [passport] form"));
+        // A time said: the rows of its days, and the list of a week that reaches into it.
+        let said = Query::with_dates("october 22", NaiveDate::from_ymd_opt(2026, 10, 25).unwrap(), chrono::Weekday::Sun);
+        let labels = |q: &Query| plans(dir.path(), q, "2026-10-20", 10).iter().map(|f| f.label.clone()).collect::<Vec<_>>();
+        assert!(labels(&said).contains(&"Thu, Oct 22".to_owned()) && !labels(&said).contains(&"Mon, Oct 19".to_owned()), "{:?}", labels(&said));
+        assert!(plans(dir.path(), &Query::parse(""), "2026-10-20", 10).is_empty());
     }
 
     #[test]

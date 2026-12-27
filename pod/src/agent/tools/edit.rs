@@ -4,7 +4,7 @@
 //! conflicts file I approve or reject (answers.rs). My text anywhere on
 //! today is in reach (the developer, 2026-11-06, as deletions already
 //! were): my entries and replies, and the sections I write (no tool, or
-//! the weekly todo); not the agent's posts, nor a section its tool
+//! the day's list from the plan); not the agent's posts, nor a section its tool
 //! writes. The text is looked for in the thread asked in first, then in
 //! the whole of today, as the day is when the call runs.
 
@@ -234,7 +234,7 @@ mod tests {
     use crate::agent::tools::tests::bounds;
     use todayd_core::{daylog::DayLog, merge};
 
-    const DAY: &str = "<!-- section weekly plugin=weekly-todo -->\n## This week\n- [ ] taxes\n- [ ] call the bank\n\n<!-- section market plugin=stocks -->\n## Market\nNVDA up 3%.\n\n<!-- section notes -->\n## Notes\nBuy milk.\n\n<!-- entry 09:00 -->\nFirst line of mine.\nA rambling second line, which goes on.\n<!-- reply 09:05 by a1 -->\nThe agent's words.\n<!-- reply 09:06 -->\n// tighten the second line\n\n<!-- entry 10:00 -->\nAnother entry.\nFirst line of mine.\n\n<!-- entry 11:00 by a1 \"Iris\" -->\nIris posted this.\n";
+    const DAY: &str = "<!-- section today plugin=plan -->\n## Today\n- [ ] taxes\n- [ ] call the bank\n\n<!-- section market plugin=stocks -->\n## Market\nNVDA up 3%.\n\n<!-- section notes -->\n## Notes\nBuy milk.\n\n<!-- entry 09:00 -->\nFirst line of mine.\nA rambling second line, which goes on.\n<!-- reply 09:05 by a1 -->\nThe agent's words.\n<!-- reply 09:06 -->\n// tighten the second line\n\n<!-- entry 10:00 -->\nAnother entry.\nFirst line of mine.\n\n<!-- entry 11:00 by a1 \"Iris\" -->\nIris posted this.\n";
     const THREAD: &str = "<!-- entry 09:00 -->";
 
     fn edit(old: &str, new: &str) -> Result<Proposed, String> {
@@ -260,11 +260,11 @@ mod tests {
 
     #[test]
     fn my_text_anywhere_on_today_is_in_reach() {
-        // Another entry, and my sections: the weekly todo, and one with no tool.
+        // Another entry, and my sections: the day's list from the plan, and one with no tool.
         let other = edit("Another entry.", "Another one.").unwrap().conflict;
         assert_eq!((other.block.as_str(), other.kept.as_str()), ("<!-- entry 10:00 -->", "Another entry.\n"));
         let todo = edit("- [ ] taxes", "- [x] taxes").unwrap().conflict;
-        assert_eq!((todo.block.as_str(), todo.kept.as_str(), todo.other.as_str()), ("<!-- section weekly plugin=weekly-todo -->", "- [ ] taxes\n", "- [x] taxes\n"));
+        assert_eq!((todo.block.as_str(), todo.kept.as_str(), todo.other.as_str()), ("<!-- section today plugin=plan -->", "- [ ] taxes\n", "- [x] taxes\n"));
         assert_eq!(merge::locate(DAY, &todo.block, &todo.kept), DAY.find("- [ ] taxes"));
         let added = edit("- [ ] call the bank", "- [ ] call the bank\n- [ ] call mom").unwrap().conflict;
         assert_eq!(added.other, "- [ ] call the bank\n- [ ] call mom\n");

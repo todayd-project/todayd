@@ -6,7 +6,7 @@ import {
   type Range,
   StateEffect,
   StateField,
-  type Text,
+  Text,
   Transaction,
 } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemirror/view";
@@ -247,6 +247,13 @@ export type SectionDay = {
   view?: SectionView;
   /** Called when a click hides or shows sections, to keep the new view. */
   viewChanged?: (view: SectionView) => void;
+  /**
+   * Set when this is a week's plan, not a day (plan.ts): its sections are
+   * the week's list and its days, each day's id its date. Every card shows,
+   * whole: none is hidden or folded, and no log follows them. `today`
+   * marks today's card and mutes the days before it.
+   */
+  plan?: { today: string; /** Which of its emojis each weekday shows, Sunday first. */ emoji?: number[]; /** An emoji was picked: all seven picks, to keep. */ emojiPicked?: (picks: number[]) => void };
 };
 
 export const sectionDay = Facet.define<SectionDay, SectionDay>({
@@ -309,6 +316,7 @@ const openedField = StateField.define<readonly string[]>({
 /** The folded part of a shown section's body, and how many lines it holds; `null` when all of it shows. */
 export function foldOf(state: EditorState, span: SectionSpan): { from: number; to: number; lines: number } | null {
   const { doc } = state;
+  if (state.facet(sectionDay).plan) return null;
   if (span.textEnd <= span.barTo || state.field(openedField).includes(span.fields.id) || isHeld(state, span)) return null;
   const first = doc.lineAt(span.barTo).number + 1;
   const last = doc.lineAt(span.textEnd).number;
@@ -327,7 +335,7 @@ function foldKey(state: EditorState): string {
 }
 
 function isHidden(state: EditorState, span: SectionSpan): boolean {
-  if (isHeld(state, span)) return false;
+  if (state.facet(sectionDay).plan || isHeld(state, span)) return false;
   const { hidden_by_default, except } = state.field(viewField);
   return hidden_by_default !== except.includes(span.fields.id);
 }
@@ -351,6 +359,74 @@ function running(state: EditorState, span: SectionSpan): boolean {
   return span.fields.pending && state.facet(sectionDay).today;
 }
 
+/**
+ * Each weekday's three emojis on a week's plan, Sunday first, in the place of
+ * a day card's colour dot (the developer, 2026-12-27: "creative (funny)
+ * emojis for each day of the week", then "3 candidate emojis for each day
+ * and let me pick by tapping on the emoji"). The first of each is shown until
+ * another is picked; the pick is a preference of the app (`day_emoji`), and
+ * the plan's file holds none.
+ */
+export const DAY_EMOJI = [
+  ["🛋️", "🥞", "😴"],
+  ["🫠", "☕", "🐌"],
+  ["🌮", "🐢", "🤹"],
+  ["🐪", "🐸", "🧗"],
+  ["🤞", "🍻", "🦖"],
+  ["🎉", "🕺", "🍕"],
+  ["🦥", "🏖️", "🛼"],
+];
+
+/** The weekday (0 is Sunday) of the day a plan's card is for (its id, a date); `null` for the week's own list. */
+export function weekdayOf(id: string): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(id)) return null;
+  const day = new Date(`${id}T00:00:00Z`).getUTCDay();
+  return Number.isNaN(day) ? null : day;
+}
+
+/** The emoji of the day a plan's card is for, by the picks (one per weekday); `null` for the week's own list. */
+export function dayEmoji(id: string, picks: readonly number[] = []): string | null {
+  const day = weekdayOf(id);
+  return day === null ? null : (DAY_EMOJI[day][picks[day] ?? 0] ?? DAY_EMOJI[day][0]);
+}
+
+const setEmoji = StateEffect.define<number[]>();
+
+/** Which emoji each weekday shows on a week's plan. */
+const emojiField = StateField.define<number[]>({
+  create: (state) => state.facet(sectionDay).plan?.emoji ?? [],
+  update: (value, tr) => tr.effects.reduce((picks, e) => (e.is(setEmoji) ? e.value : picks), value),
+});
+
+/** Shows the picks the preferences now hold (they are read after the page opens). */
+export function followDayEmoji(view: EditorView, picks: number[]) {
+  const now = view.state.field(emojiField, false);
+  if (now && now.join() !== picks.join()) view.dispatch({ effects: setEmoji.of(picks) });
+}
+
+/** Shows a day's three emojis under its bar; picking one shows it on that weekday from now on. A click elsewhere closes it. */
+function openEmojis(view: EditorView, el: HTMLElement, bar: HTMLElement) {
+  const day = weekdayOf(sectionsOf(view.state).find((s) => s.from === view.posAtDOM(el))?.fields.id ?? "");
+  if (day === null || bar.querySelector(".cm-section-palette")) return;
+  const palette = bar.appendChild(document.createElement("div"));
+  palette.className = "cm-section-palette cm-section-emojis";
+  const close = (e: MouseEvent) => {
+    if (e.target instanceof Node && palette.contains(e.target)) return;
+    palette.remove();
+    document.removeEventListener("mousedown", close, true);
+  };
+  document.addEventListener("mousedown", close, true);
+  DAY_EMOJI[day].forEach((emoji, pick) => {
+    palette.appendChild(button("cm-section-emoji-pick", emoji, "", () => {
+      document.removeEventListener("mousedown", close, true);
+      palette.remove();
+      const picks = Array.from({ length: 7 }, (_, i) => (i === day ? pick : (view.state.field(emojiField)[i] ?? 0)));
+      view.dispatch({ effects: setEmoji.of(picks) });
+      view.state.facet(sectionDay).plan?.emojiPicked?.(picks);
+    }));
+  });
+}
+
 class BarWidget extends WidgetType {
   constructor(
     readonly fields: SectionFields,
@@ -364,6 +440,10 @@ class BarWidget extends WidgetType {
     readonly selected: boolean,
     /** No body is drawn under it: the card ends with the bar. */
     readonly alone: boolean,
+    /** On a week's plan: today's card, a day before it, or another card; `null` on a day. */
+    readonly plan: "today" | "past" | "ahead" | null = null,
+    /** On a week's plan: a day's emoji, in the colour swatch's place. */
+    readonly emoji: string | null = null,
   ) {
     super();
   }
@@ -372,6 +452,8 @@ class BarWidget extends WidgetType {
     return (
       this.title === other.title &&
       this.alone === other.alone &&
+      this.plan === other.plan &&
+      this.emoji === other.emoji &&
       this.status === other.status &&
       this.error === other.error &&
       this.action === other.action &&
@@ -386,7 +468,7 @@ class BarWidget extends WidgetType {
     // measures a block widget without its margins, so a margin would put
     // every click below the bar off by that much.
     const el = document.createElement("div");
-    el.className = ["cm-section-bar", this.selected && "cm-selected", this.alone && "cm-section-alone"].filter(Boolean).join(" ");
+    el.className = ["cm-section-bar", this.selected && "cm-selected", this.alone && "cm-section-alone", this.plan && "cm-section-planned", this.plan === "past" && "cm-section-past"].filter(Boolean).join(" ");
     // The card's colour, for the swatch, the title and the tint.
     el.style.setProperty("--swatch", colorOf(fields));
     const bar = el.appendChild(document.createElement("div"));
@@ -394,11 +476,17 @@ class BarWidget extends WidgetType {
     // The bar's position now: earlier edits may have moved it.
     const toggle = () => toggleHidden(view, view.posAtDOM(el));
 
-    bar.appendChild(button("cm-section-swatch", "", "Change the colour", () => openPalette(view, el, bar)));
+    if (this.emoji) bar.appendChild(button("cm-section-emoji", this.emoji, "Pick the day's emoji", () => openEmojis(view, el, bar)));
+    else bar.appendChild(button("cm-section-swatch", "", "Change the colour", () => openPalette(view, el, bar)));
 
     const title = bar.appendChild(document.createElement("span"));
     title.className = "cm-section-title";
     title.textContent = this.title;
+    if (this.plan === "today") {
+      const today = bar.appendChild(document.createElement("span"));
+      today.className = "cm-section-today";
+      today.textContent = "Today";
+    }
     if (this.status) {
       const status = bar.appendChild(document.createElement("span"));
       status.className = this.error ? "cm-section-state cm-section-error" : "cm-section-state";
@@ -408,6 +496,8 @@ class BarWidget extends WidgetType {
     buttons.className = "cm-section-buttons";
     const refresh = () => view.state.facet(sectionDay).refresh(view, fields.id);
     if (this.action === "retry") buttons.append(button("cm-section-button cm-section-retry", "Retry", "Run the tool again", refresh));
+    // A plan's cards are the page: none is hidden.
+    if (this.plan) return el;
     // A phone has no hover to keep these out of sight, and on every bar they
     // are a lot to look at: there they wait behind one button.
     if (isPhone) {
@@ -752,8 +842,10 @@ type Drawn = {
 function draw(state: EditorState): Drawn {
   const spans = sectionsOf(state);
   const { runs } = state.field(runsField);
-  const { today, noRefresh } = state.facet(sectionDay);
+  const { today, noRefresh, plan } = state.facet(sectionDay);
   const replaced: Range<Decoration>[] = [];
+  // On a week's plan a card whose id is a date is that day's.
+  const planOf = (id: string) => (!plan ? null : !/^\d{4}-\d{2}-\d{2}$/.test(id) ? "ahead" : id === plan.today ? "today" : id < plan.today ? "past" : "ahead");
   const status = (span: SectionSpan) => {
     const run = span.first ? runs.get(span.fields.id) : undefined;
     if (running(state, span)) return "writing…";
@@ -772,7 +864,7 @@ function draw(state: EditorState): Drawn {
     const { from, to } = hiddenRange(spans, index);
     replaced.push(Decoration.replace({ block: true }).range(from, to));
   });
-  if (spans.length) {
+  if (spans.length && !plan) {
     const row = new TopRowWidget(chips, chips.length < spans.length);
     replaced.push(Decoration.widget({ widget: row, block: true, side: -1 }).range(spans[0].from));
   }
@@ -791,7 +883,8 @@ function draw(state: EditorState): Drawn {
     const row = writing ? null : emptyRow(state.doc, span);
     const alone = writing || (span.textEnd <= span.barTo && !row);
     if (row) cards.push(Decoration.line({ class: "cm-section-body cm-section-body-last", attributes: { style: `--swatch: ${color}` } }).range(row.from));
-    const bar = new BarWidget(fields, span.title, status(span), failed(span), action, selected[index] === "1", alone);
+    // The week's own list is "Any day" on every week's page, whatever its heading in the file ("This week", which a page titled Next week made wrong: the developer, 2026-12-27).
+    const bar = new BarWidget(fields, plan && fields.id === "week" ? "Any day" : span.title, status(span), failed(span), action, selected[index] === "1", alone, planOf(fields.id), plan ? dayEmoji(fields.id, state.field(emojiField)) : null);
     replaced.push(Decoration.replace({ widget: bar, block: true }).range(span.from, span.barTo));
     const fold = writing ? null : foldOf(state, span);
     if (!writing) cardLines(state, span, color, cards, fold?.from ?? null);
@@ -811,7 +904,7 @@ function draw(state: EditorState): Drawn {
   const last = spans[spans.length - 1];
   // Below the last card, which ends with its empty row when it has no text.
   const lastRow = last && !isHidden(state, last) && !running(state, last) ? emptyRow(state.doc, last) : null;
-  const divider = last
+  const divider = last && !plan
     ? Decoration.set([Decoration.widget({ widget: new DividerWidget(), block: true, side: 2 }).range(lastRow?.to ?? last.textEnd)])
     : Decoration.none;
   return { replaced: Decoration.set(replaced, true), divider, cards: Decoration.set(cards, true), selected, folded: foldKey(state) };
@@ -831,6 +924,7 @@ const drawnField = StateField.define<Drawn>({
     tr.docChanged ||
     tr.state.field(runsField) !== tr.startState.field(runsField) ||
     tr.state.field(viewField) !== tr.startState.field(viewField) ||
+    tr.state.field(emojiField) !== tr.startState.field(emojiField) ||
     tr.state.field(openedField) !== tr.startState.field(openedField) ||
     tr.state.facet(heldOpen) !== tr.startState.facet(heldOpen) ||
     (tr.selection && (selectedKey(tr.state) !== value.selected || foldKey(tr.state) !== value.folded))
@@ -1097,4 +1191,35 @@ const readableCopy = EditorView.clipboardOutputFilter.of((text) =>
     .join("\n"),
 );
 
-export const sections: Extension = [viewField, openedField, sectionsField, runsField, drawnField, refill, guard, runningGuard, stamp, baselines, heldStamps, readableCopy];
+/**
+ * On a week's plan the cursor never rests on a card's bar. There it was drawn
+ * as a line as tall as the bar and the gap above it, at the card's left edge
+ * (the developer, 2026-12-27: "What's that vertical line"). A click in the
+ * gap, or an arrow onto the bar, goes on to the end of the card's first row; coming
+ * back up from that row, to the end of the card before.
+ */
+/** The end of the first row of the card `span`: after its words, where the cursor shows the row as it is drawn and not its `- [ ]`. */
+const firstRowEnd = (doc: Text, span: SectionSpan) => (span.barTo < doc.length ? doc.lineAt(span.barTo + 1).to : doc.length);
+
+/** Where the cursor is as a week's plan opens: the end of the first card's first row, not its bar (`planCursor`). */
+export function planStart(text: string): number {
+  const doc = Text.of(text.split(/\r\n?|\n/));
+  const first = sectionSpans(doc)[0];
+  return first && first.from === 0 ? firstRowEnd(doc, first) : 0;
+}
+
+const planCursor = EditorState.transactionFilter.of((tr) => {
+  if (!tr.startState.facet(sectionDay).plan || !(tr.selection || tr.docChanged)) return tr;
+  const selection = tr.newSelection;
+  if (selection.ranges.length !== 1) return tr;
+  const { anchor, head, empty } = selection.main;
+  const span = (tr.docChanged ? sectionSpans(tr.newDoc) : sectionsOf(tr.startState)).find((s) => head >= s.from && head <= s.barTo);
+  if (!span) return tr;
+  // A selection's moving end is drawn as a cursor too: dragged or extended onto a bar, it goes on in
+  // the way it was going, over the bar into the card or back to the end of the card before.
+  const back = (empty ? tr.changes.mapPos(tr.startState.selection.main.head) > head : anchor > head) && span.from > 0;
+  const to = back ? span.from - 1 : firstRowEnd(tr.newDoc, span);
+  return [tr, { selection: empty ? { anchor: to } : { anchor, head: to }, sequential: true }];
+});
+
+export const sections: Extension = [viewField, emojiField, planCursor, openedField, sectionsField, runsField, drawnField, refill, guard, runningGuard, stamp, baselines, heldStamps, readableCopy];

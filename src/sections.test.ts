@@ -11,7 +11,7 @@ import { EditorView } from "@codemirror/view";
 import { afterEach, describe, expect, it } from "vitest";
 import type { SectionRun, SectionView } from "./api";
 import { dayLog, entries, fileDate, journalDate, showThreadAt, threadOpen } from "./entries";
-import { SECTION_LINES, heldOpen, applyRun, beginRefresh, foldOf, inputWord, parseSectionMarker, refreshQuestion, sectionDay, sectionMarkerLine, sectionSpans, sections, sectionsOf, toggleHidden } from "./sections";
+import { SECTION_LINES, dayEmoji, followDayEmoji, planStart, heldOpen, applyRun, beginRefresh, foldOf, inputWord, parseSectionMarker, refreshQuestion, sectionDay, sectionMarkerLine, sectionSpans, sections, sectionsOf, toggleHidden } from "./sections";
 
 /** Today's date, so that stamps are plain `HH:MM`. */
 const TODAY = journalDate(new Date(), 0);
@@ -187,7 +187,7 @@ describe("whether a day has sections (the \"Add today's sections\" banner)", () 
 describe("a section with nothing to refresh from", () => {
   it("has no refresh button, while the other plugin sections keep theirs", () => {
     const doc =
-      "<!-- section weekly plugin=weekly-todo filled 07:00 -->\n## Weekly todo\n- [ ] one\n" +
+      "<!-- section weekly plugin=plan filled 07:00 -->\n## Weekly todo\n- [ ] one\n" +
       "<!-- section stream plugin=demo-stream filled 07:00 -->\n## Stream\ntext\n";
     const view = open(doc, true, ["weekly"]);
     const refreshes = [...view.dom.querySelectorAll(".cm-section-button")].filter((b) => b.textContent === "Refresh");
@@ -208,7 +208,7 @@ describe("sections as cards", () => {
   });
 
   it("keep a row to write in when a section is empty, and the divider under it", () => {
-    const doc = "<!-- section weekly plugin=weekly-todo -->\n## This week\n\n<!-- section today -->\n## Today\n\n<!-- entry 09:00 -->\nhi\n";
+    const doc = "<!-- section weekly plugin=plan -->\n## This week\n\n<!-- section today -->\n## Today\n\n<!-- entry 09:00 -->\nhi\n";
     const view = open(doc);
     expect(view.dom.querySelectorAll(".cm-section-body-last")).toHaveLength(2);
     expect(view.dom.querySelectorAll(".cm-section-alone")).toHaveLength(0);
@@ -223,7 +223,7 @@ describe("sections as cards", () => {
   });
 
   it("start an emptied section again with its template's text, and one the template gives none with an empty row", () => {
-    const doc = "<!-- section weekly plugin=weekly-todo -->\n## This week\n- [ ] one\n- [x] two\n<!-- section today -->\n## Today\nplain\n\n<!-- entry 09:00 -->\nhi\n";
+    const doc = "<!-- section weekly plugin=plan -->\n## This week\n- [ ] one\n- [x] two\n<!-- section today -->\n## Today\nplain\n\n<!-- entry 09:00 -->\nhi\n";
     const state = EditorState.create({
       doc,
       extensions: [history(), sections, sectionDay.of({ today: true, noRefresh: [], refresh: () => {}, starts: { weekly: "- [ ] " } }), fileDate.of(TODAY)],
@@ -460,7 +460,7 @@ describe("the pills in a thread's view", () => {
 
 describe("a section longer than it shows", () => {
   const items = (n: number) => Array.from({ length: n }, (_, i) => `- [ ] item ${i + 1}\n`).join("");
-  const doc = `<!-- section weekly plugin=weekly-todo -->\n## Weekly todo\n${items(SECTION_LINES + 3)}<!-- section notes -->\n## Notes\nshort\n<!-- entry 09:00 -->\nlog\n`;
+  const doc = `<!-- section weekly plugin=plan -->\n## Weekly todo\n${items(SECTION_LINES + 3)}<!-- section notes -->\n## Notes\nshort\n<!-- entry 09:00 -->\nlog\n`;
   const more = (view: EditorView) => view.dom.querySelector<HTMLButtonElement>(".cm-section-unfold");
   const folded = (view: EditorView) => sectionsOf(view.state).map((span) => foldOf(view.state, span)?.lines ?? 0);
 
@@ -540,5 +540,94 @@ describe("a marker's inputs", () => {
     expect(foldOf(view.state, sectionsOf(view.state)[0])?.lines).toBe(2);
     type(view, view.state.doc.toString().indexOf("item 1") + 6, "!");
     expect(view.state.doc.line(1).text).toMatch(/^<!-- section week plugin=calendar days=7 lines=4 filled 07:00 edited \d\d:\d\d -->$/);
+  });
+});
+
+describe("a week's plan", () => {
+  // The plan of a week is written as a day's sections are (plan.ts): the week's list, then a section a day, named by its date.
+  const plan =
+    "<!-- section week color=blue -->\n## This week\n- [ ] Book the dentist\n" +
+    "<!-- section 2026-10-18 color=green hidden -->\n## Sunday, Oct 18\n- [x] Tidy the shed\n" +
+    "<!-- section 2026-10-19 color=green -->\n## Monday, Oct 19\n- [ ] Call the plumber\n" +
+    "<!-- section 2026-10-20 color=green -->\n## Tuesday, Oct 20\n- [ ] \n";
+
+  function openPlan(today: string): EditorView {
+    const state = EditorState.create({ doc: plan, extensions: [sections, sectionDay.of({ today: false, noRefresh: [], refresh: () => {}, plan: { today } })] });
+    const view = new EditorView({ state, parent: document.body });
+    views.push(view);
+    return view;
+  }
+  const bars = (view: EditorView) => [...view.dom.querySelectorAll<HTMLElement>(".cm-section-bar")];
+
+  it("marks today's card, dims the days before it, and leaves the week's list and the days ahead plain", () => {
+    const view = openPlan("2026-10-19");
+    expect(bars(view).map((bar) => [bar.querySelector(".cm-section-today")?.textContent ?? "", bar.classList.contains("cm-section-past")])).toEqual([
+      ["", false],
+      ["", true],
+      ["Today", false],
+      ["", false],
+    ]);
+  });
+
+  it("gives each day its weekday's emoji in the dot's place, and leaves the week's list its dot", () => {
+    const view = openPlan("2026-10-19");
+    // 2026-10-18 is a Sunday.
+    expect(bars(view).map((bar) => [bar.querySelector(".cm-section-emoji")?.textContent ?? "", !!bar.querySelector(".cm-section-swatch")])).toEqual([
+      ["", true],
+      ["🛋️", false],
+      ["🫠", false],
+      ["🌮", false],
+    ]);
+    expect([dayEmoji("2026-10-24"), dayEmoji("week"), dayEmoji("2026-13-40")]).toEqual(["🦥", null, null]);
+  });
+
+  it("keeps the cursor off a card's bar: on to its first row, or back to the card before", () => {
+    const view = openPlan("2026-10-19");
+    const [, sunday] = sectionsOf(view.state);
+    const firstRow = (i: number) => view.state.doc.lineAt(sectionsOf(view.state)[i].barTo + 1).to;
+    expect(planStart(plan)).toBe(firstRow(0));
+    // A click in the gap above the card, or an arrow onto its bar.
+    view.dispatch({ selection: { anchor: sunday.from } });
+    expect(view.state.selection.main.head).toBe(firstRow(1));
+    view.dispatch({ selection: { anchor: 0 } });
+    expect(view.state.selection.main.head).toBe(firstRow(0));
+    // Back up from the first row: the end of the card before.
+    view.dispatch({ selection: { anchor: sunday.barTo + 1 } });
+    view.dispatch({ selection: { anchor: sunday.barTo } });
+    expect(view.state.selection.main.head).toBe(sunday.from - 1);
+    // A selection's moving end goes over a bar the way it was going: on into the card, or back out of it.
+    view.dispatch({ selection: { anchor: sunday.from - 3, head: sunday.from } });
+    expect([view.state.selection.main.anchor, view.state.selection.main.head]).toEqual([sunday.from - 3, firstRow(1)]);
+    view.dispatch({ selection: { anchor: firstRow(1), head: sunday.barTo } });
+    expect([view.state.selection.main.anchor, view.state.selection.main.head]).toEqual([firstRow(1), sunday.from - 1]);
+  });
+
+  it("offers a day's three emojis at a tap on its emoji, and keeps the one picked for that weekday", () => {
+    const picked: number[][] = [];
+    const state = EditorState.create({ doc: plan, extensions: [sections, sectionDay.of({ today: false, noRefresh: [], refresh: () => {}, plan: { today: "2026-10-19", emoji: [0, 2, 0, 0, 0, 0, 0], emojiPicked: (picks) => picked.push(picks) } })] });
+    const view = new EditorView({ state, parent: document.body });
+    views.push(view);
+    const emoji = (day: number) => bars(view)[day].querySelector<HTMLElement>(".cm-section-emoji")!;
+    // Monday shows the one picked before.
+    expect([emoji(1).textContent, emoji(2).textContent]).toEqual(["🛋️", "🐌"]);
+    emoji(1).click();
+    const picks = [...bars(view)[1].querySelectorAll<HTMLElement>(".cm-section-emoji-pick")];
+    expect(picks.map((pick) => pick.textContent)).toEqual(["🛋️", "🥞", "😴"]);
+    picks[1].click();
+    expect(emoji(1).textContent).toBe("🥞");
+    expect(picked).toEqual([[1, 2, 0, 0, 0, 0, 0]]);
+    expect(view.state.doc.toString()).toBe(plan);
+    // The preferences, read later, are followed.
+    followDayEmoji(view, [2, 0, 0, 0, 0, 0, 0]);
+    expect([emoji(1).textContent, emoji(2).textContent]).toEqual(["😴", "🫠"]);
+  });
+
+  it("shows every card whole: none folds or hides, and none has a refresh", () => {
+    const view = openPlan("2026-10-19");
+    for (const span of sectionsOf(view.state)) expect(foldOf(view.state, span)).toBeNull();
+    // A day marked hidden in the file still shows its lines on the plan.
+    expect(view.dom.textContent).toContain("Tidy the shed");
+    expect(view.dom.querySelector(".cm-section-top")).toBeNull();
+    expect(view.dom.querySelector("[title^='Refresh'], [title^='Hide']")).toBeNull();
   });
 });

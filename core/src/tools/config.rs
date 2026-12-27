@@ -199,7 +199,7 @@ mod tests {
     const TEMPLATE: &str = "\
 <!-- section a plugin=stocks -->
 ## Markets
-<!-- section b plugin=weekly-todo -->
+<!-- section b plugin=plan -->
 <!-- section c plugin=calendar -->
 <!-- section d plugin=stocks -->
 <!-- section e plugin=no-such-tool -->

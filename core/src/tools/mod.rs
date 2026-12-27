@@ -1,8 +1,9 @@
 //! The tools a template can name, and `Fill`, the contract its sections are
 //! filled by (docs/areas/templates.md, "Tool contract").
 //!
-//! A tool is code the app runs: here the three that fill a section of the
-//! day (`calendar`, `stocks`, `weekly-todo`), built in. They live in the
+//! A tool is code the app runs: here those that fill a section of the
+//! day (`calendar`, `stocks`, `to-read`, and `plan`, which shows the
+//! day's list from the week's plan), built in. They live in the
 //! core, not on the pod with the agent's other tools, because a device
 //! fills today itself when its pod isn't reached. The agent calls the same
 //! code through its own tools (`read_calendar`, `read_markets`,
@@ -34,8 +35,8 @@ pub mod inputs;
 #[cfg(any(debug_assertions, feature = "demo"))]
 mod demo_stream;
 pub mod stocks;
+mod plan;
 mod to_read;
-mod weekly_todo;
 
 /// What a run is given: the day, the tool's settings, and what the
 /// template knows of the section.
@@ -220,7 +221,7 @@ impl fmt::Display for FillError {
 
 #[async_trait]
 pub trait Fill: Send + Sync {
-    /// The name templates use, e.g. `weekly-todo`; also whose secrets a
+    /// The name templates use, e.g. `stocks`; also whose secrets a
     /// run may read.
     fn name(&self) -> &'static str;
 
@@ -278,11 +279,11 @@ pub trait Fill: Send + Sync {
 
 /// Every built-in tool's name, for settings and tests.
 #[cfg(test)]
-pub const NAMES: &[&str] = &["calendar", "stocks", "to-read", "weekly-todo"];
+pub const NAMES: &[&str] = &["calendar", "plan", "stocks", "to-read"];
 
 /// Every built-in tool in this build (`demo-stream` in debug builds only).
 pub fn all() -> Vec<Arc<dyn Fill>> {
-    ["calendar", "demo-stream", "stocks", "to-read", "weekly-todo"].into_iter().filter_map(tool).collect()
+    ["calendar", "demo-stream", "plan", "stocks", "to-read"].into_iter().filter_map(tool).collect()
 }
 
 /// The built-in tool called `name`, if there is one.
@@ -293,7 +294,7 @@ pub fn tool(name: &str) -> Option<Arc<dyn Fill>> {
         "calendar" => Some(Arc::new(calendar::Calendar)),
         "stocks" => Some(Arc::new(stocks::Stocks)),
         "to-read" => Some(Arc::new(to_read::ToRead)),
-        "weekly-todo" => Some(Arc::new(weekly_todo::WeeklyTodo)),
+        "plan" => Some(Arc::new(plan::Plan)),
         _ => None,
     }
 }

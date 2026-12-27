@@ -124,7 +124,7 @@ const READ_ENOUGH: &str = "(You have read as much as one answer may. Answer now 
 /// reminder, a mail's draft written or reworded, and the skill that says
 /// how. In the pod's five days to 2026-11-29, 19 replies that used only
 /// these cost $0.85 on the reasoning model, at fifteen times the price.
-const LIGHT: [&str; 6] = ["remember", "add_reminder", "change_reminder", "list_reminders", "draft_mail", "read_skill"];
+const LIGHT: [&str; 9] = ["remember", "add_reminder", "change_reminder", "list_reminders", "read_week_plan", "add_to_week_plan", "change_week_plan", "draft_mail", "read_skill"];
 const SETTINGS: &str = "agent.json";
 const USAGE: &str = "usage.jsonl";
 /// The web search's provider: its key is `brave.key` in the secrets.

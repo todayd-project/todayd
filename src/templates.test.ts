@@ -15,13 +15,13 @@ import { showProblems, templateLabels, templateMarkers } from "./templates";
 
 const NAMES = new Map([
   ["stocks", "Markets"],
-  ["weekly-todo", "weekly-todo"],
+  ["plan", "plan"],
 ]);
 
 const TEMPLATE = [
   "Notes about this template.",
   "",
-  "<!-- section weekly plugin=weekly-todo -->",
+  "<!-- section weekly plugin=plan -->",
   "## Weekly todo",
   "<!-- section markets plugin=stocks color=teal -->",
   "## Markets",
@@ -41,7 +41,7 @@ describe("template labels", () => {
   it("names each marker's tool, flags unknown tools and lines that aren't markers", () => {
     const { labels, notesEnd } = templateLabels(Text.of(TEMPLATE.split("\n")), NAMES);
     expect(labels).toEqual([
-      { line: 3, text: "filled by weekly-todo", warning: false },
+      { line: 3, text: "filled by plan", warning: false },
       { line: 5, text: "filled by Markets (stocks)", warning: false },
       { line: 7, text: "no tool or skill named no-such-plugin", warning: true },
       { line: 9, text: expect.stringContaining("not read as a section"), warning: true },

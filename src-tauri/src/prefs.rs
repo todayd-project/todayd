@@ -33,6 +33,9 @@ const DAYS_FOLDED: &str = "days_folded";
 const DAYS_SHOWN: &str = "days_shown";
 /// The Notes pane's Recent list folded to its heading (the developer, 2026-12-02).
 const RECENT_FOLDED: &str = "recent_folded";
+/// Which of its three emojis each weekday shows on the week's plan, Sunday
+/// first (the developer, 2026-12-27; `DAY_EMOJI` in `src/sections.ts`).
+const DAY_EMOJI: &str = "day_emoji";
 const DAYS_SHOWN_RANGE: RangeInclusive<u64> = 7..=365;
 const DEFAULT_DAYS_SHOWN: u32 = 21;
 
@@ -88,11 +91,13 @@ pub struct Prefs {
     pub days_shown: u32,
     /// The Notes pane's Recent list is folded to its heading; kept.
     pub recent_folded: bool,
+    /// Which of its three emojis each weekday shows on the week's plan: seven numbers from 0 to 2, Sunday first.
+    pub day_emoji: Vec<u8>,
 }
 
 impl Default for Prefs {
     fn default() -> Self {
-        Self { text_size: DEFAULT_TEXT_SIZE, theme: DEFAULT_THEME.into(), palette: DEFAULT_PALETTE.into(), section_view: SectionView::default(), wake_closed: true, clock_12: false, pane_pinned: true, days_folded: true, days_shown: DEFAULT_DAYS_SHOWN, recent_folded: false }
+        Self { text_size: DEFAULT_TEXT_SIZE, theme: DEFAULT_THEME.into(), palette: DEFAULT_PALETTE.into(), section_view: SectionView::default(), wake_closed: true, clock_12: false, pane_pinned: true, days_folded: true, days_shown: DEFAULT_DAYS_SHOWN, recent_folded: false, day_emoji: vec![0; 7] }
     }
 }
 
@@ -111,6 +116,7 @@ pub fn read(dir: &Path) -> Prefs {
         days_folded: map.get(DAYS_FOLDED).and_then(Value::as_bool).unwrap_or(defaults.days_folded),
         days_shown: map.get(DAYS_SHOWN).and_then(days_shown).unwrap_or(defaults.days_shown),
         recent_folded: map.get(RECENT_FOLDED).and_then(Value::as_bool).unwrap_or(defaults.recent_folded),
+        day_emoji: map.get(DAY_EMOJI).and_then(day_emoji).unwrap_or(defaults.day_emoji),
     }
 }
 
@@ -123,6 +129,7 @@ pub fn set(dir: &Path, key: &str, value: Value) -> Result<Prefs> {
         SECTION_VIEW => section_view(&value).is_some(),
         WAKE_CLOSED | CLOCK_12 | PANE_PINNED | DAYS_FOLDED | RECENT_FOLDED => value.is_boolean(),
         DAYS_SHOWN => days_shown(&value).is_some(),
+        DAY_EMOJI => day_emoji(&value).is_some(),
         _ => return Err(Error::new("invalid", format!("Unknown preference: {key}"))),
     };
     if !valid {
@@ -156,6 +163,11 @@ fn read_map(dir: &Path) -> Map<String, Value> {
 
 fn days_shown(value: &Value) -> Option<u32> {
     value.as_u64().filter(|d| DAYS_SHOWN_RANGE.contains(d)).map(|d| d as u32)
+}
+
+fn day_emoji(value: &Value) -> Option<Vec<u8>> {
+    let picks: Vec<u8> = serde_json::from_value(value.clone()).ok()?;
+    (picks.len() == 7 && picks.iter().all(|pick| *pick < 3)).then_some(picks)
 }
 
 fn text_size(value: &Value) -> Option<u32> {
@@ -199,7 +211,11 @@ mod tests {
         let dir = TempDir::new().unwrap();
         set_value(dir.path(), "last_journal", json!("/home/me/My Journal")).unwrap();
         let prefs = set(dir.path(), THEME, json!("light")).unwrap();
-        assert_eq!(prefs, Prefs { text_size: 16, theme: "light".into(), palette: "paper".into(), section_view: SectionView::default(), wake_closed: true, clock_12: false, pane_pinned: true, days_folded: true, days_shown: 21, recent_folded: false });
+        assert_eq!(prefs, Prefs { text_size: 16, theme: "light".into(), palette: "paper".into(), section_view: SectionView::default(), wake_closed: true, clock_12: false, pane_pinned: true, days_folded: true, days_shown: 21, recent_folded: false, day_emoji: vec![0; 7] });
+        // A weekday's emoji is one of its three.
+        assert_eq!(set(dir.path(), DAY_EMOJI, json!([0, 2, 1, 0, 0, 0, 1])).unwrap().day_emoji, [0, 2, 1, 0, 0, 0, 1]);
+        assert!(set(dir.path(), DAY_EMOJI, json!([0, 3, 0, 0, 0, 0, 0])).is_err());
+        assert!(set(dir.path(), DAY_EMOJI, json!([0, 1])).is_err());
         assert!(set(dir.path(), CLOCK_12, json!(true)).unwrap().clock_12);
         assert_eq!(set(dir.path(), PALETTE, json!("dusk")).unwrap().palette, "dusk");
         assert!(set(dir.path(), PALETTE, json!("neon")).is_err());

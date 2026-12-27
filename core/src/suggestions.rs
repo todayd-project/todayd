@@ -23,7 +23,7 @@ pub const MAX_NEW: usize = 8_000;
 
 /// The sections whose text is mine to write, by tool: those with none
 /// are headings I write under.
-const MY_SECTIONS: &[&str] = &["weekly-todo"];
+const MY_SECTIONS: &[&str] = &["plan"];
 
 /// A change suggested to my text.
 #[derive(Debug, Clone)]
@@ -67,7 +67,7 @@ struct Place<'a> {
 /// whose entry's marker line is `thread` (empty for none): the post's
 /// marker line, the lines it covers in its text, and the suggestion; or
 /// why there is none. My text anywhere on the day is in reach: my entries
-/// and replies, and the sections I write (no tool, or the weekly todo);
+/// and replies, and the sections I write (no tool, or the day's list from the plan);
 /// not an agent's posts, nor a section its tool writes. The text is looked
 /// for in the thread first, then in the whole of the day.
 pub fn edit(day: &str, thread: &str, old: &str, new: &str) -> Result<Edit, String> {
@@ -279,7 +279,7 @@ pub fn carry(root: &Path, file: &str, id: &str, before: &str, after: &str) -> io
 mod tests {
     use super::*;
 
-    const DAY: &str = "<!-- section weekly plugin=weekly-todo -->\n## This week\n- [ ] taxes\n- [ ] call the bank\n\n<!-- section market plugin=stocks -->\n## Market\nNVDA up 3%.\n\n<!-- section notes -->\n## Notes\nBuy milk.\n\n<!-- entry 09:00 -->\nFirst line of mine.\nA rambling second line, which goes on.\n<!-- reply 09:05 by a1 -->\nThe agent's words.\n<!-- reply 09:06 -->\n// tighten the second line\n\n<!-- entry 10:00 -->\nAnother entry.\nFirst line of mine.\n\n<!-- entry 11:00 by a1 \"Iris\" -->\nIris posted this.\n";
+    const DAY: &str = "<!-- section today plugin=plan -->\n## Today\n- [ ] taxes\n- [ ] call the bank\n\n<!-- section market plugin=stocks -->\n## Market\nNVDA up 3%.\n\n<!-- section notes -->\n## Notes\nBuy milk.\n\n<!-- entry 09:00 -->\nFirst line of mine.\nA rambling second line, which goes on.\n<!-- reply 09:05 by a1 -->\nThe agent's words.\n<!-- reply 09:06 -->\n// tighten the second line\n\n<!-- entry 10:00 -->\nAnother entry.\nFirst line of mine.\n\n<!-- entry 11:00 by a1 \"Iris\" -->\nIris posted this.\n";
     const THREAD: &str = "<!-- entry 09:00 -->";
 
     fn edit(old: &str, new: &str) -> Result<Edit, String> {
@@ -295,11 +295,11 @@ mod tests {
 
     #[test]
     fn my_text_anywhere_on_today_is_in_reach() {
-        // Another entry, and my sections: the weekly todo, and one with no tool.
+        // Another entry, and my sections: the day's list from the plan, and one with no tool.
         let other = edit("Another entry.", "Another one.").unwrap().conflict;
         assert_eq!((other.block.as_str(), other.kept.as_str()), ("<!-- entry 10:00 -->", "Another entry.\n"));
         let todo = edit("- [ ] taxes", "- [x] taxes").unwrap().conflict;
-        assert_eq!((todo.block.as_str(), todo.kept.as_str(), todo.other.as_str()), ("<!-- section weekly plugin=weekly-todo -->", "- [ ] taxes\n", "- [x] taxes\n"));
+        assert_eq!((todo.block.as_str(), todo.kept.as_str(), todo.other.as_str()), ("<!-- section today plugin=plan -->", "- [ ] taxes\n", "- [x] taxes\n"));
         assert_eq!(merge::locate(DAY, &todo.block, &todo.kept), DAY.find("- [ ] taxes"));
         let added = edit("- [ ] call the bank", "- [ ] call the bank\n- [ ] call mom").unwrap().conflict;
         assert_eq!(added.other, "- [ ] call the bank\n- [ ] call mom\n");

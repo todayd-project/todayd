@@ -64,7 +64,7 @@ use crate::{
 };
 
 /// The tool guides, in the order the agent's prompt lists them.
-const GUIDES: [&str; 22] = [
+const GUIDES: [&str; 23] = [
     include_str!("../guides/earlier-days.md"),
     include_str!("../guides/search-notes.md"),
     include_str!("../guides/calendar.md"),
@@ -86,6 +86,7 @@ const GUIDES: [&str; 22] = [
     include_str!("../guides/web.md"),
     include_str!("../guides/python.md"),
     include_str!("../guides/workflows.md"),
+    include_str!("../guides/plan.md"),
     // Last, so the prompt's list before it stays as it was (the cache's prefix).
     include_str!("../guides/tour.md"),
 ];
@@ -505,7 +506,7 @@ mod tests {
     #[test]
     fn the_built_in_guides_and_skills_read() {
         let of = |kind| all().iter().filter(|s| s.kind == kind).map(|s| s.name.as_str()).collect::<Vec<_>>();
-        assert_eq!(of(Kind::Guide), ["earlier-days", "search-notes", "calendar", "markets", "mail", "edit-text", "post", "reminders", "jobs", "memory", "notes", "templates", "skills", "delete-posts", "photos", "files", "day-subtitle", "addendum", "tour"]);
+        assert_eq!(of(Kind::Guide), ["earlier-days", "search-notes", "calendar", "markets", "mail", "edit-text", "post", "reminders", "jobs", "memory", "notes", "templates", "skills", "delete-posts", "photos", "files", "day-subtitle", "addendum", "plan", "tour"]);
         assert_eq!(of(Kind::Switch), ["web", "python", "workflows"]);
         assert_eq!(of(Kind::Skill), ["research", "yesterday"]);
         for skill in all() {
@@ -522,7 +523,7 @@ mod tests {
     fn every_guide_and_skill_says_where_it_works() {
         let of = |mode| all().iter().filter(|s| s.mode() == mode).map(|s| s.name.as_str()).collect::<Vec<_>>();
         assert_eq!(of(Mode::Both), ["earlier-days", "search-notes", "calendar", "markets", "edit-text", "post", "memory", "notes", "templates", "skills", "delete-posts", "photos", "day-subtitle", "addendum", "web", "python", "workflows"]);
-        assert_eq!(of(Mode::Pod), ["mail", "reminders", "jobs", "files", "tour", "research", "yesterday"]);
+        assert_eq!(of(Mode::Pod), ["mail", "reminders", "jobs", "files", "plan", "tour", "research", "yesterday"]);
         for skill in all() {
             match skill.mode() {
                 // Work with no tool of ours is said in words: the web's, which the program does itself.

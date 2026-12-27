@@ -282,7 +282,7 @@ mod tests {
     #[test]
     fn finds_the_marker() {
         let day = "<!-- subtitle Quiet rain -->\n\
-                   <!-- section weekly plugin=weekly-todo -->\n\
+                   <!-- section weekly plugin=plan -->\n\
                    ## This week\n\
                    - [ ] taxes\n\
                    \n\

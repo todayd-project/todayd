@@ -36,12 +36,16 @@
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
-        android:label="@string/app_name"
+        android:label="${appLabel}"
         android:theme="@style/Theme.todayd"
         android:usesCleartextTraffic="${usesCleartextTraffic}">
+        <!-- Upright only on a phone, as on an iPhone (project.yml): the pages are made for a tall screen.
+             Android 16 leaves this out on large screens (a tablet, a fold's inner screen), which turn
+             as an iPad does. -->
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
             android:launchMode="singleTask"
+            android:screenOrientation="portrait"
             android:label="@string/main_activity_title"
             android:name=".MainActivity"
             android:exported="true">

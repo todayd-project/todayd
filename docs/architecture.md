@@ -19,6 +19,7 @@ How the code is organised and the rules that hold everywhere. Each area has its 
 | Journals and pods in settings: future work, the screen and choices | `areas/journals.md` (stories: `epics/done/pods-and-journals.md`) | not built |
 | Android: what differs on the phone, release builds, driving the phone for a check | `areas/android.md` (history: `epics/done/android.md`) | `src-tauri/gen/android/`, `device.ts`, `#[cfg(desktop)]` in `src-tauri/`, `scripts/android-release.sh` |
 | Sync between a device and the pod: every case, merging, today on the pod, secrets | `areas/sync.md` (history: `epics/done/pod-sync.md`) | `core/src/sync/` (secrets: `sync/secrets.rs`), `core/src/merge.rs`, `core/src/textdiff.rs`, `src-tauri/src/pod.rs`, `PodSettings` in `Settings.tsx`, `takeIn` in `App.tsx`, `src/conflicts.ts` |
+| The week's plan: a page per calendar week, its lists on today, the agent's tools | `areas/plan.md` | `core/src/plans.rs`, `core/src/tools/plan.rs`, `src/plan.ts`, `src/PlanHeader.tsx`, `pod/src/agent/tools/plan.rs` |
 | Reminders: the lists, the tab and list view, the agent's skill, posting when due | `areas/reminders.md` (stories: `epics/done/reminders.md`) | `core/src/reminders.rs`, `src/reminders.ts`, `pod/src/agent/tools/reminders.rs`, `pod/src/agent/due.rs` |
 | Notes (topics until 2026-11-28, in the code until 2026-11-30): a document per subject, logs added to it, its page and the threads under it | `areas/notes.md` (stories: `epics/done/topics.md`) | `core/src/notes.rs`, `core/src/edits.rs` (a change as operations on a document's parts), `pod/src/agent/notes.rs`, `src/NoteList.tsx`, `openNote` in `App.tsx` |
 | Indexes: many notes organized by index files, the pane as the top one, the filter, the agent filing | `areas/indexes.md` (stories: `epics/done/topic-indexes.md`) | `core/src/indexes.rs`, the index methods of `core/src/journal.rs`, `NoteList` and `NoteFiled` in `src/NoteList.tsx`, the graph in `src/NoteGraph.tsx`, `pod/src/agent/tools/indexes.rs` |
@@ -55,10 +56,11 @@ core/src/
   template.rs daily templates in `.todayd/templates/`: list, load and check, create + unit tests
   runner.rs  fills sections: creates today from the template, runs each section's tool or skill, emits run events, writes results into day files + unit tests
   secrets.rs secrets (the calendar's addresses) in a `secrets.json` in a folder the caller names, owner-only + unit tests
+  plans.rs   the week's plan in `plans/`: a plan's sections, a list or a line changed, and what a change of the plan or of today means for the other + unit tests
   reminders.rs reminder lists in `reminders/`: a reminder's bullet, its place in the list, ticking, and the merge of two versions + unit tests
   memory.rs  the agent's memory files in `memory/` (About me, Memories, Facts): a memory's bullet and source link, the limits, and the merge of two versions + unit tests
   registry.rs the journals this device has opened (`journals.json` in the config folder): id and folder + unit tests
-  tools/     the tools a template names (`calendar`, `stocks`, `weekly-todo`), their settings, the inputs a section's marker gives them (`inputs.rs`), and `Fill`, the contract a section is filled by (input, sink, errors)
+  tools/     the tools a template names (`calendar`, `stocks`, and `plan`, which shows the day's list from the week's plan), their settings, the inputs a section's marker gives them (`inputs.rs`), and `Fill`, the contract a section is filled by (input, sink, errors)
   skills.rs  the agent's tool guides (`core/guides/`) and skills (`core/skills/`, and a journal's own in its `skills/`): the files, which are on, a skill's stand-in on a device + unit tests
   sync/      sync with the pod: which paths sync and scanning (`paths.rs`), the plan per file (`plan.rs`), the HTTP and WebSocket client, the state file keyed by the journal's id (`state.rs`), this device's pods and tokens (`pods.rs`), the live loop and folder watcher (`live.rs`), `run` + unit tests
   merge.rs    three-way merge of a synced text file (a day by sections and entries), and the conflicts files in `.todayd/conflicts/` + unit tests

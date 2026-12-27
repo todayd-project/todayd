@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { ArrowLeft, BellDot, BookOpen, Bookmark, Brain, Calendar, History, LoaderCircle, Search as SearchIcon, X } from "lucide-react";
-import { api, isApiError, onMeaningStatus, onSearchReady, type ArticleFound, type FactFound, type MeaningNudge, type ReminderFound, type SearchOnly, type SearchPiece, type SearchResult, type SearchResults, type SearchShown, type NoteFound } from "./api";
+import { ArrowLeft, BellDot, BookOpen, Bookmark, Brain, Calendar, History, LoaderCircle, Search as SearchIcon, Signpost, X } from "lucide-react";
+import { api, isApiError, onMeaningStatus, onSearchReady, type ArticleFound, type FactFound, type MeaningNudge, type PlanFound, type ReminderFound, type SearchOnly, type SearchPiece, type SearchResult, type SearchResults, type SearchShown, type NoteFound } from "./api";
 import { asksForArticles } from "./articles";
 import { isPhone } from "./device";
 import { MEMORY_HOLDS, memoryAsked, type MemoryFile } from "./memory";
@@ -66,11 +66,11 @@ const SUGGESTED = 3;
  * the days and their "more"); then the days, their raw material; the
  * reminders done last. The days alone show them all.
  */
-const FIRST = { facts: 3, notes: 3, reminders: 3, days: 5, articles: 3, done: 3 } as const;
+const FIRST = { facts: 3, notes: 3, reminders: 3, plans: 3, days: 5, articles: 3, done: 3 } as const;
 type Group = keyof typeof FIRST;
 
 /** A result as a row of the list, whatever its kind. */
-type Row = { kind: "fact"; fact: FactFound } | { kind: "note"; note: NoteFound } | { kind: "day"; day: SearchResult } | { kind: "reminder"; reminder: ReminderFound } | { kind: "article"; article: ArticleFound } | { kind: "page"; page: Page };
+type Row = { kind: "fact"; fact: FactFound } | { kind: "note"; note: NoteFound } | { kind: "day"; day: SearchResult } | { kind: "reminder"; reminder: ReminderFound } | { kind: "plan"; plan: PlanFound } | { kind: "article"; article: ArticleFound } | { kind: "page"; page: Page };
 
 /** A page found by its name, not by what it says: the list of articles, or one of the agent's memory files. */
 type Page = "articles" | MemoryFile;
@@ -105,26 +105,28 @@ function daysOf(found: SearchResult[]): SearchResult[] {
 }
 
 /** The rows the results show, by group, with the groups not unfolded cut to their first few; `total` is each group's count uncut. */
-function rowsOf(r: { found: SearchResult[]; notes?: NoteFound[]; reminders?: ReminderFound[]; facts?: FactFound[]; articles?: ArticleFound[] }, unfolded: Set<Group>, late: Late = NONE_LATE) {
+function rowsOf(r: { found: SearchResult[]; notes?: NoteFound[]; reminders?: ReminderFound[]; plans?: PlanFound[]; facts?: FactFound[]; articles?: ArticleFound[] }, unfolded: Set<Group>, late: Late = NONE_LATE) {
   const notes = r.notes ?? [];
   const reminders = (r.reminders ?? []).filter((x) => !x.done);
   const done = (r.reminders ?? []).filter((x) => x.done);
   const facts = r.facts ?? [];
+  const plans = r.plans ?? [];
   const articles = r.articles ?? [];
   // Articles alone (their chip) are one list, not a group among others.
-  const grouped = notes.length > 0 || reminders.length > 0 || done.length > 0 || facts.length > 0 || (articles.length > 0 && r.found.length > 0);
+  const grouped = notes.length > 0 || reminders.length > 0 || done.length > 0 || plans.length > 0 || facts.length > 0 || (articles.length > 0 && r.found.length > 0);
   const first = <T,>(items: T[], group: Group) => (grouped && !unfolded.has(group) ? items.slice(0, FIRST[group]) : items);
   return {
     grouped,
     facts: first(facts, "facts"),
     notes: first(notes, "notes"),
     reminders: first(reminders, "reminders"),
+    plans: first(plans, "plans"),
     days: first(grouped ? daysOf(r.found) : r.found, "days"),
     // A stranger's writing, after my own (the developer, 2026-12-05: an article ranks below my notes and days).
     articles: first(articles, "articles"),
     done: first(done, "done"),
     late: [...late.notes.map((note): Row => ({ kind: "note", note })), ...late.days.map((day): Row => ({ kind: "day", day }))],
-    total: { facts: facts.length, notes: notes.length, reminders: reminders.length, days: r.found.length, articles: articles.length, done: done.length },
+    total: { facts: facts.length, notes: notes.length, reminders: reminders.length, plans: plans.length, days: r.found.length, articles: articles.length, done: done.length },
   };
 }
 
@@ -136,6 +138,7 @@ function listOf(shown: ReturnType<typeof rowsOf>, pages: Page[]): Row[] {
     ...shown.facts.map((fact): Row => ({ kind: "fact", fact })),
     ...shown.notes.map((note): Row => ({ kind: "note", note })),
     ...shown.reminders.map((reminder): Row => ({ kind: "reminder", reminder })),
+    ...shown.plans.map((plan): Row => ({ kind: "plan", plan })),
     ...shown.days.map((day): Row => ({ kind: "day", day })),
     ...shown.articles.map((article): Row => ({ kind: "article", article })),
     ...shown.done.map((reminder): Row => ({ kind: "reminder", reminder })),
@@ -152,6 +155,7 @@ const TYPES: { only: SearchOnly | null; label: string }[] = [
   { only: "days", label: "Days" },
   { only: "notes", label: "Notes" },
   { only: "reminders", label: "Reminders" },
+  { only: "plan", label: "Plan" },
   { only: "links", label: "Links" },
   { only: "images", label: "Images" },
   { only: "articles", label: "Articles" },
@@ -174,6 +178,8 @@ type Props = {
   onShowNote: (found: NoteFound, words: string, go: boolean) => void;
   /** Shows a reminder found: its list, the reminder flashed. */
   onShowReminder: (found: ReminderFound, go: boolean) => void;
+  /** Shows a row of a week's plan found: the plan, on its week. */
+  onShowPlan: (found: PlanFound, go: boolean) => void;
   /** Shows a fact found: the Facts file, at its line. */
   onShowFact: (found: FactFound, go: boolean) => void;
   /** Shows an article found: in the reader (docs/epics/reader.md). */
@@ -211,7 +217,7 @@ type Props = {
  * is empty, and those that start as typed are suggested over the results
  * (Tab takes the first); a search is remembered when a result is opened.
  */
-export function Search({ focus, onShow, onShowNote, onShowReminder, onShowFact, onShowArticle, onArticles, onShowMemory, agent = "the agent", onOpenLink, onAskToday, onMeaningSettings, onClose, onError }: Props) {
+export function Search({ focus, onShow, onShowNote, onShowReminder, onShowPlan, onShowFact, onShowArticle, onArticles, onShowMemory, agent = "the agent", onOpenLink, onAskToday, onMeaningSettings, onClose, onError }: Props) {
   const [query, setQuery] = useState("");
   /** The type picked, or all; a ref too, for the `search-ready` listener. */
   const [only, setOnly] = useState<SearchOnly | null>(null);
@@ -221,6 +227,7 @@ export function Search({ focus, onShow, onShowNote, onShowReminder, onShowFact, 
   /** Notes' sections and reminders found (TOP-7). */
   const [notes, setNotes] = useState<NoteFound[]>([]);
   const [reminders, setReminders] = useState<ReminderFound[]>([]);
+  const [plans, setPlans] = useState<PlanFound[]>([]);
   const [facts, setFacts] = useState<FactFound[]>([]);
   const [articles, setArticles] = useState<ArticleFound[]>([]);
   /** The groups whose "more" was picked. */
@@ -385,6 +392,8 @@ export function Search({ focus, onShow, onShowNote, onShowReminder, onShowFact, 
           setResults(r.found);
           setNotes([]);
           setReminders([]);
+      setPlans([]);
+          setPlans([]);
           setFacts([]);
           setArticles(r.articles ?? []);
           setSearched("");
@@ -401,6 +410,7 @@ export function Search({ focus, onShow, onShowNote, onShowReminder, onShowFact, 
       setResults([]);
       setNotes([]);
       setReminders([]);
+      setPlans([]);
       setFacts([]);
       setArticles([]);
       setSearched("");
@@ -415,6 +425,7 @@ export function Search({ focus, onShow, onShowNote, onShowReminder, onShowFact, 
       setResults([]);
       setNotes([]);
       setReminders([]);
+      setPlans([]);
       setFacts([]);
       setArticles([]);
       setLate(NONE_LATE);
@@ -427,11 +438,12 @@ export function Search({ focus, onShow, onShowNote, onShowReminder, onShowFact, 
     const removed = undated.current;
     const dates = !(removed && text.toLowerCase().includes(removed.toLowerCase()));
     if (dates) undated.current = null;
-    const apply = ({ ready, found, notes, reminders, facts, articles, when, words }: SearchResults, byMeaning: boolean) => {
+    const apply = ({ ready, found, notes, reminders, plans, facts, articles, when, words }: SearchResults, byMeaning: boolean) => {
       setReady(ready);
       setResults(found);
       setNotes(notes ?? []);
       setReminders(reminders ?? []);
+      setPlans(plans ?? []);
       setFacts(facts ?? []);
       setArticles(articles ?? []);
       setUnfolded(new Set());
@@ -585,15 +597,16 @@ export function Search({ focus, onShow, onShowNote, onShowReminder, onShowFact, 
 
   /** The box holds what the results are for: they show. Typed since: the suggestions show in their place, until Enter. */
   const fresh = query.trim() === searched.trim();
-  const shown = fresh ? rowsOf({ found: results, notes, reminders, facts, articles }, unfolded, late) : rowsOf({ found: [] }, unfolded);
+  const shown = fresh ? rowsOf({ found: results, notes, reminders, plans, facts, articles }, unfolded, late) : rowsOf({ found: [] }, unfolded);
   /** The search is for a page itself ("articles", "reading list", "about me", "memory"): its row comes first (the developer, 2026-12-05 and 12-07). */
   const pages = only === null && fresh ? pagesAsked(searched) : [];
   const list = listOf(shown, pages);
   /** Where each group starts in `list`. */
-  const at = { facts: pages.length, notes: 0, reminders: 0, days: 0, articles: 0, done: 0, late: 0 };
+  const at = { facts: pages.length, notes: 0, reminders: 0, plans: 0, days: 0, articles: 0, done: 0, late: 0 };
   at.notes = at.facts + shown.facts.length;
   at.reminders = at.notes + shown.notes.length;
-  at.days = at.reminders + shown.reminders.length;
+  at.plans = at.reminders + shown.reminders.length;
+  at.days = at.plans + shown.plans.length;
   at.articles = at.days + shown.days.length;
   at.done = at.articles + shown.articles.length;
   at.late = at.done + shown.done.length;
@@ -607,6 +620,18 @@ export function Search({ focus, onShow, onShowNote, onShowReminder, onShowFact, 
         {r.done && <span className="ml-auto shrink-0 italic">done</span>}
       </div>
       <Snippet pieces={r.snippet} />
+    </ResultButton>
+  );
+
+  /** A row of a week's plan; `i` is its place in `list`. */
+  const planRow = (p: PlanFound, i: number) => (
+    <ResultButton key={`plan ${p.week} ${p.day ?? ""} ${p.line}`} selected={i === selected} onShow={(go) => show(i, go)}>
+      <div className="flex items-center gap-1.5 text-xs text-muted">
+        <Signpost size={12} className="shrink-0" />
+        <span className="truncate">{p.label}</span>
+        {p.done && <span className="ml-auto shrink-0 italic">done</span>}
+      </div>
+      <Snippet pieces={p.snippet} />
     </ResultButton>
   );
 
@@ -678,6 +703,7 @@ export function Search({ focus, onShow, onShowNote, onShowReminder, onShowFact, 
     else if (row.kind === "article") onShowArticle(row.article, go);
     else if (row.kind === "note") onShowNote(row.note, row.note.related ? "" : words, go);
     else if (row.kind === "reminder") onShowReminder(row.reminder, go);
+    else if (row.kind === "plan") onShowPlan(row.plan, go);
     else onShow(row.day, words, go);
   }
 
@@ -963,6 +989,9 @@ export function Search({ focus, onShow, onShowNote, onShowReminder, onShowFact, 
         {shown.reminders.length > 0 && <GroupHeading>Reminders</GroupHeading>}
         {shown.reminders.map((r, j) => reminderRow(r, at.reminders + j))}
         <More group="reminders" total={shown.total.reminders} shown={shown.reminders.length} onUnfold={unfold} />
+        {shown.plans.length > 0 && <GroupHeading>Plan</GroupHeading>}
+        {shown.plans.map((p, j) => planRow(p, at.plans + j))}
+        <More group="plans" total={shown.total.plans} shown={shown.plans.length} onUnfold={unfold} />
         {shown.grouped && shown.days.length > 0 && <GroupHeading>Days</GroupHeading>}
         {shown.days.map((result, j) => {
           const i = at.days + j;

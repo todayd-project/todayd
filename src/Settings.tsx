@@ -829,7 +829,7 @@ function DayRules(props: {
           ))}
         </select>
       </label>
-      <p className="mt-1.5 text-xs text-muted">For the day list's weeks and This week's list.</p>
+      <p className="mt-1.5 text-xs text-muted">For the day list's weeks and the week's plan.</p>
       {/* The daily template, once a section of its own: with the day's start and the week's, it is how a day is set up (the developer, 2026-11-12). */}
       <label className="mt-4 flex items-center gap-3">
         <span className="flex-1 shrink-0">New days start with</span>

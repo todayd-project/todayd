@@ -6,7 +6,8 @@
 //! everything under `.todayd/` and `attachments/`, the reminder lists,
 //! `.md` files right in `reminders/`, the agent's memory files in
 //! `memory/` (memory.rs), and the notes, `.md` files right in `notes/`
-//! with each one's threads in its folder (notes.rs). Paths are relative to
+//! with each one's threads in its folder (notes.rs), and the weeks' plans,
+//! `plans/YYYY-MM-DD.md` (plans.rs). Paths are relative to
 //! the journal, with `/` between parts. Hidden files and folders (the app's
 //! temp files among them) don't sync, nor do symlinks, which an atomic
 //! write would replace with a regular file.
@@ -49,8 +50,9 @@ pub fn check(path: &str) -> Result<(), &'static str> {
         (crate::notes::FOLDER, 1) if crate::notes::name_of(path).is_some() => Ok(()),
         (crate::notes::FOLDER, 2) if crate::notes::is_note_file(path) => Ok(()),
         (crate::articles::FOLDER, 1) if crate::articles::name_of(path).is_some() => Ok(()),
+        (crate::plans::FOLDER, 1) if crate::plans::week_of(path).is_some() => Ok(()),
         (name, 0) if name.strip_suffix(".md").is_some_and(|stem| journal::parse_date(stem).is_ok()) => Ok(()),
-        _ => Err("Only days, attachments, reminder lists, jobs, memory files, skills, notes, articles, .todayd.json and .todayd/ sync"),
+        _ => Err("Only days, attachments, reminder lists, jobs, memory files, skills, notes, articles, plans, .todayd.json and .todayd/ sync"),
     }
 }
 
@@ -114,7 +116,7 @@ pub fn scan(root: &Path) -> io::Result<Vec<Found>> {
             continue;
         };
         let kind = item.file_type()?;
-        if kind.is_dir() && (name == ".todayd" || name == "attachments" || name == crate::reminders::FOLDER || name == crate::reminders::JOBS_FOLDER || name == crate::memory::FOLDER || name == crate::skills::FOLDER || name == crate::notes::FOLDER || name == crate::articles::FOLDER) {
+        if kind.is_dir() && (name == ".todayd" || name == "attachments" || name == crate::reminders::FOLDER || name == crate::reminders::JOBS_FOLDER || name == crate::memory::FOLDER || name == crate::skills::FOLDER || name == crate::notes::FOLDER || name == crate::articles::FOLDER || name == crate::plans::FOLDER) {
             walk(&item.path(), &name, &mut found);
         } else if kind.is_file() && check(&name).is_ok() {
             push(&mut found, item.path(), name);
@@ -177,6 +179,7 @@ mod tests {
             "memory/Memories.md",
             "memory/Facts.md",
             "articles/The Second Look of Getting Everything Right.md",
+            "plans/2026-10-18.md",
         ] {
             assert_eq!(check(ok), Ok(()), "{ok}");
         }
@@ -208,6 +211,8 @@ mod tests {
             "memory/Other.md",
             "memory/a/Memories.md",
             "articles/a/b.md",
+            "plans/notes.md",
+            "plans/2026/2026-10-18.md",
             "articles/a.html",
             "articles/.a.md",
         ] {
@@ -243,6 +248,8 @@ mod tests {
             "jobs/Other.md",
             "articles/An essay.md",
             "articles/page.html",
+            "plans/2026-10-18.md",
+            "plans/draft.md",
         ] {
             write(p);
         }
@@ -252,7 +259,7 @@ mod tests {
             std::os::unix::fs::symlink(root.join("sub"), root.join("attachments/linked")).unwrap();
         }
         let paths: Vec<String> = scan(root).unwrap().into_iter().map(|f| f.path).collect();
-        assert_eq!(paths, [".todayd.json", ".todayd/templates/demo.md", "2026-10-24.md", "articles/An essay.md", "attachments/2026-10-18/a.png", "jobs/Jobs.md", "memory/Memories.md", "reminders/Reminders.md"]);
+        assert_eq!(paths, [".todayd.json", ".todayd/templates/demo.md", "2026-10-24.md", "articles/An essay.md", "attachments/2026-10-18/a.png", "jobs/Jobs.md", "memory/Memories.md", "plans/2026-10-18.md", "reminders/Reminders.md"]);
     }
 
     #[cfg(unix)]

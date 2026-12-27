@@ -311,6 +311,17 @@ pub fn merge(path: &str, base: &str, kept: &str, other: &str) -> Merged {
             let text = crate::memory::merge(base, kept, other, |b, k, o| merge_lines(b, k, o, "", &mut conflicts));
             Merged { text, conflicts }
         }
+        // A week's plan line by line; one made on two devices before
+        // either synced started on both from a new plan, not from nothing.
+        None if crate::plans::week_of(path).is_some() => {
+            let started = match crate::plans::week_of(path).and_then(|week| week.parse().ok()) {
+                Some(first) if base.is_empty() => crate::plans::skeleton(first),
+                _ => base.to_owned(),
+            };
+            let mut conflicts = Vec::new();
+            let text = merge_lines(&started, kept, other, "", &mut conflicts);
+            Merged { text, conflicts }
+        }
         None => {
             // The top index made on two devices before either synced: both
             // started from a new index, not from nothing, so its front
@@ -340,6 +351,8 @@ pub fn merges_without_base(path: &str) -> bool {
     is_day(path) || crate::reminders::list_name(path).is_some() || crate::memory::file_of(path).is_some() || crate::notes::threads_of(path).is_some()
         // The top index, written by each device with its first row (indexes.rs).
         || crate::notes::name_of(path) == Some(crate::indexes::TOP)
+        // A week's plan, which each device starts from the same new plan (plans.rs).
+        || crate::plans::week_of(path).is_some()
 }
 
 /// The date a day file is named after.
@@ -968,9 +981,9 @@ mine, longer
     fn a_run_finished_on_the_pod_and_in_an_editor_is_written_once() {
         // The pod wrote its run's result into the day while a device's
         // editor applied the same result from the run's events (SYNC-6).
-        let base = "<!-- section todo plugin=weekly-todo pending -->\n## Todo\n<!-- entry 09:00 -->\nhi\n";
-        let kept = "<!-- section todo plugin=weekly-todo filled 09:01 -->\n## Todo\n- [ ] a\n- [ ] b\n<!-- entry 09:00 -->\nhi\n";
-        let other = "<!-- section todo plugin=weekly-todo filled 09:02 -->\n## Todo\n- [ ] a\n- [ ] b\n<!-- entry 09:00 -->\nhi\n";
+        let base = "<!-- section todo plugin=plan pending -->\n## Todo\n<!-- entry 09:00 -->\nhi\n";
+        let kept = "<!-- section todo plugin=plan filled 09:01 -->\n## Todo\n- [ ] a\n- [ ] b\n<!-- entry 09:00 -->\nhi\n";
+        let other = "<!-- section todo plugin=plan filled 09:02 -->\n## Todo\n- [ ] a\n- [ ] b\n<!-- entry 09:00 -->\nhi\n";
         let merged = day("", base, kept, other);
         assert!(merged.conflicts.is_empty());
         assert_eq!(merged.text.matches("- [ ] a").count(), 1, "{}", merged.text);

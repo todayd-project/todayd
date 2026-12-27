@@ -24,6 +24,12 @@ export const LOCAL_BUILT_IN: Ability[] = [
     note: "A section with no tool is yours to write under. Calendar and Markets fill sections too: they are under Connections.",
   },
   {
+    name: "plan",
+    title: "Plan",
+    fills: "Today's list, from your week's plan.",
+    note: "Reading and changing the plan when you ask needs a pod.",
+  },
+  {
     name: "notes",
     title: "Notes",
     reads: "your notes and indexes, and their documents.",

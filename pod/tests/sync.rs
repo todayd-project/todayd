@@ -470,7 +470,7 @@ async fn with_template(pod: &PodFixture, computers: &mut [&mut Computer]) {
     fs::write(root.join(".todayd.json"), pod.settings(r#""template": "day""#)).unwrap();
     fs::write(
         root.join(".todayd/templates/day.md"),
-        "<!-- section todo plugin=weekly-todo color=amber -->\n## Todo\n- [ ] plan\n<!-- section notes color=indigo -->\n## Notes\n",
+        "<!-- section todo plugin=plan color=amber -->\n## Todo\n- [ ] plan\n<!-- section notes color=indigo -->\n## Notes\n",
     )
     .unwrap();
     for computer in computers {

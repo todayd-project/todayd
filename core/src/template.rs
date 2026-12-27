@@ -47,15 +47,11 @@ This is Todayd's daily template: each new day starts with the sections below.
 A section is a `<!-- section <id> -->` line, a heading (its title), and the
 text to start the day with. Text above the first section, like this, is not
 copied. Change, reorder or remove sections freely; changes apply from the
-next new day. Keep a section's id when you rename its title: the id is what
-carries this week's list from day to day.
+next new day. Today shows the day's list from the week's plan: what you
+write in it is kept there, and what you plan ahead is here when its day comes.
 
-<!-- section today color=green -->
+<!-- section today plugin=plan color=green -->
 ## Today
-- [ ] 
-
-<!-- section weekly plugin=weekly-todo color=blue -->
-## This week
 - [ ] 
 ";
 
@@ -146,7 +142,12 @@ pub fn load(root: &Path, name: &str) -> Result<Template, String> {
         }
         Err(e) => return Err(format!("Template {name}.md can't be read: {e}")),
     };
-    parse(&text).map_err(|problem| format!("Template {name}.md: {problem}"))
+    let mut template = parse(&text).map_err(|problem| format!("Template {name}.md: {problem}"))?;
+    // A template from before the week's plan still names the tool that showed the week's list on each
+    // day ("This week"). The list is on the plan's page now: new days leave that section out, with
+    // nothing said, and the template's file stays as I wrote it (the developer, 2026-12-27).
+    template.sections.retain(|section| section.fields.runs.as_deref() != Some(crate::plans::OLD_WEEK_TOOL));
+    Ok(template)
 }
 
 /// Gives each section of the template `name` without a colour one, and
@@ -270,6 +271,7 @@ pub fn check_in(root: Option<&Path>, text: &str) -> Vec<Problem> {
             });
         } else if !in_entries && let Some(fields) = daylog::parse_section_marker(line) {
             unused = fields.runs.as_deref().and_then(|name| match find(name) {
+                None if name == crate::plans::OLD_WEEK_TOOL => Some(format!("{name} is gone (the week's list is on the Plan page): new days leave this section out, so it can be removed")),
                 None => Some(format!("no tool or skill is named {name}")),
                 Some(tool) if !tool.uses_template_text() => Some(format!("{} ignores it", tool.title())),
                 Some(_) => None,
@@ -479,7 +481,7 @@ mod tests {
         let dir = journal_with(&[(
             "workday.md",
             "Notes about this template.\r\n\
-             <!-- section weekly plugin=weekly-todo filled 07:00 hidden -->\r\n\
+             <!-- section weekly plugin=plan filled 07:00 hidden -->\r\n\
              ## Weekly todo\r\n\
              <!-- section intentions color=green -->\r\n\
              ## Intentions for today\r\n\
@@ -492,7 +494,7 @@ mod tests {
         assert_eq!(ids, ["weekly", "intentions", "bare"]);
 
         let weekly = &template.sections[0];
-        assert_eq!(weekly.fields.runs.as_deref(), Some("weekly-todo"));
+        assert_eq!(weekly.fields.runs.as_deref(), Some("plan"));
         assert_eq!((weekly.fields.filled.as_deref(), weekly.fields.hidden), (None, false));
         assert_eq!((weekly.heading.as_str(), weekly.body.as_str()), ("## Weekly todo\n", ""));
 
@@ -506,7 +508,7 @@ mod tests {
     #[test]
     fn sections_without_a_colour_get_unused_ones_and_only_their_markers_change() {
         let text = "Notes.\r\n\
-                    <!-- section weekly plugin=weekly-todo -->\r\n\
+                    <!-- section weekly plugin=plan -->\r\n\
                     ## Weekly\r\n\
                     <!-- section notes color=blue -->\r\n\
                     ## Notes\r\n\
@@ -518,7 +520,7 @@ mod tests {
         let written = fs::read_to_string(dir.path().join(DIR).join("t.md")).unwrap();
         assert_eq!(
             written,
-            text.replace("weekly-todo -->", "weekly-todo color=amber -->")
+            text.replace("plan -->", "plan color=amber -->")
                 .replace("stocks rest-field", "stocks color=purple rest-field")
         );
 
@@ -586,7 +588,7 @@ mod tests {
 
         // Text a tool ignores: flagged once per section, at its first line.
         let text = "<!-- section m plugin=stocks -->\n## Markets\n\nnot used\nnor this\n\
-                    <!-- section w plugin=weekly-todo -->\n## Weekly\n- [ ] \n\
+                    <!-- section w plugin=plan -->\n## Weekly\n- [ ] \n\
                     <!-- section p -->\n## Plain\nstarting text\n\
                     <!-- section c plugin=calendar -->\n\n";
         let problems: Vec<_> = check(text).into_iter().map(|p| (p.line, p.message)).collect();
@@ -601,11 +603,22 @@ mod tests {
     }
 
     #[test]
+    fn a_section_of_the_tool_that_showed_the_weeks_list_is_left_out_of_new_days() {
+        let dir = journal_with(&[("old.md", "<!-- section weekly plugin=weekly-todo color=blue -->\n## This week\n- [ ] \n<!-- section today plugin=plan -->\n## Today\n- [ ] \n")]);
+        let ids: Vec<_> = load(dir.path(), "old").unwrap().sections.into_iter().map(|s| s.fields.id).collect();
+        assert_eq!(ids, ["today"]);
+        // The editor says why, at the section's first line of text.
+        let problems = check("<!-- section weekly plugin=weekly-todo -->\n## This week\n- [ ] \n");
+        assert_eq!((problems.len(), problems[0].breaks_days), (1, false));
+        assert!(problems[0].message.contains("is gone (the week's list is on the Plan page)"), "{}", problems[0].message);
+    }
+
+    #[test]
     fn the_starter_is_a_valid_template_and_never_overwrites() {
         let dir = TempDir::new().unwrap();
         create_starter(dir.path()).unwrap();
         let ids: Vec<_> = load(dir.path(), STARTER).unwrap().sections.into_iter().map(|s| s.fields.id).collect();
-        assert_eq!(ids, ["today", "weekly"]);
+        assert_eq!(ids, ["today"]);
         let path = dir.path().join(DIR).join("default.md");
         fs::write(&path, "mine").unwrap();
         create_starter(dir.path()).unwrap();

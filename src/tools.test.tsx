@@ -160,12 +160,12 @@ describe("settings' Tools section", () => {
     expect(summary("connections")).toBe("Calendar · Markets");
   });
 
-  it("names the app's own abilities in seven groups, each opening to what it reads, writes and asks", async () => {
+  it("names the app's own abilities in eight groups, each opening to what it reads, writes and asks", async () => {
     await render();
-    expect(one("[data-built-in]").textContent).toBe("Journal · Template · Notes · Files · Articles · Reminders and jobs · Memory and skills");
+    expect(one("[data-built-in]").textContent).toBe("Journal · Template · Plan · Notes · Files · Articles · Reminders and jobs · Memory and skills");
     // A row like the folds: its title beside the names, in their type.
     expect(one("[data-built-in]").previousElementSibling!.textContent).toBe("Built in");
-    expect(BUILT_IN.map((g) => g.name)).toEqual(["journal", "template", "notes", "files", "articles", "reminders", "memory"]);
+    expect(BUILT_IN.map((g) => g.name)).toEqual(["journal", "template", "plan", "notes", "files", "articles", "reminders", "memory"]);
     const name = (title: string) => [...document.querySelectorAll<HTMLButtonElement>("[data-built-in] button")].find((b) => b.textContent === title)!;
     expect(document.querySelector("[data-ability]")).toBeNull();
     await act(async () => name("Journal").click());
@@ -173,12 +173,14 @@ describe("settings' Tools section", () => {
     expect(open).toContain("ReadsYour earlier days");
     expect(open).toContain("Writes at oncePosts on today in its own name");
     expect(open).toContain("Asks you firstEdits to your own text");
-    // The template's own group: the weekly todo it fills, and no plain section of mine by name.
+    // The template's own group, with no plain section of mine by name; the plan's says what it fills.
     await act(async () => name("Template").click());
     const template = one("[data-ability=template]").textContent!;
-    expect(template).toContain("FillsYour weekly todo");
+    expect(template).toContain("ReadsYour daily template");
     expect(template).toContain("Asks you firstChanges to your template");
     expect(template).not.toContain("ntentions");
+    await act(async () => name("Plan").click());
+    expect(one("[data-ability=plan]").textContent).toContain("FillsToday's list, from your week's plan");
     // Notes name notes and indexes; a file I add is read, and what a program makes of it waits as a plan.
     await act(async () => name("Notes").click());
     expect(one("[data-ability=notes]").textContent).toContain("files a note in an index");

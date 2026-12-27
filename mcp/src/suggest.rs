@@ -93,7 +93,7 @@ mod tests {
     use todayd_core::merge::{self, Conflicts};
 
     const TODAY: &str = "2026-11-18";
-    const DAY: &str = "<!-- section week plugin=weekly-todo -->\n## This week\n- [ ] taxes\n\n<!-- section market plugin=stocks -->\n## Market\nUp a little.\n\n<!-- entry 09:00 -->\nPlanted the tomatoes.\nA long second line, which rambles.\n<!-- reply 09:05 by a1 \"Otis\" via claude -->\nNoted.\n<!-- reply 09:06 -->\nTighten the second line.\n\n<!-- entry 10:00 -->\nPlanted the tomatoes.\nAlone here.\n";
+    const DAY: &str = "<!-- section today plugin=plan -->\n## Today\n- [ ] taxes\n\n<!-- section market plugin=stocks -->\n## Market\nUp a little.\n\n<!-- entry 09:00 -->\nPlanted the tomatoes.\nA long second line, which rambles.\n<!-- reply 09:05 by a1 \"Otis\" via claude -->\nNoted.\n<!-- reply 09:06 -->\nTighten the second line.\n\n<!-- entry 10:00 -->\nPlanted the tomatoes.\nAlone here.\n";
 
     fn journal(day: Option<&str>) -> (tempfile::TempDir, Journal) {
         let dir = tempfile::tempdir().unwrap();
@@ -132,7 +132,7 @@ mod tests {
         let kept = waiting(&dir);
         let of = |text: &str| kept.iter().find(|k| k.conflicts[0].kept == text).unwrap();
         assert_eq!((of("Planted the tomatoes.\n").conflicts[0].block.as_str(), of("Planted the tomatoes.\n").asked_in.as_deref()), ("<!-- entry 09:00 -->", Some("09:00")));
-        assert_eq!((of("- [ ] taxes\n").conflicts[0].block.as_str(), of("- [ ] taxes\n").asked_in.as_deref()), ("<!-- section week plugin=weekly-todo -->", None));
+        assert_eq!((of("- [ ] taxes\n").conflicts[0].block.as_str(), of("- [ ] taxes\n").asked_in.as_deref()), ("<!-- section today plugin=plan -->", None));
         assert_eq!(kept.len(), 3);
         assert_eq!(read(&dir), DAY);
     }

@@ -86,6 +86,15 @@ How it works: `areas/agent.md`; the epics `done/agent.md`, `done/memories.md` an
 - **Give the agent a file to work on** (epic `done/uploads.md`). I add a text, JSON, CSV or PDF file, or a zip of them, to my log; it stays on the pod, not in my journal, and I can't open it in the app. The agent looks at it at once, says what it holds and asks what to do; then it works on it with its tools: reading parts, a Python program over the whole, and, for many notes at once, a program of its own that writes tool calls a workflow runs once I start it, its end result shown first. Kept 30 days; text kinds only, told by content; from the desktop and the phone. First use: my Google Keep notes as plain notes.
 - **A picture with an answer from the web, when it shows the point.** At most one image an answer, from a page it read, kept in my journal: only when its caption says it shows what the answer explains (a chart, a diagram, a map), and none by default. The model never looks at it; code holds its size, shape and where it came from (`areas/agent.md`, "A picture with an answer").
 
+### The week's plan
+
+How it works: `areas/plan.md`.
+
+- **Plan a week ahead.** The signpost beside Today opens this week's plan: the week's own list and a list for each day, on one page. Any week to come opens from its head.
+- **See the plan on today.** Today's list shows at the top of today; ticking or changing it there changes the plan, and the plan changes it.
+- **Move a line to another day.** On the plan, a row drags from one day's card to another's, or to and from the week's own list.
+- **Ask the agent.** "// put the plumber on Thursday" adds a line to that day; "// move it to next week" moves it.
+
 ### Reminders and jobs
 
 How they work: `areas/reminders.md`; the epics `done/reminders.md`, `done/notifications.md`, `done/agent-jobs.md` and `done/watch.md`.

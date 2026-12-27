@@ -28,6 +28,14 @@ android {
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
         applicationId = "dev.todayd.app"
+        // A trial build beside the installed app (docs/areas/android.md, "Release builds"): with
+        // TODAYD_ANDROID_TRIAL set it has an id and a name of its own, so a release signed with another
+        // key can be tried on the phone before the app there is uninstalled for it.
+        manifestPlaceholders["appLabel"] = "@string/app_name"
+        if (System.getenv("TODAYD_ANDROID_TRIAL") != null) {
+            applicationIdSuffix = ".trial"
+            manifestPlaceholders["appLabel"] = "Todayd trial"
+        }
         minSdk = 24
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()

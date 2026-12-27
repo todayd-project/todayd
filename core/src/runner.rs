@@ -1155,26 +1155,23 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn the_weekly_todo_carries_over_the_week_only() {
-        let template = "<!-- section weekly plugin=weekly-todo -->\n## Weekly todo\n- \n";
-        let write = |journal: &Journal, date: &str, text: &str| fs::write(journal.root().join(format!("{date}.md")), text).unwrap();
+    async fn the_days_list_comes_from_the_weeks_plan() {
+        let template = "<!-- section today plugin=plan -->\n## Today\n- [ ] \n";
 
-        // Tuesday after a Monday with the list: copied, and refresh offered.
+        // Nothing planned for the day: the template's text, and nothing to refresh from.
         let (_dir, journal, runner, _events) = setup(template);
-        write(&journal, "2026-10-19", "<!-- section weekly plugin=weekly-todo edited 09:00 -->\n## Weekly todo\n- [x] done\n- [ ] open\n");
         let note = runner.start_day(&journal, DAY).await.unwrap();
-        assert!(note.content.contains("## Weekly todo\n- [x] done\n- [ ] open\n"), "{}", note.content);
-        assert!(runner.no_refresh(&journal, DAY, &note.content).is_empty());
-
-        // Tuesday after last week's Friday: the template's text, and nothing
-        // to refresh from.
-        let (_dir, journal, runner, _events) = setup(template);
-        write(&journal, "2026-10-16", "<!-- section weekly plugin=weekly-todo -->\n## Weekly todo\n- [ ] old\n");
-        let note = runner.start_day(&journal, DAY).await.unwrap();
-        assert!(note.content.contains("## Weekly todo\n- \n"), "{}", note.content);
-        assert!(!note.content.contains("old"), "{}", note.content);
-        assert_eq!(runner.no_refresh(&journal, DAY, &note.content), ["weekly"]);
-        let refused = runner.refresh_section(&journal, DAY, "weekly").unwrap_err();
+        assert!(note.content.contains("## Today\n- [ ] \n"), "{}", note.content);
+        assert_eq!(runner.no_refresh(&journal, DAY, &note.content), ["today"]);
+        let refused = runner.refresh_section(&journal, DAY, "today").unwrap_err();
         assert_eq!(refused.message, "Nothing to refresh from");
+
+        // Planned ahead: the day starts with its list, and refresh is offered.
+        let (_dir, journal, runner, _events) = setup(template);
+        let week = journal.plan_week(DAY).unwrap();
+        journal.change_plan(&week, |plan| crate::plans::with_line(plan, DAY, "- [ ] dentist")).unwrap();
+        let note = runner.start_day(&journal, DAY).await.unwrap();
+        assert!(note.content.contains("## Today\n- [ ] dentist\n"), "{}", note.content);
+        assert!(runner.no_refresh(&journal, DAY, &note.content).is_empty());
     }
 }

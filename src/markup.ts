@@ -420,6 +420,13 @@ export const isReading = (state: EditorState): boolean => state.field(readingFie
 /** How long after scrolling, with nothing typed or clicked, the cursor's lines are drawn too. */
 const READING_AFTER_SCROLL_MS = 3000;
 
+/**
+ * A checklist item's `- [ ]` is drawn as its box on the cursor's line too. For a text whose every row is
+ * a box that can't be taken off (a week's plan, planrows.ts), where the written form has nothing to edit
+ * (the developer saw a row just typed as `- [ ] text` until the cursor left it).
+ */
+export const boxesAlways = Facet.define<boolean, boolean>({ combine: (values) => values.some(Boolean) });
+
 /** Line numbers that a selection range touches: these show their markdown. */
 function activeLines(state: EditorState): Set<number> {
   const lines = new Set<number>();
@@ -480,7 +487,7 @@ export function build(view: Pick<EditorView, "state" | "visibleRanges">): { deco
           // The done look starts at the item's text, not the space before it.
           const text = marker.to + /^\s*/.exec(doc.sliceString(marker.to, n.to))![0].length;
           if (checked && text < n.to) shown.push(done.range(text, n.to));
-          if (isActive(n.from)) return;
+          if (isActive(n.from) && !state.facet(boxesAlways)) return;
           // A bullet item's `- [ ]` becomes the box; a numbered one keeps its number.
           const listMark = n.node.parent?.getChild("ListMark");
           const bulleted = listMark && /^[-*+]$/.test(doc.sliceString(listMark.from, listMark.to));

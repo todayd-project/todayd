@@ -21,7 +21,7 @@ Three words that are not concepts of their own:
 
 The use cases that drive the specification in v0.1 (2026-10-19): templates must support all four. Which of them are built, and when, is in the epic.
 
-1. **This week** (the `weekly-todo` tool; titled "Weekly todo" until 2026-11-13). I write the week's list of things to do and finish, and update it during the week: tick items, change the text, add items. Its content carries over to every day of the same week. The week starts on Sunday by default; the start day is a setting.
+1. **This week** (the `weekly-todo` tool; titled "Weekly todo" until 2026-11-13). I write the week's list of things to do and finish, and update it during the week: tick items, change the text, add items. Its content carries over to every day of the same week. The week starts on Sunday by default; the start day is a setting. Since 2026-12-27 the week's list is on the week's plan (`areas/plan.md`) and the `weekly-todo` tool is gone; the tool `plan` shows the day's own list from that plan, under Today.
 2. **Summary of yesterday** (a skill, after v0.1). An AI summary of my previous day. The skill has its own instructions; I can replace it with my own to direct how the summary is written.
 3. **Stock market** (a tool). The S&P 500, Nasdaq and other key benchmarks; which ones is configurable. I hide it when it would distract me.
 4. **Today's calendar** (a tool). Today's events from my calendar. For Google Calendar the source is the calendar's secret iCal address: an ICS file over HTTPS, no OAuth (the developer's account offers it, checked 2026-10-22). A Google Workspace admin can turn that address off.
@@ -221,7 +221,9 @@ How it is built (`sections.ts`; TPL-1 step 4):
 - A new week starts from the section's text in the template (a checklist `- [ ] ` in the starter; a bullet list or nothing if I write that instead); last week's list stays on last week's days. Last week's unticked items are not carried into the new week: what goes on is mine to choose (the developer, 2026-11-13).
 - On the first day of a week with the section, there is nothing to copy, so the section has no refresh button.
 
-How it is built (`tools/weekly_todo.rs`; TPL-2):
+How it is built (`tools/plan.rs`, `tools/weekly_todo.rs` until 2026-12-27; TPL-2):
+
+- Gone since 2026-12-27 (`areas/plan.md`): a template's section that still names it is left out of new days. What follows is how it worked.
 
 - The tool pushes `previous`'s body when its date is in the same week as the day being filled (chrono's `NaiveDate::week(week_start)`), else the template's body. The runner already finds `previous` and passes `week_start`.
 - "No refresh button" is decided in Rust: the `Tool` trait has `can_refresh(&input)` (true by default; the weekly todo says whether it has a list to copy). `start_day`, `add_sections` and `read_day` return `no_refresh`, today's tool sections whose tool says no, and the editor leaves their refresh button out. `refresh_section` refuses them too ("Nothing to refresh from").

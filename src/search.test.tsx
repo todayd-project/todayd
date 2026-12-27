@@ -9,7 +9,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ReminderFound, SearchResult, SearchResults, SearchShown, NoteFound } from "./api";
+import type { PlanFound, ReminderFound, SearchResult, SearchResults, SearchShown, NoteFound } from "./api";
 
 /** The searches asked for, each answered when the test says. */
 const asked: {
@@ -98,6 +98,7 @@ async function render() {
         onShow={(r, query, go) => shown.push([r.date, query, go])}
         onShowNote={(t, words, go) => opened.push(`note ${t.note} ${t.line} ${words} ${go}`)}
         onShowReminder={(r, go) => opened.push(`reminder ${r.list} ${r.line} ${go}`)}
+        onShowPlan={(p, go) => opened.push(`plan ${p.week} ${p.day} ${go}`)}
         onShowFact={(f, go) => opened.push(`fact ${f.bullet} ${go}`)}
         onShowArticle={(a, go) => opened.push(`article ${a.article} ${go}`)}
         onArticles={() => opened.push("all articles")}
@@ -130,7 +131,7 @@ async function press(key: string) {
   await act(async () => box().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })));
 }
 
-async function answer(i: number, found: SearchResult[], ready = true, when: SearchResults["when"] = null, words = asked[i].query, more: Partial<Pick<SearchResults, "notes" | "reminders" | "facts" | "articles" | "asks">> = {}) {
+async function answer(i: number, found: SearchResult[], ready = true, when: SearchResults["when"] = null, words = asked[i].query, more: Partial<Pick<SearchResults, "notes" | "reminders" | "plans" | "facts" | "articles" | "asks">> = {}) {
   // `asks`: core's verdict on the words (`Query::asks`), here that they ask unless the test says not.
   await act(async () => asked[i].answer({ ready, found, when, words, notes: [], reminders: [], facts: [], asks: true, ...more }));
 }
@@ -737,6 +738,26 @@ describe("notes and reminders over and under the days (TOP-7)", () => {
     for (let i = 0; i < 6; i++) await press("ArrowDown");
     await press("Enter");
     expect(opened.at(-1)).toBe("reminder Default Reminders - [ ] 2026-11-09 09:00 Ask Jane true");
+  });
+
+  it("shows the rows of the weeks' plans under their own heading, after the reminders, and opens one on its week", async () => {
+    await type("resort");
+    await press("Enter");
+    const plans: PlanFound[] = [
+      { week: "2026-11-08", day: "2026-11-12", label: "Thu, Nov 12", line: "- [ ] Pay the resort", done: false, snippet: [{ text: "resort", hit: true }] },
+      { week: "2026-11-08", day: null, label: "Nov 8 – 14", line: "- [x] Pick a resort", done: true, snippet: [{ text: "resort", hit: true }] },
+    ];
+    await answer(0, [result("2026-11-02", "resort")], true, null, "resort", { reminders: [reminder("Book the resort")], plans });
+    await act(async () => vi.advanceTimersByTime(MEANING_WAIT_MS));
+    expect(headings()).toEqual(["Reminders", "Plan", "Days"]);
+    expect(rows()[1]).toContain("Thu, Nov 12");
+    expect(rows()[2]).toContain("Nov 8 – 14");
+    expect(rows()[2]).toContain("done");
+    for (let i = 0; i < 2; i++) await press("ArrowDown");
+    await press("Enter");
+    expect(opened.at(-1)).toBe("plan 2026-11-08 2026-11-12 true");
+    // Plan is a type of its own to pick.
+    expect([...document.querySelectorAll("button")].some((b) => b.textContent === "Plan")).toBe(true);
   });
 
   it("shows the articles kept from the web after my own writing, one row each, and opens one in the reader", async () => {

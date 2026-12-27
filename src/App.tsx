@@ -24,9 +24,11 @@ import {
   type PodJournal,
   type PodStatus,
   type FileText,
+  type PlanWeek,
   type SearchResult,
   type NoteFound,
   type FactFound,
+  type PlanFound,
   type ReminderFound,
   type DayLink,
   type OpenedDay,
@@ -61,6 +63,8 @@ import { FLOW, scrollerOf, topLine } from "./flow";
 import type { EntryRouting, NoteDot } from "./entries";
 import { ReaderLayer, refreshKept, type Reading } from "./Reader";
 import { ARTICLES_CHANGED, READ_HERE_EVENT, readableAt, readHere } from "./articles";
+import { planFile, planOfFile } from "./plan";
+import { PlanHeader, PlanJump } from "./PlanHeader";
 import { FACTS_FILE, fileKey, journalFileOf, roomLine, skillFile, skillOfFile, takesSuggestions, type JournalFile, type MemoryFile } from "./memory";
 import { Welcome, type WelcomeStep } from "./Welcome";
 import { firstWaits, putUpWaiting, waitForPod } from "./firstjournal";
@@ -126,6 +130,8 @@ type OpenDay = {
   list?: string;
   /** The agent's memory file's name, when one is open (MEM-4). */
   memory?: string;
+  /** The week, when the memory file open is its plan (plan.ts). */
+  plan?: PlanWeek;
   /** The note's name, when its document is open (topics epic), with its front matter's fields. */
   note?: string;
   noteMeta?: NoteMeta;
@@ -565,6 +571,8 @@ export default function App() {
   const [tools, setRunnable] = useState(new Map<string, string>());
 
   const viewRef = useRef<EditorView | null>(null);
+  // Whether some of today's card in this week's plan is out of sight (PlanHeader's way down to it).
+  const [todayAway, setTodayAway] = useState<"up" | "down" | null>(null);
   /** A thread's view is open in the editor (entries.ts): Esc and a phone's back go back to the day first. */
   const [inThread, setInThread] = useState(false);
   /** Pending open or close of the day list from the pointer. */
@@ -755,7 +763,9 @@ export default function App() {
               ? await api.writeMemory(memory, text, s.mtime, force).then((written) => {
                   // A skill saved: say if the agent can't use it as written.
                   const skill = skillOfFile(memory);
-                  if (skill) {
+                  // A plan's change may have gone into today's sections: the day list's line for today follows.
+                  if (planOfFile(memory)) void refreshDays();
+                  else if (skill) {
                     void api.skillProblem(skill, text).then(setSkillProblem, () => {});
                     // The first change of a built-in skill makes my copy: the way back shows.
                     setSkillCopy((c) => c && { ...c, mine: written !== null, same: text === c.builtIn });
@@ -1043,6 +1053,24 @@ export default function App() {
     if (await leaveCurrentDay()) await loadMemory(name);
   }
 
+  /** Opens the plan of the week `date` is in (plan.ts), of this week with none, where the day was. */
+  async function openPlan(date?: string) {
+    try {
+      const plan = await api.planWeek(date);
+      await openMemory(planFile(plan.week));
+    } catch (e) {
+      fail(e);
+    }
+  }
+
+  /** The plan from the pane's top, as a page picked there: over whatever is shown. */
+  function openPlanFromPane() {
+    listUsed();
+    endSearch();
+    setDayList(isNarrow() ? "closed" : "pinned");
+    void openPlan();
+  }
+
   async function loadMemory(name: string) {
     const s = session.current;
     const load = ++s.loads;
@@ -1053,11 +1081,14 @@ export default function App() {
       window.clearTimeout(s.timer);
       Object.assign(s, { date: "", editing: null, list: null, memory: name, chat: null, held: false, mtime: note.mtime, saved: note.content.replace(/\r\n/g, "\n"), dirty: false, conflict: false, templateDue: false });
       const skill = skillOfFile(name);
-      setOpen({ id: s.nextId++, date: "", title: skill ?? name, file: note, noRefresh: [], memory: name });
+      const week = planOfFile(name);
+      const plan = week ? await api.planWeek(week) : undefined;
+      if (load !== s.loads) return;
+      setOpen({ id: s.nextId++, date: "", title: plan ? "Plan" : (skill ?? name), file: note, noRefresh: [], memory: name, plan });
       setSkillProblem(skill ? await api.skillProblem(skill, note.content).catch(() => null) : null);
       const builtIn = skill ? await api.builtInSkill(skill).catch(() => null) : null;
       setSkillCopy(builtIn === null ? null : { builtIn, mine: note.mtime !== null, same: note.content.replace(/\r\n/g, "\n") === builtIn });
-      setMemoryRoom(skill ? null : await api.memoryRoom(name, note.content).catch(() => null));
+      setMemoryRoom(skill || plan ? null : await api.memoryRoom(name, note.content).catch(() => null));
       setBackTo(null);
       setStatus("saved");
       setNewDay(false);
@@ -2391,6 +2422,43 @@ export default function App() {
     await openList(found.list);
   }
 
+  /** Shows a row of a week's plan found by search: the plan, on its week. */
+  // Today's card against the page, while this week's plan is open: on any scroll or resize, and on a
+  // slow tick for what moves it without one (rows typed, the page's editor made a moment later).
+  const planOpen = open?.plan && open.plan.week === open.plan.this_week ? open.plan.today : null;
+  useEffect(() => {
+    if (!planOpen) return setTodayAway(null);
+    const check = () => {
+      const view = viewRef.current;
+      const card = view && sectionSpans(view.state.doc).find((c) => c.fields.id === planOpen);
+      if (!view || !card) return;
+      const page = view.scrollDOM.getBoundingClientRect();
+      // The card's bar has the air over a day in it (`.cm-section-planned`), which may be out of sight.
+      const top = view.documentTop + view.lineBlockAt(card.from).top + 30;
+      const bottom = view.documentTop + view.lineBlockAt(card.textEnd).bottom;
+      setTodayAway(top < page.top - 1 ? "up" : bottom > page.bottom + 1 ? "down" : null);
+    };
+    check();
+    document.addEventListener("scroll", check, true);
+    window.addEventListener("resize", check);
+    const tick = window.setInterval(check, 500);
+    return () => {
+      document.removeEventListener("scroll", check, true);
+      window.removeEventListener("resize", check);
+      window.clearInterval(tick);
+    };
+  }, [planOpen]);
+
+  async function showPlanResult(found: PlanFound, go: boolean) {
+    const s = session.current;
+    s.resultOpened = true;
+    if (go) setResultsHidden(true);
+    s.reveal = null;
+    s.fact = null;
+    // Open already: opening it again would take the keyboard from the search box, which only Enter should.
+    if (s.memory !== planFile(found.week) || go) await openPlan(found.week);
+  }
+
   /**
    * Opens a link to a day of the journal (`2026-10-12.md#09:12`), clicked in
    * the note or chosen from its menu: the day, scrolled to the entry or
@@ -3229,6 +3297,8 @@ export default function App() {
                 }
           }
           onArticles={openArticlesFromPane}
+          onPlan={openPlanFromPane}
+          planOpen={!!open?.plan}
           toRead={toRead}
           // The name from the settings, so a rename (here or synced) shows at once.
           journal={settings?.name ? { ...journal, name: settings.name } : journal}
@@ -3497,6 +3567,9 @@ export default function App() {
                   }
                 />, newSlot)}
               </header>
+            ) : open.plan ? (
+              // A week's plan (plan.ts): its week, the weeks beside it, and the way back to today.
+              <PlanHeader plan={open.plan} onWeek={(date) => void openPlan(date)} onToday={openToday} />
             ) : open.memory !== undefined ? (
               // One of the agent's memory files (MEM-4): what it is, and the way back to today.
               <header
@@ -3881,6 +3954,9 @@ export default function App() {
                 frozen={isPhone && !!open.template}
                 list={open.list}
                 memory={open.memory}
+                planToday={open.plan?.today}
+                dayEmoji={prefs.day_emoji}
+                onDayEmoji={(picks) => void setPref("day_emoji", picks)}
                 onFileLink={openFileLink}
                 viewRef={viewRef}
                 onChange={(sent) => onEditorChange(open.id, sent)}
@@ -4024,10 +4100,15 @@ export default function App() {
         {/* Search lies over the page, in its column (ASK-1). It stays mounted, hidden, behind a result gone into: back from it the results are as I left them. */}
         {searching && (
           <div className={resultsHidden ? "hidden" : "contents"}>
-            <Search key={`${journal.root} ${searchRun}`} focus={searchFocus} onShow={(result, query, go) => void showResult(result, query, go)} onShowNote={(found, words, go) => void showNoteResult(found, words, go)} onShowReminder={(found, go) => void showReminderResult(found, go)} onShowFact={(found, go) => void showFactResult(found, go)} onShowArticle={(found, go) => showArticleResult(found.article, go)} onArticles={() => showArticleResult(null, true)} onShowMemory={(file, go) => void showMemoryResult(file, go)} agent={authors.a1} onOpenLink={openAnswerLink} onAskToday={(question, answer) => void askOnToday(question, answer)} onMeaningSettings={() => openSettings("tools")} onClose={() => void closeSearch()} onError={setError} />
+            <Search key={`${journal.root} ${searchRun}`} focus={searchFocus} onShow={(result, query, go) => void showResult(result, query, go)} onShowNote={(found, words, go) => void showNoteResult(found, words, go)} onShowReminder={(found, go) => void showReminderResult(found, go)} onShowPlan={(found, go) => void showPlanResult(found, go)} onShowFact={(found, go) => void showFactResult(found, go)} onShowArticle={(found, go) => showArticleResult(found.article, go)} onArticles={() => showArticleResult(null, true)} onShowMemory={(file, go) => void showMemoryResult(file, go)} agent={authors.a1} onOpenLink={openAnswerLink} onAskToday={(question, answer) => void askOnToday(question, answer)} onMeaningSettings={() => openSettings("tools")} onClose={() => void closeSearch()} onError={setError} />
           </div>
         )}
         {/* The way back from a result to the results, where a page's own way back is: over its title. A phone has it in its corner. */}
+        {open?.plan && <PlanJump plan={open.plan} away={todayAway} onJump={() => {
+                  const view = viewRef.current;
+                  const card = view && sectionSpans(view.state.doc).find((s) => s.fields.id === open.plan?.today);
+                  if (view && card) view.dispatch({ effects: EditorView.scrollIntoView(card.from, { y: "start", yMargin: 12 }) });
+                }} />}
         {searching && resultsHidden && (
           <div className="pointer-events-none absolute inset-x-0 top-3 z-10 max-sm:hidden">
             <div className="mx-auto w-full max-w-(--page-width) pl-(--page-gutter)">

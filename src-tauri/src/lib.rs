@@ -618,6 +618,9 @@ fn write_list(app: AppHandle, state: State<AppState>, name: &str, content: &str,
 /// where a day would be.
 #[tauri::command(async)]
 fn read_memory(state: State<AppState>, name: &str) -> Result<FileText> {
+    if let Some(week) = name.strip_prefix(PLAN_FILE) {
+        return state.journal()?.read_plan(week);
+    }
     match name.strip_prefix(SKILL_FILE) {
         Some(skill) => state.journal()?.read_skill(skill),
         None => state.journal()?.read_memory(name),
@@ -626,6 +629,9 @@ fn read_memory(state: State<AppState>, name: &str) -> Result<FileText> {
 
 #[tauri::command(async)]
 fn write_memory(state: State<AppState>, name: &str, content: &str, seen_mtime: Option<u64>, force: bool) -> Result<Option<u64>> {
+    if let Some(week) = name.strip_prefix(PLAN_FILE) {
+        return state.journal()?.write_plan(week, content, seen_mtime, force);
+    }
     match name.strip_prefix(SKILL_FILE) {
         Some(skill) => state.journal()?.write_skill(skill, content, seen_mtime, force),
         None => state.journal()?.write_memory(name, content, seen_mtime, force),
@@ -645,6 +651,47 @@ fn memory_room(name: &str, content: &str) -> Option<todayd_core::memory::Room> {
 /// (`skillFile` in `src/memory.ts`), and the memory commands read and
 /// write its file in `skills/`.
 const SKILL_FILE: &str = "skill:";
+
+/// A week's plan open where a memory file would be (docs/areas/plan.md),
+/// in the same way: the page names it `plan:<the week's first day>`
+/// (`planFile` in `src/plan.ts`), and the memory commands read and write
+/// its file in `plans/`.
+const PLAN_FILE: &str = "plan:";
+
+/// A week, for the plan's page: which it is, and the weeks beside it.
+#[derive(Serialize)]
+struct PlanWeek {
+    /// The week's first day, which names its plan.
+    week: String,
+    /// "Dec 27 – Jan 2", with the year when it isn't today's.
+    title: String,
+    /// The first days of the week before and the week after.
+    before: String,
+    after: String,
+    /// The week today is in, by its first day, and today.
+    this_week: String,
+    today: String,
+}
+
+/// The week `date` is in (today's, without one), by the journal's week start.
+#[tauri::command(async)]
+fn plan_week(state: State<AppState>, date: Option<&str>) -> Result<PlanWeek> {
+    let journal = state.journal()?;
+    let today = journal::today(settings::read(journal.root()).day_start);
+    let week = journal.plan_week(date.unwrap_or(&today))?;
+    let first = journal::parse_date(&week)?;
+    let step = |days: i64| (first + chrono::Duration::days(days)).format("%Y-%m-%d").to_string();
+    let last = first + chrono::Duration::days(6);
+    let year = if chrono::Datelike::year(&last) == chrono::Datelike::year(&journal::parse_date(&today)?) { String::new() } else { last.format(", %Y").to_string() };
+    Ok(PlanWeek {
+        title: format!("{}{year}", todayd_core::plans::title(first)),
+        before: step(-7),
+        after: step(7),
+        this_week: journal.plan_week(&today)?,
+        today,
+        week,
+    })
+}
 
 /// A skill of the open journal, for settings' list.
 #[derive(Serialize)]
@@ -1130,7 +1177,13 @@ fn write_day(
     seen_mtime: Option<u64>,
     force: bool,
 ) -> Result<Option<u64>> {
-    state.journal()?.write_day(date, content, seen_mtime, force)
+    let journal = state.journal()?;
+    // What I changed in today's sections that show the week's plan goes into the plan (`Journal::day_into_plan`).
+    let before = journal.read_day(date).map(|day| day.content).unwrap_or_default();
+    let written = journal.write_day(date, content, seen_mtime, force)?;
+    // The day is saved: a plan that couldn't be written is caught up by the next change.
+    let _ = journal.day_into_plan(date, &before, content);
+    Ok(written)
 }
 
 /// Tells the runner which day the editor shows: tool results for that day
@@ -1590,7 +1643,9 @@ fn take_in(state: State<AppState>, date: &str, list: Option<&str>, memory: Optio
     // (its body: the front matter isn't in the editor) is open in place of
     // a day; a note's threads come with their key as the date.
     let skill = memory.and_then(|name| name.strip_prefix(SKILL_FILE)).filter(|name| todayd_core::skills::is_name(name));
+    let plan = memory.and_then(|name| name.strip_prefix(PLAN_FILE));
     let path = match (list, memory.and_then(todayd_core::memory::file_named), note) {
+        _ if plan.is_some() => todayd_core::plans::path(plan.unwrap_or_default()),
         _ if skill.is_some() => todayd_core::skills::path(skill.unwrap_or_default()),
         (Some(name), _, _) => reminders::path(name),
         (None, Some(file), _) => todayd_core::memory::path(file),
@@ -1871,6 +1926,7 @@ pub fn run() {
             reminders_just_due,
             notifications::reconcile_notifications,
             read_memory,
+            plan_week,
             write_memory,
             memory_room,
             journal_skills,
@@ -2145,7 +2201,7 @@ mod tests {
         assert_eq!(read.template.as_deref(), Some(template::STARTER));
         assert_eq!(read.template_problem, None);
         let text = std::fs::read_to_string(path.join(template::DIR).join("default.md")).unwrap();
-        assert!(text.contains("<!-- section today") && text.contains("plugin=weekly-todo"), "{text}");
+        assert!(text.contains("<!-- section today plugin=plan"), "{text}");
         // Opened again ("Start writing" pressed twice, or the app started again): as I left it.
         let id = settings::identity(&path).unwrap().id;
         settings::set(&path, "template", serde_json::Value::Null).unwrap();

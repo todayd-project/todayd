@@ -333,7 +333,7 @@ describe("changes to review off screen (a note's document)", () => {
 });
 
 describe("an approved suggestion in a section (the developer, 2026-11-11: an approved weekly todo vanished)", () => {
-  const WEEKLY = "<!-- section weekly plugin=weekly-todo color=amber filled 05:50 -->";
+  const WEEKLY = "<!-- section weekly plugin=plan color=amber filled 05:50 -->";
   const day = `${WEEKLY}\n## Weekly todo\n- [ ] \n<!-- section notes -->\n## Notes\nfree\n<!-- entry 09:00 -->\nhello\n`;
   const todo = "- [ ] water the big plants\n- [ ] buy new pens\n";
   const open = (hidden: string[], kept: string, other: string, resolved: PendingConflict[] = []) => {

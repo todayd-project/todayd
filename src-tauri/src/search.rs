@@ -24,7 +24,7 @@ use todayd_core::{
     journal::{self, Result},
     search::{
         self, Found, Kind, Located, Query, SearchIndex, Span, meaning,
-        more::{self, ArticleFound, FactFound, ReminderFound, NoteFound},
+        more::{self, ArticleFound, FactFound, PlanFound, ReminderFound, NoteFound},
     },
     settings,
     sync::state,
@@ -187,6 +187,8 @@ pub(crate) struct Results {
     /// and under the days' results.
     notes: Vec<NoteFound>,
     reminders: Vec<ReminderFound>,
+    /// Rows of the weeks' plans with the words (docs/areas/plan.md), shown after the reminders.
+    plans: Vec<PlanFound>,
     /// Facts I had the agent memorize (memory.rs, `FACTS`) with every
     /// word, shown first; with all kinds only.
     facts: Vec<FactFound>,
@@ -226,7 +228,7 @@ pub(crate) struct Said {
 pub(crate) fn search(app: AppHandle, state: State<AppState>, open: State<Search>, query: &str, dates: bool, limit: usize, only: Option<Only>) -> Result<Results> {
     let (journal, index) = open_index(&state, &open)?;
     let Some(index) = index else {
-        return Ok(Results { ready: false, found: Vec::new(), notes: Vec::new(), reminders: Vec::new(), facts: Vec::new(), articles: Vec::new(), when: None, words: query.to_owned(), asks: false });
+        return Ok(Results { ready: false, found: Vec::new(), notes: Vec::new(), reminders: Vec::new(), plans: Vec::new(), facts: Vec::new(), articles: Vec::new(), when: None, words: query.to_owned(), asks: false });
     };
     let ready = index.ready();
     if ready {
@@ -236,18 +238,19 @@ pub(crate) fn search(app: AppHandle, state: State<AppState>, open: State<Search>
     let today = journal::today(settings.day_start);
     // The articles with nothing typed: the latest, those waiting first.
     if only == Some(Only::Articles) && query.trim().is_empty() {
-        return Ok(Results { ready, found: Vec::new(), notes: Vec::new(), reminders: Vec::new(), facts: Vec::new(), articles: more::latest_articles(journal.root(), MAX_MORE), when: None, words: String::new(), asks: false });
+        return Ok(Results { ready, found: Vec::new(), notes: Vec::new(), reminders: Vec::new(), plans: Vec::new(), facts: Vec::new(), articles: more::latest_articles(journal.root(), MAX_MORE), when: None, words: String::new(), asks: false });
     }
     if let Some(kind) = only.filter(|_| Only::holds(only) && query.trim().is_empty()) {
-        return Ok(Results { ready, found: search::latest(journal.root(), kind, &today, limit), notes: Vec::new(), reminders: Vec::new(), facts: Vec::new(), articles: Vec::new(), when: None, words: String::new(), asks: false });
+        return Ok(Results { ready, found: search::latest(journal.root(), kind, &today, limit), notes: Vec::new(), reminders: Vec::new(), plans: Vec::new(), facts: Vec::new(), articles: Vec::new(), when: None, words: String::new(), asks: false });
     }
     let parsed = if dates { Query::with_dates(query, journal::parse_date(&today)?, settings.week_start) } else { Query::parse(query) };
     let hits = if Only::days(only) { index.search(&parsed, &today, fetched(limit, only))? } else { Vec::new() };
     let when = parsed.when.as_ref().map(|when| Said { phrase: query[when.phrase.clone()].to_owned(), days: when.label() });
     let words = parsed.when.as_ref().map_or_else(|| query.to_owned(), |when| Query::without(query, when));
     let (notes, reminders, facts, articles) = beyond_days(&index, &parsed, only, crate::twelve_hour(&app))?;
+    let plans = plans_found(&index, &parsed, only, &today);
     let found = search::holding(journal.root(), search::show(journal.root(), &hits, &parsed, &today), only, limit);
-    Ok(Results { ready, found, notes, reminders, facts, articles, when, words, asks: search::Query::asks(query) })
+    Ok(Results { ready, found, notes, reminders, plans, facts, articles, when, words, asks: search::Query::asks(query) })
 }
 
 /// `search`, mixed with search by meaning: the words (without a time
@@ -267,7 +270,7 @@ pub(crate) async fn search_meaning(app: AppHandle, state: State<'_, AppState>, o
         slot.as_ref().filter(|s| !s.failed.is_some_and(|at| at.elapsed() < MEANING_OFF)).and_then(|s| s.vectors.clone())
     };
     let Some(index) = index else {
-        return Ok(Meant { results: Results { ready: false, found: Vec::new(), notes: Vec::new(), reminders: Vec::new(), facts: Vec::new(), articles: Vec::new(), when: None, words: query, asks: false }, meaning: false });
+        return Ok(Meant { results: Results { ready: false, found: Vec::new(), notes: Vec::new(), reminders: Vec::new(), plans: Vec::new(), facts: Vec::new(), articles: Vec::new(), when: None, words: query, asks: false }, meaning: false });
     };
     let ready = index.ready();
     if ready {
@@ -280,9 +283,10 @@ pub(crate) async fn search_meaning(app: AppHandle, state: State<'_, AppState>, o
         // Notes or reminders alone: by words, as `search` (notes by
         // meaning come with the days' query to the pod).
         let (notes, reminders, facts, articles) = beyond_days(&index, &parsed, only, crate::twelve_hour(&app))?;
+        let plans = plans_found(&index, &parsed, only, &today);
         let when = parsed.when.as_ref().map(|when| Said { phrase: query[when.phrase.clone()].to_owned(), days: when.label() });
         let words = parsed.when.as_ref().map_or_else(|| query.clone(), |when| Query::without(&query, when));
-        return Ok(Meant { results: Results { ready, found: Vec::new(), notes, reminders, facts, articles, when, words, asks: false }, meaning: false });
+        return Ok(Meant { results: Results { ready, found: Vec::new(), notes, reminders, plans, facts, articles, when, words, asks: false }, meaning: false });
     }
     let limit_shown = limit;
     let limit = fetched(limit, only);
@@ -323,6 +327,7 @@ pub(crate) async fn search_meaning(app: AppHandle, state: State<'_, AppState>, o
     };
     let found = search::holding(&root, found, only, limit_shown);
     let (mut notes, reminders, facts, articles) = beyond_days(&index, &parsed, only, crate::twelve_hour(&app))?;
+    let plans = plans_found(&index, &parsed, only, &today);
     if let Some((_, meant_notes)) = &meant
         && parsed.when.is_none()
         && Only::notes(only)
@@ -332,7 +337,7 @@ pub(crate) async fn search_meaning(app: AppHandle, state: State<'_, AppState>, o
     if let (Some(pod_took), Ok(dir)) = (pod_took, crate::config_dir(&app)) {
         measured(&dir, meant.is_some(), words_took, client_took, pod_took, began.elapsed());
     }
-    Ok(Meant { results: Results { ready, found, notes, reminders, facts, articles, when, words, asks: false }, meaning: meant.is_some() })
+    Ok(Meant { results: Results { ready, found, notes, reminders, plans, facts, articles, when, words, asks: false }, meaning: meant.is_some() })
 }
 
 /// How long a search waits for its answer: one call to the conversation
@@ -418,6 +423,11 @@ fn beyond_days(index: &SearchIndex, query: &Query, only: Option<Only>, twelve: b
     // By words only: an article isn't embedded, so search by meaning leaves them as they are.
     let articles = if Only::articles(only) { index.articles(query, MAX_MORE)? } else { Vec::new() };
     Ok((notes, reminders, facts, articles))
+}
+
+/// The rows of the weeks' plans `query` finds, if `only` shows them: read from their files.
+fn plans_found(index: &SearchIndex, query: &Query, only: Option<Only>, today: &str) -> Vec<PlanFound> {
+    if Only::plan(only) { more::plans(index.root(), query, today, MAX_MORE) } else { Vec::new() }
 }
 
 /// How many days' results to ask the index for: more when they are then

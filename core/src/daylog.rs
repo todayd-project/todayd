@@ -395,6 +395,22 @@ impl DayLog {
     }
 }
 
+impl DayLog {
+    /// Puts `content` under the heading of the first section with `id`,
+    /// as my own text: its marker stays as written, and the blank lines
+    /// after the old text are kept (a week's plan, `plans.rs`). False if
+    /// there is no such section.
+    pub fn set_section_content(&mut self, id: &str, content: &str) -> bool {
+        let Some(section) = self.sections.iter_mut().find(|s| s.fields.id == id) else {
+            return false;
+        };
+        let eol = if section.marker.ends_with("\r\n") { "\r\n" } else { "\n" };
+        let (heading, old) = split_heading(&section.body);
+        section.body = format!("{heading}{}{}", content_lines(content, eol), trailing_blank_lines(old));
+        true
+    }
+}
+
 /// `text` with `\r\n` read as `\n`, trailing line breaks dropped, and each
 /// line ended in `eol`. Empty stays empty.
 pub fn content_lines(text: &str, eol: &str) -> String {
@@ -1256,7 +1272,7 @@ Lunch with the team.
 
     const DAY: &str = "\
 Rainy Monday.
-<!-- section weekly plugin=weekly-todo filled 07:02 edited 09:15 -->
+<!-- section weekly plugin=plan filled 07:02 edited 09:15 -->
 ## Weekly todo
 - [ ] call the bank
 ### Stretch
@@ -1282,7 +1298,7 @@ pasted after the first entry
             log.sections[0].fields,
             SectionFields {
                 id: "weekly".into(),
-                runs: Some("weekly-todo".into()),
+                runs: Some("plan".into()),
                 filled: Some("07:02".into()),
                 edited: Some("09:15".into()),
                 ..Default::default()
@@ -1442,12 +1458,12 @@ pasted after the first entry
 
     #[test]
     fn a_refresh_clears_edited_and_keeps_line_endings() {
-        let text = "<!-- section todo plugin=weekly-todo filled 07:00 edited 09:30 hidden -->\r\n# Todo\r\n- [ ] a\r\n";
+        let text = "<!-- section todo plugin=plan filled 07:00 edited 09:30 hidden -->\r\n# Todo\r\n- [ ] a\r\n";
         let mut log = DayLog::parse(text);
         log.finish_section("todo", RunEnd::Done { content: "- [ ] a\n- [ ] b\n", filled: "10:00".into() });
         assert_eq!(
             log.to_text(),
-            "<!-- section todo plugin=weekly-todo filled 10:00 hidden -->\r\n# Todo\r\n- [ ] a\r\n- [ ] b\r\n"
+            "<!-- section todo plugin=plan filled 10:00 hidden -->\r\n# Todo\r\n- [ ] a\r\n- [ ] b\r\n"
         );
     }
 

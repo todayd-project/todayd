@@ -30,7 +30,7 @@ import { selectedText } from "./comment";
 import { openContextMenu } from "./ContextMenu";
 import { postMenu } from "./postmenu";
 import { correctionsFor, misspelledAt, spelling } from "./spelling";
-import { applyRun, beginRefresh, followSectionView, refreshQuestion, sectionDay, sections, showRunError } from "./sections";
+import { applyRun, beginRefresh, followDayEmoji, followSectionView, planStart, refreshQuestion, sectionDay, sections, showRunError } from "./sections";
 import { addImages, imageDir, images, insertImageLinks, READ_ONLY_IMAGES } from "./images";
 import { uploads } from "./uploads";
 import { ask } from "./dialog";
@@ -49,6 +49,9 @@ import { setNoteFoot, noteFoot } from "./notetimes";
 import { noteSlot } from "./noteslot";
 import { addReminder, reminderEnter, reminderList } from "./reminders";
 import { fileKey, takesSuggestions, type JournalFile } from "./memory";
+import { planOfFile } from "./plan";
+import { planDrag } from "./plandrag";
+import { planRows } from "./planrows";
 
 /** Loads the conflicts waiting for the day `date` into its editor (conflicts.ts). */
 export async function loadConflicts(view: EditorView, date: string): Promise<PendingConflict[]> {
@@ -68,6 +71,8 @@ const NO_IMAGES_IN_TEMPLATE = "Images belong to a day, not to a template.";
 const NO_IMAGES_IN_LIST = "Images belong to a day, not to a reminder list.";
 /** Shown when an image is dropped or pasted into a memory file. */
 const NO_IMAGES_IN_MEMORY = "Images belong to a day, not to the agent's memory.";
+/** Shown when an image is dropped or pasted into a week's plan. */
+const NO_IMAGES_IN_PLAN = "Images belong to a day, not to a plan.";
 
 // CodeMirror is configured by composing "extensions" rather than passing
 // options. There is deliberately no `basicSetup` here: that bundle adds line
@@ -482,7 +487,16 @@ const theme = EditorView.theme(
     ".cm-line.cm-section-body": { padding: "0 12px 0 14px", backgroundColor: "var(--card)" },
     ".cm-line.cm-section-body-last": { paddingBottom: "8px", borderRadius: "0 0 12px 12px" },
     ".cm-section-title": { fontWeight: "600", color: "color-mix(in srgb, var(--swatch) 75%, var(--color-fg))" },
+    // A week's plan (plan.ts): today's card says so, and the days before it step back.
+    ".cm-section-today": { padding: "0 7px", borderRadius: "999px", fontSize: "0.72rem", fontWeight: "600", lineHeight: "1.5", color: "var(--color-bg)", backgroundColor: "color-mix(in srgb, var(--swatch) 75%, var(--color-fg))" },
+    ".cm-section-past .cm-section-title": { opacity: "0.55" },
     // The colour as a dot before the title, which opens the colours to pick from.
+    ".cm-section-emoji": { fontSize: "1.2rem", lineHeight: "1", width: "1.6rem", height: "1.6rem", padding: "0", textAlign: "center", marginLeft: "-4px", border: "none", borderRadius: "5px", background: "none", cursor: "pointer" },
+    ".cm-section-emoji:hover": { backgroundColor: "color-mix(in srgb, var(--swatch) 22%, transparent)" },
+    ".cm-section-emoji-pick": { fontSize: "1.15rem", lineHeight: "1", width: "2rem", height: "2rem", padding: "0", border: "none", borderRadius: "6px", background: "none", cursor: "pointer" },
+    ".cm-section-emoji-pick:hover": { backgroundColor: "color-mix(in srgb, currentColor 10%, transparent)" },
+    // A week's plan: more air between the days than between a day's sections.
+    ".cm-section-planned": { paddingTop: "30px" },
     ".cm-section-swatch": {
       width: "10px",
       height: "10px",
@@ -1033,6 +1047,11 @@ type Props = {
    * sections or images.
    */
   memory?: string;
+  /** For a week's plan (plan.ts): today's date, whose card says so and before which the days are dimmed. */
+  planToday?: string;
+  /** On a week's plan: which of its emojis each weekday shows, and what keeps a pick. */
+  dayEmoji?: number[];
+  onDayEmoji?: (picks: number[]) => void;
   /**
    * Set when this is a note's document (topics epic): its name. Plain
    * markdown, as a memory file is: its links to days one folder down.
@@ -1149,6 +1168,9 @@ export function Editor({
   onDayLink,
   list,
   memory,
+  planToday,
+  dayEmoji,
+  onDayEmoji,
   note,
   noteTitle,
   imagesTo,
@@ -1165,6 +1187,9 @@ export function Editor({
   onCommentOn,
   onPostOn,
 }: Props) {
+  // The newest keeper of an emoji pick: the editor is made once.
+  const onDayEmojiRef = useRef(onDayEmoji);
+  onDayEmojiRef.current = onDayEmoji;
   const commentOnRef = useRef(onCommentOn);
   commentOnRef.current = onCommentOn;
   const postOnRef = useRef(onPostOn);
@@ -1175,7 +1200,7 @@ export function Editor({
     : list !== undefined
       ? NO_IMAGES_IN_LIST
       : memory !== undefined
-        ? NO_IMAGES_IN_MEMORY
+        ? planOfFile(memory) ? NO_IMAGES_IN_PLAN : NO_IMAGES_IN_MEMORY
         : null;
   /** The day whose attachments keep an added image: this day, or a note's today. */
   // A ref: the handlers below are set up once, and a note's today moves on at midnight.
@@ -1358,6 +1383,7 @@ export function Editor({
 
     const state = EditorState.create({
       doc: file.content,
+      selection: memory !== undefined && planOfFile(memory) ? { anchor: planStart(file.content) } : undefined,
       extensions: [
         // CodeMirror stores lines without their separators. For a CRLF file,
         // telling it the separator makes `sliceDoc()` write CRLF back out.
@@ -1385,7 +1411,10 @@ export function Editor({
               })
             : memory !== undefined
               // A skill shows a change the agent drafted to it, to approve or reject; Facts, a fact past its day to forget or keep.
-              ? suggested ? [conflicts(conflictResolved), offScreenChanges] : []
+              // A week's plan (plan.ts): its week and days as a day's section cards, all shown; lines changed here and elsewhere at once, to settle.
+              ? planOfFile(memory)
+                ? [sections, sectionDay.of({ today: false, noRefresh: [], refresh: () => {}, plan: { today: planToday ?? "", emoji: dayEmoji, emojiPicked: (picks) => onDayEmojiRef.current?.(picks) } }), planDrag, planRows, conflicts(conflictResolved), offScreenChanges]
+                : suggested ? [conflicts(conflictResolved), offScreenChanges] : []
               : article !== undefined
                 // An article's pictures and tables, as a note's: its links read from `articles/`.
                 ? [images, imageDir.of("articles/"), tables]
@@ -1588,6 +1617,9 @@ export function Editor({
   useEffect(() => {
     if (viewRef.current) followSectionView(viewRef.current, sectionView);
   }, [sectionView]);
+  useEffect(() => {
+    if (viewRef.current && dayEmoji) followDayEmoji(viewRef.current, dayEmoji);
+  }, [dayEmoji]);
 
   useEffect(() => {
     if (authors) viewRef.current?.dispatch({ effects: setAuthors.of(authors) });

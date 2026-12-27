@@ -299,6 +299,8 @@ pub enum Only {
     Days,
     Notes,
     Reminders,
+    /// The rows of the weeks' plans (docs/areas/plan.md).
+    Plan,
     Links,
     Images,
     /// The articles kept from the web (epic `reader.md`): a kind of their
@@ -309,7 +311,7 @@ pub enum Only {
 impl Only {
     /// Whether day results are shown.
     pub fn days(only: Option<Only>) -> bool {
-        !matches!(only, Some(Only::Notes | Only::Reminders | Only::Articles))
+        !matches!(only, Some(Only::Notes | Only::Reminders | Only::Plan | Only::Articles))
     }
 
     /// Whether the articles' results are shown: all, or them alone.
@@ -324,6 +326,10 @@ impl Only {
 
     pub fn reminders(only: Option<Only>) -> bool {
         matches!(only, None | Some(Only::Reminders))
+    }
+
+    pub fn plan(only: Option<Only>) -> bool {
+        matches!(only, None | Some(Only::Plan))
     }
 
     /// Whether the day results are entries holding something (`Links`,

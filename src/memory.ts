@@ -1,5 +1,6 @@
 import { asksFor, readableAt, readHere, sectionOf } from "./articles";
 import { type Passage, splitPassage } from "./passage";
+import { planOfFile } from "./plan";
 
 // The agent's memory files (docs/epics/done/memories.md): their names, and
 // links to them (`memory/About%20me.md`), opened in the app (MEM-4).
@@ -99,14 +100,16 @@ export const skillOfFile = (file: string | null | undefined): string | null => (
 /**
  * Whether an open memory file or skill shows the agent's suggestions for it:
  * a skill, a change it drafted; Facts, a fact past its day to forget or keep
- * (pod `agent/expiry.rs`).
+ * (pod `agent/expiry.rs`); a week's plan, lines changed here and on another
+ * device at once.
  */
-export const takesSuggestions = (file: string | null | undefined): boolean => skillOfFile(file) !== null || file === FACTS_FILE;
+export const takesSuggestions = (file: string | null | undefined): boolean => skillOfFile(file) !== null || file === FACTS_FILE || planOfFile(file) !== null;
 
 /** Where an open memory file or skill is in the journal, without `.md`: its suggestions are found by it. */
 export const fileKey = (file: string) => {
   const skill = skillOfFile(file);
-  return skill ? `skills/${skill}` : `memory/${file}`;
+  const plan = planOfFile(file);
+  return plan ? `plans/${plan}` : skill ? `skills/${skill}` : `memory/${file}`;
 };
 
 /** The link the agent gives to the workflows' view (pod `workflows::MANAGE`). */

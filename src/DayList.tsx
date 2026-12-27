@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { BellDot, BookOpen, CalendarDays, ChevronDown, FileText, NotebookPen, Pin, Settings, Sun, X } from "lucide-react";
+import { BellDot, BookOpen, CalendarDays, ChevronDown, FileText, NotebookPen, Pin, Settings, Signpost, Sun, X } from "lucide-react";
 import { DatePicker, weekOffset, type PickerView, type WeekStart } from "./DatePicker";
 import { listTitle, type Day, type JournalInfo, type ReminderList, type Note, type RecentNote, type NotesPane } from "./api";
 import { NoteList, type NoteStart, newIn } from "./NoteList";
@@ -50,6 +50,9 @@ type Props = {
    */
   onArticles?: () => void;
   toRead?: number;
+  /** Opens this week's plan (plan.ts), from beside Today; `planOpen` while a plan is the page shown. */
+  onPlan?: () => void;
+  planOpen?: boolean;
   /** The pane is pinned open; with `onPin`, a pin button by Settings toggles it. None where the pane lies over the page (a phone, a narrow window). */
   pinned?: boolean;
   onPin?: () => void;
@@ -105,7 +108,7 @@ type Props = {
 };
 
 /** The browse sidebar: today pinned on top, then earlier days by month. */
-export function DayList({ journal, today, weekStart, activeDate, onOpen, onOpenSettings, onSwitch, onForget, focusOnOpen, shown, pinned, onPin, onArticles, toRead = 0, daysFolded, daysShown = 21, onFold, monthsToggled, onToggleMonth, tab, onTab, lists, agentName, activeList, onOpenList, notes, notesPane, noteTrail, onNoteTrail, onNotesChanged, onNoteGraph, recentNotes = [], recentFolded, onFoldRecent, activeNote, onOpenNote, onDeleteNote, onNoteCreated, onMoveNote, noteStart, onNoteStartDone, onError }: Props) {
+export function DayList({ journal, today, weekStart, activeDate, onOpen, onOpenSettings, onSwitch, onForget, focusOnOpen, shown, pinned, onPin, onArticles, toRead = 0, onPlan, planOpen, daysFolded, daysShown = 21, onFold, monthsToggled, onToggleMonth, tab, onTab, lists, agentName, activeList, onOpenList, notes, notesPane, noteTrail, onNoteTrail, onNotesChanged, onNoteGraph, recentNotes = [], recentFolded, onFoldRecent, activeNote, onOpenNote, onDeleteNote, onNoteCreated, onMoveNote, noteStart, onNoteStartDone, onError }: Props) {
   // The tab counts today's reminders due within the hour or past, not earlier days' (the developer, 2026-11-06).
   const soon = lists.reduce((n, l) => n + l.soon, 0);
   const late = lists.reduce((n, l) => n + l.late, 0);
@@ -136,18 +139,34 @@ export function DayList({ journal, today, weekStart, activeDate, onOpen, onOpenS
     const month = activeDate && activeDate !== today && others.some((day) => day.date === activeDate) ? activeDate.slice(0, 7) : null;
     if (month && !latestOnly && !monthOpen(month)) onToggleMonth?.(month);
   }, [activeDate, latestOnly]);
+  // The date picker, at the open day's year: a way to a past day, seldom wanted, so it sits by "Earlier" at the list's
+  // end and the plan has its place by Today (the developer, 2026-12-27). On a computer its box is ready for a typed
+  // date (no keyboard coming up, as on a phone).
+  const goToDate = (
+    <button
+      data-go-to-date
+      title="Go to a date"
+      className={`shrink-0 rounded-full text-muted hover:bg-accent/12 hover:text-fg ${isPhone ? "p-2" : "p-1.5"}`}
+      onClick={() => setPicker({ view: { year: Number((activeDate || today).slice(0, 4)), month: null }, typing: !isPhone })}
+    >
+      <CalendarDays size={isPhone ? 20 : 15} />
+    </button>
+  );
   const foldRow = foldable && (
+    <div className="mt-1.5 flex items-center gap-1">
     <button
       data-fold
       title={daysFolded ? "Show earlier days" : `Show the latest ${daysShown} days only`}
       // A faint pill and the text's own colour, dimmed: as muted small text it
       // read as a note, not a button (the developer's screenshot, 2026-11-23).
-      className="mt-1.5 flex h-7 w-full shrink-0 items-center gap-1.5 rounded-full bg-fg/6 px-2.5 text-left text-[0.8125rem] font-medium text-fg/75 hover:bg-accent/12 hover:text-fg"
+      className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-full bg-fg/6 px-2.5 text-left text-[0.8125rem] font-medium text-fg/75 hover:bg-accent/12 hover:text-fg"
       onClick={onFold}
     >
       <ChevronDown size={14} className={`shrink-0 ${daysFolded ? "" : "rotate-180"}`} />
       {daysFolded ? `Earlier · ${others.length - daysShown} ${others.length - daysShown === 1 ? "day" : "days"}` : "Fewer days"}
     </button>
+    {goToDate}
+    </div>
   );
   // A month's name in the accent colour. With the list unfolded it folds
   // and unfolds its month (its chevron), a folded one saying how many days
@@ -340,15 +359,20 @@ export function DayList({ journal, today, weekStart, activeDate, onOpen, onOpenS
               <Sun size={isPhone ? 16 : 14} className="shrink-0 text-accent" aria-hidden />
               <span className="font-semibold text-fg">Today</span>
             </Row>
-            {/* The date picker, at the open day's year: by Today, where the pointer is, now that a month's name folds it. On a computer its box is ready for a typed date (no keyboard coming up, as on a phone). */}
-            <button
-              data-go-to-date
-              title="Go to a date"
-              className={`shrink-0 rounded-full text-muted hover:bg-accent/12 hover:text-fg ${isPhone ? "p-2" : "p-1.5"}`}
-              onClick={() => setPicker({ view: { year: Number((activeDate ?? today).slice(0, 4)), month: null }, typing: !isPhone })}
-            >
-              <CalendarDays size={isPhone ? 20 : 15} />
-            </button>
+{/* The week's plan, by Today: what is ahead beside what is now. */}
+            {onPlan && (
+              <button
+                data-plan
+                title="Plan the week"
+                aria-pressed={!!planOpen}
+                aria-label="Plan the week"
+                // Wide, the icon alone in it: a small round one at the pane's edge was hard to hit beside the long Today, and a word is not wanted (the developer, 2026-12-27).
+                className={`grid shrink-0 place-items-center rounded-lg hover:bg-accent/12 hover:text-fg ${planOpen ? "bg-accent/12 text-accent" : "text-muted"} ${isPhone ? "px-7 py-2" : "px-6 py-1.5"}`}
+                onClick={onPlan}
+              >
+                <Signpost size={isPhone ? 20 : 15} />
+              </button>
+            )}
           </div>
           {groups.map((group) => (
             // A Fragment groups elements without adding a DOM node; it is spelled
@@ -381,6 +405,8 @@ export function DayList({ journal, today, weekStart, activeDate, onOpen, onOpenS
           )}
           {/* Folded, the fold's row ends the list. */}
           {latestOnly && foldRow}
+          {/* A short list has no fold: the date picker ends it alone. */}
+          {!foldable && others.length > 0 && <div className="mt-1.5 flex justify-end">{goToDate}</div>}
           {others.length === 0 && <p className="px-2 pt-4 text-muted">No earlier days yet.</p>}
           {hovered && (
             <div className={`pointer-events-none fixed ${LAYER.top} w-[300px]`} style={{ left: hovered.left, top: hovered.top }}>

@@ -507,7 +507,7 @@ mod tests {
         assert_eq!(tool_config(dir.path(), "stocks"), Value::Null);
         fs::write(file(&dir), r#"{"plugins": {"stocks": {"symbols": ["^GSPC"]}, "calendar": 3}}"#).unwrap();
         assert_eq!(tool_config(dir.path(), "stocks"), json!({"symbols": ["^GSPC"]}));
-        assert_eq!(tool_config(dir.path(), "weekly-todo"), Value::Null);
+        assert_eq!(tool_config(dir.path(), "plan"), Value::Null);
         fs::write(file(&dir), "not json").unwrap();
         assert_eq!(tool_config(dir.path(), "stocks"), Value::Null);
     }

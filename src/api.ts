@@ -167,6 +167,8 @@ export type Prefs = {
   days_shown: number;
   /** The Notes pane's Recent list is folded to its heading. */
   recent_folded: boolean;
+  /** Which of its three emojis each weekday shows on the week's plan: seven numbers from 0 to 2, Sunday first. */
+  day_emoji: number[];
 };
 
 /** The open journal's settings, from `.todayd.json` (settings.rs). */
@@ -558,7 +560,7 @@ export type SearchPiece = { text: string; hit: boolean };
  * One kind of thing a search is limited to (search/found.rs, `Only`); null
  * is all. Links and images: entries holding one in my own posts.
  */
-export type SearchOnly = "days" | "notes" | "reminders" | "links" | "images" | "articles";
+export type SearchOnly = "days" | "notes" | "reminders" | "plan" | "links" | "images" | "articles";
 
 /** One search result: an entry, a section, or a day's free text (search/found.rs, `Found`). */
 export type SearchResult = {
@@ -615,6 +617,20 @@ export type ReminderFound = {
   snippet: SearchPiece[];
 };
 
+/** A row of a week's plan found by search (search/more.rs). */
+export type PlanFound = {
+  /** The week's first day: its plan. */
+  week: string;
+  /** The day whose list has the row; `null` in the week's own list. */
+  day: string | null;
+  /** Where it is, in words: `Mon, Dec 28`, or the week (`Dec 27 – Jan 2`). */
+  label: string;
+  /** Its line as written. */
+  line: string;
+  done: boolean;
+  snippet: SearchPiece[];
+};
+
 /** How full a memory file is: its size and limit in characters, and the lines at its end the agent isn't given. */
 export type MemoryRoom = { size: number; limit: number; unseen: number };
 
@@ -637,6 +653,8 @@ export type SearchResults = {
   /** Notes' sections and reminders with the words, over and under the days. */
   notes: NoteFound[];
   reminders: ReminderFound[];
+  /** Rows of the weeks' plans with the words, after the reminders. */
+  plans?: PlanFound[];
   /** Facts with the words, shown first. */
   facts: FactFound[];
   /** The articles kept from the web with the words, one row each: shown after my own writing. */
@@ -979,6 +997,20 @@ export interface ThreadPost {
   html: string;
 }
 
+/** A week, for its plan's page (`plan_week`). Dates are `YYYY-MM-DD`. */
+export type PlanWeek = {
+  /** The week's first day, which names its plan. */
+  week: string;
+  /** "Dec 27 – Jan 2", with the year when it isn't today's. */
+  title: string;
+  /** The first days of the week before and the week after. */
+  before: string;
+  after: string;
+  /** The week today is in, by its first day, and today. */
+  this_week: string;
+  today: string;
+};
+
 export const api = {
   /** Import a folder… (desktop): the folder picked becomes a journal (an id and a name), opened; null if cancelled. Rejects with `copy` for a second folder of a journal here. */
   pickJournal: () => invoke<JournalInfo | null>("pick_journal"),
@@ -1098,7 +1130,9 @@ export const api = {
   useBuiltInSkill: (name: string) => invoke<void>("use_built_in_skill", { name }),
   /** How full the memory file `name` is with `content` (`memory::Room`); `null` for one with no limit, or a skill. */
   memoryRoom: (name: string, content: string) => invoke<MemoryRoom | null>("memory_room", { name, content }),
-  /** The agent's memory file `name` (one of `MEMORY_FILES`), or a skill (`skillFile`); empty if it has none yet. */
+  /** The week `date` is in (this week, with none), for its plan's page (plan.ts). */
+  planWeek: (date?: string) => invoke<PlanWeek>("plan_week", { date: date ?? null }),
+  /** The agent's memory file `name` (one of `MEMORY_FILES`), a skill (`skillFile`) or a week's plan (`planFile`); empty if it has none yet. */
   readMemory: (name: string) => invoke<FileText>("read_memory", { name }),
   /** Writes a memory file, as `writeDay` writes a day. */
   writeMemory: (name: string, content: string, seenMtime: number | null, force: boolean) =>
