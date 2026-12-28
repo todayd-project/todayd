@@ -864,8 +864,10 @@ async fn checked(response: reqwest::Response) -> Result<reqwest::Response> {
     }
     let message = body.as_ref().and_then(|body| body["message"].as_str().map(str::to_owned)).unwrap_or_else(|| status.to_string());
     // A taken name, a storage or an agent's change refused, is told as the
-    // pod words it, for people to act on.
-    for kind in [api::NAME_TAKEN, api::STORAGE_REFUSED, api::MAIL_REFUSED, api::AGENT_REFUSED, api::UPLOAD_REFUSED, api::SHARE_REFUSED] {
+    // pod words it, for people to act on. So is a file the pod doesn't
+    // take, is too large for or has no room for: the sync holds that file
+    // by its kind and goes on with the rest (`sync::run`).
+    for kind in [api::NAME_TAKEN, api::INVALID, api::TOO_LARGE, api::FULL, api::STORAGE_REFUSED, api::MAIL_REFUSED, api::AGENT_REFUSED, api::UPLOAD_REFUSED, api::SHARE_REFUSED] {
         if body.as_ref().is_some_and(|body| body["kind"] == kind) {
             return Err(Error::new(kind, message));
         }
@@ -918,6 +920,42 @@ mod tests {
         let refused = check_transport("http://203.0.113.9:7531").await.unwrap_err();
         assert_eq!(refused.kind, "invalid");
         assert!(refused.message.contains("https://"));
+    }
+
+    /// A pod that answers the one request it gets with `status` and a
+    /// refusal of `kind`: its address.
+    async fn refusing_pod(status: &'static str, kind: &'static str) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            // The whole request first: its body is the one byte `x`.
+            let mut asked = Vec::new();
+            while !asked.ends_with(b"\r\n\r\nx") {
+                let mut piece = [0; 4096];
+                match stream.read(&mut piece).await {
+                    Ok(read) if read > 0 => asked.extend_from_slice(&piece[..read]),
+                    _ => return,
+                }
+            }
+            let body = format!(r#"{{"kind":"{kind}","message":"Not this one"}}"#);
+            let answer = format!("HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len());
+            let _ = stream.write_all(answer.as_bytes()).await;
+        });
+        address
+    }
+
+    // 2026-12-28: a pod from before week plans refused `plans/…`, and the
+    // refusal came back as kind `pod`: the sync stopped at that file instead
+    // of holding it and going on.
+    #[tokio::test]
+    async fn a_file_the_pod_refuses_keeps_the_refusals_kind() {
+        for (status, kind) in [("400 Bad Request", api::INVALID), ("413 Payload Too Large", api::TOO_LARGE), ("507 Insufficient Storage", api::FULL)] {
+            let client = Client::new(&refusing_pod(status, kind).await, "t").unwrap();
+            let refused = client.put("plans/2026-W53.md", b"x".to_vec(), None).await.unwrap_err();
+            assert_eq!((refused.kind, refused.message.as_str()), (kind, "Not this one"), "{status}");
+        }
     }
 
     #[test]
