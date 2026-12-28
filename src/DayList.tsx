@@ -359,7 +359,7 @@ export function DayList({ journal, today, weekStart, activeDate, onOpen, onOpenS
         >
           <div className="flex items-center gap-1">
             <Row tall active={activeDate === today} onClick={() => onOpen(today)}>
-              <TodayIcon weather={weather} size={isPhone ? 19 : 17} />
+              <TodayIcon weather={weather} size={isPhone ? 21 : 19} />
               <span className="font-semibold text-fg">Today</span>
             </Row>
 {/* The week's plan, by Today: what is ahead beside what is now. */}
@@ -559,7 +559,7 @@ function Row(props: { active: boolean; /** Today's: taller than a day's, for its
       onMouseLeave={props.onHover ? () => props.onHover?.(null) : undefined}
       // The open one on an accent pill, plain to see (the developer, 2026-11-08,
       // after Keep's menu). A little taller on a phone, for a finger.
-      className={`flex w-full items-center gap-2 rounded-full px-2 text-left text-muted outline-none focus-visible:ring-1 focus-visible:ring-accent row-h ${props.tall ? "py-2" : ""} ${
+      className={`flex w-full items-center gap-2 rounded-full px-2 text-left text-muted outline-none focus-visible:ring-1 focus-visible:ring-accent row-h ${props.tall ? "py-2.5" : ""} ${
         // Hover a lighter tint of the same: the pane's grey hover hardly showed (the developer, 2026-11-08).
         props.active ? "bg-accent/20" : "hover:bg-accent/12"
       }`}
