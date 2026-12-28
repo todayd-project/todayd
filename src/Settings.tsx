@@ -128,6 +128,8 @@ type Props = {
   /** This computer's text size and theme; changes apply at once. */
   prefs: Prefs;
   onPref: <K extends keyof Prefs>(key: K, value: Prefs[K]) => void;
+  /** Sets the city whose weather Today's icon shows; rejects when no city has the name. */
+  onCity: (city: string) => Promise<void>;
   /** Import a folder… (desktop): closes settings and imports the folder picked as a journal. */
   onImportFolder: () => void;
   /** Switches to the journal `open` opens; `stay`: settings opens again on it (the Journal heading's menu). */
@@ -166,6 +168,7 @@ export function Settings({
   onKeepPrompts,
   prefs,
   onPref,
+  onCity,
   onImportFolder,
   onSwitchJournal,
   onRemoveJournal,
@@ -701,6 +704,13 @@ export function Settings({
             <label className="mt-4 flex items-center gap-3">
               <span className="flex-1">Days listed before "Earlier"</span>
               <DaysShown value={prefs.days_shown} onChange={(n) => onPref("days_shown", n)} />
+            </label>
+            <label className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <span className="flex-1">
+                City
+                <span className="block text-xs text-muted">Today's icon shows its weather, from Open-Meteo.com</span>
+              </span>
+              <City value={prefs.city} onChange={onCity} />
             </label>
             {/* What a day's first start shows while the pod wakes (Starting.tsx), to look at without waiting for a morning. */}
             <div className="mt-4 flex items-center gap-3">
@@ -1259,6 +1269,57 @@ function DaysShown({ value, onChange }: { value: number; onChange: (n: number) =
         if (e.key === "Enter") e.currentTarget.blur();
       }}
     />
+  );
+}
+
+/**
+ * The city whose weather Today's icon shows (weather.tsx): typed, and looked
+ * up when Enter is pressed or the field is left; it then reads as the weather
+ * service names it. Emptied, there is no weather and the icon is the sun. A
+ * name no city has stays in the field, with why under it.
+ */
+export function City({ value, onChange }: { value: string; onChange: (city: string) => Promise<void> }) {
+  const [text, setText] = useState(value);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  useEffect(() => setText(value), [value]);
+  const save = async () => {
+    const city = text.trim();
+    if (city === value || busy) return;
+    setBusy(true);
+    setProblem("");
+    try {
+      await onChange(city);
+    } catch (e) {
+      setProblem(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <span className="flex flex-col items-end gap-1">
+      <input
+        type="text"
+        aria-label="City"
+        placeholder="None"
+        maxLength={80}
+        autoCapitalize="words"
+        autoCorrect="off"
+        spellCheck={false}
+        className="w-48 rounded border border-line bg-bg px-2 py-1"
+        value={text}
+        onChange={(e) => (setText(e.target.value), setProblem(""))}
+        onBlur={() => void save()}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+        }}
+      />
+      {problem && (
+        <span role="alert" className="text-xs text-warning">
+          {problem}
+        </span>
+      )}
+    </span>
   );
 }
 

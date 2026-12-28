@@ -1,11 +1,12 @@
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { BellDot, BookOpen, CalendarDays, ChevronDown, FileText, NotebookPen, Pin, Settings, Signpost, Sun, X } from "lucide-react";
+import { BellDot, BookOpen, CalendarDays, ChevronDown, FileText, NotebookPen, Pin, Settings, Signpost, X } from "lucide-react";
 import { DatePicker, weekOffset, type PickerView, type WeekStart } from "./DatePicker";
-import { listTitle, type Day, type JournalInfo, type ReminderList, type Note, type RecentNote, type NotesPane } from "./api";
+import { listTitle, type Day, type JournalInfo, type ReminderList, type Note, type RecentNote, type NotesPane, type Weather } from "./api";
 import { NoteList, type NoteStart, newIn } from "./NoteList";
 import { isPhone } from "./device";
 import { JournalMenu } from "./JournalMenu";
 import { LAYER } from "./layers";
+import { TodayIcon } from "./weather";
 
 /** The left pane's tabs (REM-1, TOP-9). */
 export type PaneTab = "days" | "notes" | "reminders";
@@ -59,6 +60,8 @@ type Props = {
   /** The day list folded: its latest `daysShown` days, the rest under a row "Earlier" (the developer, 2026-11-22). Unfolded, or with no `onFold`, every day. */
   daysFolded?: boolean;
   daysShown?: number;
+  /** The sky over the city set in settings: Today's icon. None: the sun. */
+  weather?: Weather | null;
   /** Folds or unfolds the day list; the choice is kept (a preference). */
   onFold?: () => void;
   /**
@@ -108,7 +111,7 @@ type Props = {
 };
 
 /** The browse sidebar: today pinned on top, then earlier days by month. */
-export function DayList({ journal, today, weekStart, activeDate, onOpen, onOpenSettings, onSwitch, onForget, focusOnOpen, shown, pinned, onPin, onArticles, toRead = 0, onPlan, planOpen, daysFolded, daysShown = 21, onFold, monthsToggled, onToggleMonth, tab, onTab, lists, agentName, activeList, onOpenList, notes, notesPane, noteTrail, onNoteTrail, onNotesChanged, onNoteGraph, recentNotes = [], recentFolded, onFoldRecent, activeNote, onOpenNote, onDeleteNote, onNoteCreated, onMoveNote, noteStart, onNoteStartDone, onError }: Props) {
+export function DayList({ journal, today, weekStart, activeDate, onOpen, onOpenSettings, onSwitch, onForget, focusOnOpen, shown, pinned, onPin, onArticles, toRead = 0, onPlan, planOpen, daysFolded, daysShown = 21, weather, onFold, monthsToggled, onToggleMonth, tab, onTab, lists, agentName, activeList, onOpenList, notes, notesPane, noteTrail, onNoteTrail, onNotesChanged, onNoteGraph, recentNotes = [], recentFolded, onFoldRecent, activeNote, onOpenNote, onDeleteNote, onNoteCreated, onMoveNote, noteStart, onNoteStartDone, onError }: Props) {
   // The tab counts today's reminders due within the hour or past, not earlier days' (the developer, 2026-11-06).
   const soon = lists.reduce((n, l) => n + l.soon, 0);
   const late = lists.reduce((n, l) => n + l.late, 0);
@@ -355,8 +358,8 @@ export function DayList({ journal, today, weekStart, activeDate, onOpen, onOpenS
           onScroll={() => hover(null)}
         >
           <div className="flex items-center gap-1">
-            <Row active={activeDate === today} onClick={() => onOpen(today)}>
-              <Sun size={isPhone ? 16 : 14} className="shrink-0 text-accent" aria-hidden />
+            <Row tall active={activeDate === today} onClick={() => onOpen(today)}>
+              <TodayIcon weather={weather} size={isPhone ? 19 : 17} />
               <span className="font-semibold text-fg">Today</span>
             </Row>
 {/* The week's plan, by Today: what is ahead beside what is now. */}
@@ -541,7 +544,7 @@ function SummaryCard({ day, floating = false, onClose }: { day: Day; floating?: 
   );
 }
 
-function Row(props: { active: boolean; onClick: () => void; onHold?: () => void; onHover?: (row: HTMLElement | null) => void; children: ReactNode }) {
+function Row(props: { active: boolean; /** Today's: taller than a day's, for its larger icon. */ tall?: boolean; onClick: () => void; onHold?: () => void; onHover?: (row: HTMLElement | null) => void; children: ReactNode }) {
   // A touch held on the row: `onHold`, and the tap that ends it opens nothing.
   const hold = useRef<{ timer: number; x: number; y: number; done: boolean } | null>(null);
   const cancel = () => {
@@ -556,7 +559,7 @@ function Row(props: { active: boolean; onClick: () => void; onHold?: () => void;
       onMouseLeave={props.onHover ? () => props.onHover?.(null) : undefined}
       // The open one on an accent pill, plain to see (the developer, 2026-11-08,
       // after Keep's menu). A little taller on a phone, for a finger.
-      className={`flex w-full items-center gap-2 rounded-full px-2 text-left text-muted outline-none focus-visible:ring-1 focus-visible:ring-accent row-h ${
+      className={`flex w-full items-center gap-2 rounded-full px-2 text-left text-muted outline-none focus-visible:ring-1 focus-visible:ring-accent row-h ${props.tall ? "py-2" : ""} ${
         // Hover a lighter tint of the same: the pane's grey hover hardly showed (the developer, 2026-11-08).
         props.active ? "bg-accent/20" : "hover:bg-accent/12"
       }`}

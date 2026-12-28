@@ -36,6 +36,10 @@ const RECENT_FOLDED: &str = "recent_folded";
 /// Which of its three emojis each weekday shows on the week's plan, Sunday
 /// first (the developer, 2026-12-27; `DAY_EMOJI` in `src/sections.ts`).
 const DAY_EMOJI: &str = "day_emoji";
+/// The city whose weather the day list's Today shows, as it was found: its
+/// name and where it is (`todayd_core::weather::Place`). Set by `set_city`
+/// (weather.rs), which looks the name up, not by `set`.
+pub const WEATHER_PLACE: &str = "weather_place";
 const DAYS_SHOWN_RANGE: RangeInclusive<u64> = 7..=365;
 const DEFAULT_DAYS_SHOWN: u32 = 21;
 
@@ -93,11 +97,13 @@ pub struct Prefs {
     pub recent_folded: bool,
     /// Which of its three emojis each weekday shows on the week's plan: seven numbers from 0 to 2, Sunday first.
     pub day_emoji: Vec<u8>,
+    /// The city whose weather Today's icon shows, as the weather service names it; empty for none.
+    pub city: String,
 }
 
 impl Default for Prefs {
     fn default() -> Self {
-        Self { text_size: DEFAULT_TEXT_SIZE, theme: DEFAULT_THEME.into(), palette: DEFAULT_PALETTE.into(), section_view: SectionView::default(), wake_closed: true, clock_12: false, pane_pinned: true, days_folded: true, days_shown: DEFAULT_DAYS_SHOWN, recent_folded: false, day_emoji: vec![0; 7] }
+        Self { text_size: DEFAULT_TEXT_SIZE, theme: DEFAULT_THEME.into(), palette: DEFAULT_PALETTE.into(), section_view: SectionView::default(), wake_closed: true, clock_12: false, pane_pinned: true, days_folded: true, days_shown: DEFAULT_DAYS_SHOWN, recent_folded: false, day_emoji: vec![0; 7], city: String::new() }
     }
 }
 
@@ -117,6 +123,7 @@ pub fn read(dir: &Path) -> Prefs {
         days_shown: map.get(DAYS_SHOWN).and_then(days_shown).unwrap_or(defaults.days_shown),
         recent_folded: map.get(RECENT_FOLDED).and_then(Value::as_bool).unwrap_or(defaults.recent_folded),
         day_emoji: map.get(DAY_EMOJI).and_then(day_emoji).unwrap_or(defaults.day_emoji),
+        city: map.get(WEATHER_PLACE).and_then(|place| place.get("name")?.as_str().map(String::from)).unwrap_or(defaults.city),
     }
 }
 
@@ -211,7 +218,7 @@ mod tests {
         let dir = TempDir::new().unwrap();
         set_value(dir.path(), "last_journal", json!("/home/me/My Journal")).unwrap();
         let prefs = set(dir.path(), THEME, json!("light")).unwrap();
-        assert_eq!(prefs, Prefs { text_size: 16, theme: "light".into(), palette: "paper".into(), section_view: SectionView::default(), wake_closed: true, clock_12: false, pane_pinned: true, days_folded: true, days_shown: 21, recent_folded: false, day_emoji: vec![0; 7] });
+        assert_eq!(prefs, Prefs { text_size: 16, theme: "light".into(), palette: "paper".into(), section_view: SectionView::default(), wake_closed: true, clock_12: false, pane_pinned: true, days_folded: true, days_shown: 21, recent_folded: false, day_emoji: vec![0; 7], city: String::new() });
         // A weekday's emoji is one of its three.
         assert_eq!(set(dir.path(), DAY_EMOJI, json!([0, 2, 1, 0, 0, 0, 1])).unwrap().day_emoji, [0, 2, 1, 0, 0, 0, 1]);
         assert!(set(dir.path(), DAY_EMOJI, json!([0, 3, 0, 0, 0, 0, 0])).is_err());
@@ -238,6 +245,12 @@ mod tests {
         assert_eq!(prefs.section_view, SectionView { hidden_by_default: true, except: vec!["markets".into()] });
         assert_eq!(prefs.text_size, 20);
         assert_eq!(value(dir.path(), "last_journal"), Some(json!("/home/me/My Journal")));
+        // The city is the name of the place found; it is set by its own command, which looks it up.
+        set_value(dir.path(), WEATHER_PLACE, json!({"name": "Port Example, Freedonia", "latitude": 12.5, "longitude": -34.25})).unwrap();
+        assert_eq!(read(dir.path()).city, "Port Example, Freedonia");
+        assert!(set(dir.path(), WEATHER_PLACE, json!("Port Example")).is_err());
+        set_value(dir.path(), WEATHER_PLACE, Value::Null).unwrap();
+        assert_eq!(read(dir.path()).city, "");
     }
 
     #[test]

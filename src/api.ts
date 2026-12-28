@@ -169,6 +169,20 @@ export type Prefs = {
   recent_folded: boolean;
   /** Which of its three emojis each weekday shows on the week's plan: seven numbers from 0 to 2, Sunday first. */
   day_emoji: number[];
+  /** The city whose weather Today's icon shows, as the weather service names it; empty for none (`setCity`). */
+  city: string;
+};
+
+/** A kind of sky, one for each icon (`Sky` in core/src/weather.rs, `SKY_ICONS` in weather.tsx). */
+export type Sky = "clear" | "partly_cloudy" | "cloudy" | "fog" | "drizzle" | "rain" | "snow" | "thunder";
+
+/** The weather now in the city set (core/src/weather.rs). */
+export type Weather = {
+  sky: Sky;
+  /** After sunset there. */
+  night: boolean;
+  /** "Rain, 12°C in Lisbon, Portugal": the icon's tooltip. */
+  said: string;
 };
 
 /** The open journal's settings, from `.todayd.json` (settings.rs). */
@@ -1243,6 +1257,10 @@ export const api = {
   getPrefs: () => invoke<Prefs>("get_prefs"),
   /** Changes one preference; resolves with all of them as they now are. */
   setPref: <K extends keyof Prefs>(key: K, value: Prefs[K]) => invoke<Prefs>("set_pref", { key, value }),
+  /** Sets the city whose weather Today shows, looked up by its name; empty for none. Rejects, changing nothing, when no city has the name. */
+  setCity: (city: string) => invoke<Prefs>("set_city", { city }),
+  /** The weather now in the city set; null with none, or while it isn't known. */
+  weather: () => invoke<Weather | null>("weather"),
   /** Opens the right-click menu of an image at `x`, `y` in the page; the chosen item comes back as an `image-menu` event (viewer.ts). */
   showImageMenu: (x: number, y: number) => invoke<void>("show_image_menu", { x, y }),
   /** Asks where, then saves a copy of the journal's image at `path` there; `false` if cancelled. */

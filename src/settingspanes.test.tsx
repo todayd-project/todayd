@@ -57,7 +57,7 @@ const { Settings } = await import("./Settings");
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let root: Root;
-const prefs: Prefs = { text_size: 16, theme: "system" } as Prefs;
+const prefs: Prefs = { text_size: 16, theme: "system", city: "" } as Prefs;
 const none = () => {};
 
 async function open(over: { settings?: unknown; onEditTemplate?: (name: string) => void; onSwitchJournal?: (...args: unknown[]) => void; update?: boolean } = {}) {
@@ -78,6 +78,7 @@ async function open(over: { settings?: unknown; onEditTemplate?: (name: string) 
         onKeepPrompts={none}
         prefs={prefs}
         onPref={none}
+        onCity={async () => {}}
         onImportFolder={none}
         onSwitchJournal={over.onSwitchJournal ?? none}
         onRemoveJournal={async () => {}}

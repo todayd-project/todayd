@@ -77,6 +77,7 @@ import { addSharedEntry, addSharedFiles, type Share, shareBody, todaysEditor } f
 import { ReminderView } from "./ReminderView";
 import { ReminderPopups, takeNew, withNew } from "./ReminderPopup";
 import { barColor, usePrefs } from "./prefs";
+import { useWeather } from "./weather";
 import { copyText, noteLink } from "./copylink";
 import { commentQuote, commentWith, quoteOnDay, selectionPoint } from "./comment";
 import { type Passage, splitPassage, withPassage } from "./passage";
@@ -665,7 +666,9 @@ export default function App() {
   // The pod out of reach is said plainly, not with the address and the network's words (online.ts).
   const fail = (e: unknown) => setError(isOffline(e) ? awayWords() : isApiError(e) ? e.message : String(e));
   /** Text size and theme: this computer's preferences, applied to the page. */
-  const { prefs, dark, setPref } = usePrefs(fail);
+  const { prefs, dark, setPref, setCity } = usePrefs(fail);
+  // The sky over the city set, for the icon by Today in the day list.
+  const weather = useWeather(prefs.city);
   // The room around the page on an iPhone (by its home bar, and beside the page on a Duo) is the page's colour, and
   // settings is the panel's: the room follows while settings fills the page. On a wide one it is a box over the
   // page, and a Duo opens and closes with it up. After the theme is on the page (`usePrefs`).
@@ -3272,6 +3275,7 @@ export default function App() {
           pinned={prefs.pane_pinned}
           daysFolded={prefs.days_folded}
           daysShown={prefs.days_shown}
+          weather={weather}
           onFold={() => {
             // Folding back starts the months over: one unfolded by hand
             // was still open at the next unfold (the developer, 2026-11-22).
@@ -4212,6 +4216,7 @@ export default function App() {
           onName={(name) => void changeSetting("name", name)}
           prefs={prefs}
           onPref={setPref}
+          onCity={setCity}
           onImportFolder={() => void closeSettings().then(pickJournal)}
           onSwitchJournal={(open, stay) =>
             void closeSettings()

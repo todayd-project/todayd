@@ -13,7 +13,7 @@ import { isIOS, isPhone } from "./device";
 // What is shown until the saved preferences are read. The pane's pin is off
 // here though a new install has it on (prefs.rs): on, the pane would open
 // before an unpinned pane's preference is read, and stay.
-const DEFAULTS: Prefs = { text_size: 16, theme: "system", palette: "paper", section_view: { hidden_by_default: false, except: [] }, wake_closed: true, clock_12: false, pane_pinned: false, days_folded: true, days_shown: 21, recent_folded: false, day_emoji: [0, 0, 0, 0, 0, 0, 0] };
+const DEFAULTS: Prefs = { text_size: 16, theme: "system", palette: "paper", section_view: { hidden_by_default: false, except: [] }, wake_closed: true, clock_12: false, pane_pinned: false, days_folded: true, days_shown: 21, recent_folded: false, day_emoji: [0, 0, 0, 0, 0, 0, 0], city: "" };
 
 /** Matches when the desktop asks for a dark look (GTK's dark preference on Linux). */
 const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
@@ -83,5 +83,10 @@ export function usePrefs(onError: (e: unknown) => void) {
     }
   }
 
-  return { prefs, dark, setPref };
+  /** Sets the weather's city, looked up by its name; rejects, with nothing changed, when none is found (the field says so). */
+  async function setCity(city: string) {
+    setPrefs(await api.setCity(city));
+  }
+
+  return { prefs, dark, setPref, setCity };
 }

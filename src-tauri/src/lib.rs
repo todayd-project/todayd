@@ -21,6 +21,7 @@ mod spelling;
 mod update;
 #[cfg(desktop)]
 mod wake;
+mod weather;
 
 use std::{
     collections::BTreeMap,
@@ -1825,6 +1826,7 @@ pub fn run() {
         .manage(search::Search::default())
         .manage(meaning::Meaning::default())
         .manage(update::Updates::default())
+        .manage(weather::Sky::default())
         // The handler reads from disk, so it runs on its own thread rather
         // than blocking the webview's.
         .register_asynchronous_uri_scheme_protocol("journal", |ctx, request, responder| {
@@ -2042,6 +2044,8 @@ pub fn run() {
             set_bars,
             set_foot,
             set_pref,
+            weather::set_city,
+            weather::weather,
             tool_settings,
             set_tool_setting,
             read_template,
