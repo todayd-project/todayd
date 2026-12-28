@@ -170,6 +170,8 @@ describe("the field that opens search", () => {
     // Its corner is the pair's: the field alone no longer pushes itself right.
     expect(field.parentElement!.className).toContain("ml-auto");
     expect(field.className).not.toContain("ml-auto");
+    // As tall as Today's row in the day list: both take the one height.
+    expect(field.className).toContain("field-h");
   });
 
   it("says under the results, found or not, that search by meaning is off, with the way to turn it on", async () => {

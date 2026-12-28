@@ -41,11 +41,15 @@ const DAY_EMOJI: &str = "day_emoji";
 /// (weather.rs), which looks the name up, not by `set`.
 pub const WEATHER_PLACE: &str = "weather_place";
 const DAYS_SHOWN_RANGE: RangeInclusive<u64> = 7..=365;
-const DEFAULT_DAYS_SHOWN: u32 = 21;
+/// Two weeks (the developer, 2026-12-28: three filled the pane with more
+/// than a day's use wants, and one, tried, was too few); 21 until then.
+const DEFAULT_DAYS_SHOWN: u32 = 14;
 
 /// Note text sizes offered, in CSS pixels.
-const TEXT_SIZES: RangeInclusive<u64> = 12..=28;
-const DEFAULT_TEXT_SIZE: u32 = 16;
+const TEXT_SIZES: RangeInclusive<u64> = 14..=20;
+/// 17 since 2026-12-28 (the developer: 16 read a bit small on the phone,
+/// then the same for a computer); `prefs.ts` has the same.
+const DEFAULT_TEXT_SIZE: u32 = 17;
 const THEMES: [&str; 3] = ["system", "dark", "light"];
 /// The colour sets, each with a dark and a light look (`src/colors.css`,
 /// which has a block for each). The default is Paper (the developer,
@@ -69,7 +73,7 @@ pub struct SectionView {
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
 pub struct Prefs {
-    /// The note's text size in CSS pixels (12 to 28).
+    /// The note's text size in CSS pixels (14 to 20).
     pub text_size: u32,
     /// `system` (follow the desktop), `dark` or `light`.
     pub theme: String,
@@ -214,11 +218,26 @@ mod tests {
     }
 
     #[test]
+    fn the_text_is_17_until_set_and_from_14_to_20() {
+        let dir = TempDir::new().unwrap();
+        assert_eq!(read(dir.path()).text_size, 17);
+        for size in [14, 20] {
+            assert_eq!(set(dir.path(), TEXT_SIZE, json!(size)).unwrap().text_size, size);
+        }
+        // A size no longer offered, saved before or sent now: not taken.
+        for size in [13, 21] {
+            assert!(set(dir.path(), TEXT_SIZE, json!(size)).is_err(), "{size}");
+            fs::write(dir.path().join(FILE_NAME), format!(r#"{{"text_size": {size}}}"#)).unwrap();
+            assert_eq!(read(dir.path()).text_size, 17, "{size}");
+        }
+    }
+
+    #[test]
     fn set_keeps_other_keys() {
         let dir = TempDir::new().unwrap();
         set_value(dir.path(), "last_journal", json!("/home/me/My Journal")).unwrap();
         let prefs = set(dir.path(), THEME, json!("light")).unwrap();
-        assert_eq!(prefs, Prefs { text_size: 16, theme: "light".into(), palette: "paper".into(), section_view: SectionView::default(), wake_closed: true, clock_12: false, pane_pinned: true, days_folded: true, days_shown: 21, recent_folded: false, day_emoji: vec![0; 7], city: String::new() });
+        assert_eq!(prefs, Prefs { text_size: 17, theme: "light".into(), palette: "paper".into(), section_view: SectionView::default(), wake_closed: true, clock_12: false, pane_pinned: true, days_folded: true, days_shown: 14, recent_folded: false, day_emoji: vec![0; 7], city: String::new() });
         // A weekday's emoji is one of its three.
         assert_eq!(set(dir.path(), DAY_EMOJI, json!([0, 2, 1, 0, 0, 0, 1])).unwrap().day_emoji, [0, 2, 1, 0, 0, 0, 1]);
         assert!(set(dir.path(), DAY_EMOJI, json!([0, 3, 0, 0, 0, 0, 0])).is_err());

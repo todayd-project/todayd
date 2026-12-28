@@ -321,6 +321,14 @@ describe("go to a date", () => {
     let plans = 0;
     await render(days, { onPlan: () => plans++ });
     const today = [...document.querySelectorAll("[data-row]")].find((r) => r.textContent === "Today")!;
+    // Today's row is as tall as the search field (search.test.tsx has the field's), and a day's is a list's row.
+    expect([...document.querySelectorAll("[data-row]")].filter((r) => r.className.includes("field-h"))).toEqual([today]);
+    // And the plan's button beside it is as tall.
+    expect(document.querySelector("[data-plan]")!.className).toContain("field-h");
+    // Its signpost is as large as Today's icon.
+    const width = (el: Element) => el.querySelector("svg")?.getAttribute("width");
+    expect(width(document.querySelector("[data-plan]")!)).toBe(width(today));
+    expect(width(today)).toBeTruthy();
     // The plan is in Today's row; the date picker is not, and comes after the last day.
     expect(today.parentElement!.querySelector("[data-plan]")).not.toBeNull();
     expect(today.parentElement!.querySelector("[data-go-to-date]")).toBeNull();

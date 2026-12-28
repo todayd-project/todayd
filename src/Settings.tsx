@@ -34,8 +34,8 @@ import { UpdateRow, type UpdateActions } from "./Update";
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 
-/** Text sizes offered for the note, in pixels (prefs.rs accepts 12 to 28). */
-const TEXT_SIZES = [12, 13, 14, 15, 16, 17, 18, 20, 22, 24, 26, 28];
+/** Text sizes offered for the note, in pixels (prefs.rs accepts 14 to 20). */
+const TEXT_SIZES = [14, 15, 16, 17, 18, 19, 20];
 const THEMES: [Prefs["theme"], string][] = [
   ["light", "Light"],
   ["dark", "Dark"],
@@ -652,7 +652,7 @@ export function Settings({
                 {(TEXT_SIZES.includes(prefs.text_size) ? TEXT_SIZES : [...TEXT_SIZES, prefs.text_size].sort((a, b) => a - b)).map(
                   (size) => (
                     <option key={size} value={size}>
-                      {size === 16 ? "16 (default)" : size}
+                      {size === 17 ? "17 (default)" : size}
                     </option>
                   ),
                 )}

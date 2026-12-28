@@ -818,7 +818,7 @@ export function Search({ focus, onShow, onShowNote, onShowReminder, onShowPlan, 
      {/* The page's own column and paddings (App.tsx, a day's header), so the box is where the day's Search field was pressed. */}
      <div className={`mx-auto flex min-h-0 w-full max-w-(--page-width) flex-1 flex-col ${isPhone ? "" : "pt-12 pr-(--page-gutter-text) pl-(--page-gutter)"}`}>
       {/* On a phone as tall as the day list's top row, with larger buttons for a finger; on a computer the day's field, grown to the column. */}
-      <div className={`flex shrink-0 items-center gap-2 text-muted ${isPhone ? "h-14 border-b border-line px-3 text-lg" : "h-9 rounded-full bg-hover px-4"}`}>
+      <div className={`flex shrink-0 items-center gap-2 text-muted ${isPhone ? "h-14 border-b border-line px-3 text-lg" : "field-h rounded-full bg-hover px-4"}`}>
         {isPhone ? (
           <button title="Close search" aria-label="Close search" className="-ml-1 rounded p-2 hover:bg-line hover:text-fg" onClick={onClose}>
             <ArrowLeft size={22} />
@@ -1043,7 +1043,7 @@ export function SearchField({ onOpen, small = false, above }: { onOpen: () => vo
     );
   // A computer's field gives way before the day's title does: in a narrow page the date was cut while the field kept its width (2026-12-25).
   const field = (
-    <button data-search-field title="Search" className={`flex items-center gap-2 rounded-full bg-hover px-4 text-muted hover:text-fg ${above ? "" : "ml-auto"} ${isPhone ? "h-10 min-w-0 flex-1 shrink basis-0" : "h-9 w-60 min-w-28 shrink-[50]"}`} onClick={onOpen}>
+    <button data-search-field title="Search" className={`flex items-center gap-2 rounded-full bg-hover px-4 text-muted hover:text-fg ${above ? "" : "ml-auto"} field-h ${isPhone ? "min-w-0 flex-1 shrink basis-0" : "w-60 min-w-28 shrink-[50]"}`} onClick={onOpen}>
       <SearchIcon size={isPhone ? 18 : 16} className="shrink-0" />
       <span className="truncate">Search</span>
     </button>

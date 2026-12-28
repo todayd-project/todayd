@@ -148,7 +148,7 @@ export type LocalAgentSettings = {
 };
 
 export type Prefs = {
-  /** The note's text size in CSS pixels (12 to 28). */
+  /** The note's text size in CSS pixels (14 to 20). */
   text_size: number;
   theme: "system" | "dark" | "light";
   /** The colour set (colors.css): each has a dark and a light look. */

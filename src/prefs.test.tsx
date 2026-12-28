@@ -73,9 +73,10 @@ describe("the text size", () => {
     expect([page().getPropertyValue("--spacing"), page().getPropertyValue("--row")]).toEqual(["", ""]);
     phone = true;
     await act(async () => setPref("text_size", 20));
-    expect([page().getPropertyValue("--spacing"), page().getPropertyValue("--row")]).toEqual(["4px", "32px"]);
+    expect([page().getPropertyValue("--spacing"), page().getPropertyValue("--row"), page().getPropertyValue("--field")]).toEqual(["4px", "32px", "40px"]);
     page().removeProperty("--spacing");
     page().removeProperty("--row");
+    page().removeProperty("--field");
   });
 });
 

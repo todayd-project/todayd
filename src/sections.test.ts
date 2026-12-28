@@ -172,6 +172,34 @@ describe("a section's bar", () => {
     view.dispatch({ changes: { from: doc.indexOf("## Notes"), to: doc.indexOf("first") + 2 }, userEvent: "delete.selection" });
     expect(view.state.doc.toString()).toBe(doc);
   });
+
+  // 2026-12-28: a day opened with a line as tall as the first section's bar at the card's left edge.
+  it("has no cursor drawn on it, on a day: only in the text around it", () => {
+    const first = "<!-- section notes color=green -->\n## Notes\nfirst\n\nLater.\n";
+    const view = open(first);
+    const drawn = () => !view.dom.classList.contains("cm-cursor-on-bar");
+    // As a day opens: the text's start, the first section's bar.
+    expect([view.state.selection.main.head, drawn()]).toEqual([0, false]);
+    const [span] = sectionsOf(view.state);
+    view.dispatch({ selection: { anchor: span.barTo } });
+    expect(drawn()).toBe(false);
+    view.dispatch({ selection: { anchor: span.barTo + 1 } });
+    expect(drawn()).toBe(true);
+    view.dispatch({ selection: { anchor: first.indexOf("Later.") } });
+    expect(drawn()).toBe(true);
+    // A selection's moving end on the bar is no line either.
+    view.dispatch({ selection: { anchor: span.barTo + 3, head: 0 } });
+    expect(drawn()).toBe(false);
+    // A hidden section's place: none there, and one in the text above it.
+    const hidden = open(doc, true, [], { hidden_by_default: true, except: [] });
+    expect(hidden.dom.classList.contains("cm-cursor-on-bar")).toBe(false);
+    hidden.dispatch({ selection: { anchor: doc.indexOf("<!--") } });
+    expect(hidden.dom.classList.contains("cm-cursor-on-bar")).toBe(true);
+    // Typing there still starts a line above the section, where the cursor shows.
+    view.dispatch({ selection: { anchor: 0 } });
+    type(view, 0, "x");
+    expect([view.state.doc.toString().startsWith("x\n<!-- section notes"), drawn()]).toEqual([true, true]);
+  });
 });
 
 describe("whether a day has sections (the \"Add today's sections\" banner)", () => {
@@ -567,6 +595,16 @@ describe("a week's plan", () => {
       ["Today", false],
       ["", false],
     ]);
+  });
+
+  it("draws a day's card quiet and today's in the accent, whatever the file says; the week's list keeps its colour", () => {
+    const view = openPlan("2026-10-19");
+    const swatch = (el: Element) => (el as HTMLElement).style.getPropertyValue("--swatch");
+    expect(bars(view).map(swatch)).toEqual(["var(--color-section-blue)", "var(--color-muted)", "var(--color-accent)", "var(--color-muted)"]);
+    // A card's rows are its bar's colour.
+    const rows = [...view.dom.querySelectorAll(".cm-section-body")].map(swatch);
+    expect([...new Set(rows)]).toEqual(["var(--color-section-blue)", "var(--color-muted)", "var(--color-accent)"]);
+    expect(view.state.doc.toString()).toBe(plan);
   });
 
   it("gives each day its weekday's emoji in the dot's place, and leaves the week's list its dot", () => {

@@ -211,8 +211,8 @@ export function DayList({ journal, today, weekStart, activeDate, onOpen, onOpenS
     >
       {/* A day of only the template's sections is muted: still there, but quiet. */}
       <span className={`w-16 shrink-0 whitespace-nowrap tabular-nums ${day.has_log ? "font-medium text-fg" : ""}`}>{day.label}</span>
-      {/* A day not read yet (its month just unfolded): its words come with the next refresh. */}
-      <span className={`truncate ${day.has_log ? "text-fg/85" : "italic opacity-70"}`}>{day.detailed === false ? "…" : day.has_log ? day.subtitle || day.preview : "no log"}</span>
+      {/* The day's words are muted, so the dates lead down the list (the developer, 2026-12-28: too much to read in the pane). A day not read yet (its month just unfolded): its words come with the next refresh. */}
+      <span className={`truncate ${day.has_log ? "text-muted" : "italic opacity-70"}`}>{day.detailed === false ? "…" : day.has_log ? day.subtitle || day.preview : "no log"}</span>
     </Row>
   );
   const rows = useRef<HTMLDivElement>(null);
@@ -359,7 +359,7 @@ export function DayList({ journal, today, weekStart, activeDate, onOpen, onOpenS
         >
           <div className="flex items-center gap-1">
             <Row tall active={activeDate === today} onClick={() => onOpen(today)}>
-              <TodayIcon weather={weather} size={isPhone ? 21 : 19} />
+              <TodayIcon weather={weather} size={TODAY_ICON} />
               <span className="font-semibold text-fg">Today</span>
             </Row>
 {/* The week's plan, by Today: what is ahead beside what is now. */}
@@ -369,11 +369,11 @@ export function DayList({ journal, today, weekStart, activeDate, onOpen, onOpenS
                 title="Plan the week"
                 aria-pressed={!!planOpen}
                 aria-label="Plan the week"
-                // Wide, the icon alone in it: a small round one at the pane's edge was hard to hit beside the long Today, and a word is not wanted (the developer, 2026-12-27).
-                className={`grid shrink-0 place-items-center rounded-lg hover:bg-accent/12 hover:text-fg ${planOpen ? "bg-accent/12 text-accent" : "text-muted"} ${isPhone ? "px-7 py-2" : "px-6 py-1.5"}`}
+                // As tall as Today beside it (`field-h`; the developer, 2026-12-28). Wide, the icon alone in it: a small round one at the pane's edge was hard to hit beside the long Today, and a word is not wanted (the developer, 2026-12-27).
+                className={`grid shrink-0 place-items-center rounded-lg hover:bg-accent/12 hover:text-fg ${planOpen ? "bg-accent/12 text-accent" : "text-muted"} field-h ${isPhone ? "px-7" : "px-6"}`}
                 onClick={onPlan}
               >
-                <Signpost size={isPhone ? 20 : 15} />
+                <Signpost size={TODAY_ICON} />
               </button>
             )}
           </div>
@@ -386,7 +386,7 @@ export function DayList({ journal, today, weekStart, activeDate, onOpen, onOpenS
                 group.days.map((day, i) => (
                   <Fragment key={day.date}>
                     {/* Within a month a thin line divides the weeks (from the journal's week start). */}
-                    {i > 0 && weekOf(day.date, weekStart) !== weekOf(group.days[i - 1].date, weekStart) && <div data-week className="mx-2 my-1 h-px bg-(--color-week-line)" />}
+                    {i > 0 && weekOf(day.date, weekStart) !== weekOf(group.days[i - 1].date, weekStart) && <div data-week className="mx-2 my-2.5 h-px bg-(--color-week-line)" />}
                     {/* The day's summary (the developer's wish, 2026-11-06): its tooltip
                         on hover, and under its row when held on a phone. */}
                     {dayRow(day)}
@@ -402,7 +402,7 @@ export function DayList({ journal, today, weekStart, activeDate, onOpen, onOpenS
           {beyond && (
             <>
               {/* Under its month's name when that isn't the one above, so "Thu 5" says of which month. */}
-              {beyond.month !== listed[listed.length - 1]?.month ? monthHeading(beyond.month, beyond.date.slice(0, 7), 1) : <div data-week className="mx-2 my-1 h-px bg-(--color-week-line)" />}
+              {beyond.month !== listed[listed.length - 1]?.month ? monthHeading(beyond.month, beyond.date.slice(0, 7), 1) : <div data-week className="mx-2 my-2.5 h-px bg-(--color-week-line)" />}
               {dayRow(beyond)}
             </>
           )}
@@ -544,7 +544,10 @@ function SummaryCard({ day, floating = false, onClose }: { day: Day; floating?: 
   );
 }
 
-function Row(props: { active: boolean; /** Today's: taller than a day's, for its larger icon. */ tall?: boolean; onClick: () => void; onHold?: () => void; onHover?: (row: HTMLElement | null) => void; children: ReactNode }) {
+/** The size of Today's weather icon and of the plan's signpost beside it: one number, so the two are as large (the developer, 2026-12-28: they were 19 and 15). */
+const TODAY_ICON = isPhone ? 21 : 19;
+
+function Row(props: { active: boolean; /** Today's: as tall as the search field (`field-h`, index.css). */ tall?: boolean; onClick: () => void; onHold?: () => void; onHover?: (row: HTMLElement | null) => void; children: ReactNode }) {
   // A touch held on the row: `onHold`, and the tap that ends it opens nothing.
   const hold = useRef<{ timer: number; x: number; y: number; done: boolean } | null>(null);
   const cancel = () => {
@@ -559,7 +562,7 @@ function Row(props: { active: boolean; /** Today's: taller than a day's, for its
       onMouseLeave={props.onHover ? () => props.onHover?.(null) : undefined}
       // The open one on an accent pill, plain to see (the developer, 2026-11-08,
       // after Keep's menu). A little taller on a phone, for a finger.
-      className={`flex w-full items-center gap-2 rounded-full px-2 text-left text-muted outline-none focus-visible:ring-1 focus-visible:ring-accent row-h ${props.tall ? "py-2.5" : ""} ${
+      className={`flex w-full items-center gap-2 rounded-full px-2 text-left text-muted outline-none focus-visible:ring-1 focus-visible:ring-accent row-h ${props.tall ? "field-h" : ""} ${
         // Hover a lighter tint of the same: the pane's grey hover hardly showed (the developer, 2026-11-08).
         props.active ? "bg-accent/20" : "hover:bg-accent/12"
       }`}

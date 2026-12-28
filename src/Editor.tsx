@@ -119,6 +119,8 @@ const theme = EditorView.theme(
       caretColor: "var(--color-fg)",
     },
     ".cm-cursor": { borderLeftColor: "var(--color-fg)" },
+    // On a section's bar it was a line as tall as the bar, at the card's edge (`cursorOnBar`, sections.ts).
+    "&.cm-cursor-on-bar .cm-cursorLayer": { display: "none" },
     "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground":
       { backgroundColor: "var(--color-selection)" },
     // Entry headers (entries.ts): quiet, so the entry text leads.

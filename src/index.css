@@ -25,12 +25,19 @@
   /* The text size, a preference (prefs.rs): the note's text, and on a
      computer the page's own size too (prefs.ts), so the app's menus, panes
      and settings, sized in rem, grow and shrink with it. */
-  --text-size: 16px;
+  --text-size: 17px;
   /* A list's row, every list's (the days, the notes, a note's links, the
      note menu): at least this tall, and a button inside it as tall. One
      number, so two lists can't differ; a phone's is 32px (prefs.ts), where
-     the days had 32 and the notes 40 until 2026-12-23. */
-  --row: calc(var(--spacing) * 7);
+     the days had 32 and the notes 40 until 2026-12-23. A computer's was
+     7 units until 2026-12-28: the day list's rows stood too close. */
+  --row: calc(var(--spacing) * 8);
+  /* The search field's height, and in the day list Today's row's and the
+     plan's button's beside it: one
+     number, so the two are as tall (the developer, 2026-12-28: Today was a
+     list's row, then a row with padding, never the field's height). A
+     phone's is 40px (prefs.ts). */
+  --field: calc(var(--spacing) * 9);
   /* The page's column, every view's (the day, a note, an article, the
      reminders): 48 times the text's size, so a line holds about as many
      characters at any size; 816px at 17. It was 814px at every size until
@@ -51,6 +58,10 @@
 
 @utility row-h {
   min-height: var(--row);
+}
+
+@utility field-h {
+  height: var(--field);
 }
 
 html,

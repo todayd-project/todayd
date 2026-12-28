@@ -470,7 +470,7 @@ class BarWidget extends WidgetType {
     const el = document.createElement("div");
     el.className = ["cm-section-bar", this.selected && "cm-selected", this.alone && "cm-section-alone", this.plan && "cm-section-planned", this.plan === "past" && "cm-section-past"].filter(Boolean).join(" ");
     // The card's colour, for the swatch, the title and the tint.
-    el.style.setProperty("--swatch", colorOf(fields));
+    el.style.setProperty("--swatch", cardColor(fields, this.plan));
     const bar = el.appendChild(document.createElement("div"));
     bar.className = "cm-section-bar-inner";
     // The bar's position now: earlier edits may have moved it.
@@ -519,6 +519,19 @@ class BarWidget extends WidgetType {
 /** A section's colour, as a CSS value. */
 const colorOf = (fields: SectionFields) =>
   `var(--color-section-${fields.color && COLORS.includes(fields.color) ? fields.color : "neutral"})`;
+
+/**
+ * A card's colour as it is drawn. On a week's plan a day's card is quiet, in
+ * the muted colour of the colour set in use, and today's alone is in its
+ * accent: seven cards in one green said nothing, and today's was told only by
+ * its pill (the developer, 2026-12-28, on seeing it: "ok better"). The week's own list keeps its marker's
+ * colour, and so does every section on a day. The file's `color=` is not
+ * changed.
+ */
+function cardColor(fields: SectionFields, plan: "today" | "past" | "ahead" | null): string {
+  if (!plan || !/^\d{4}-\d{2}-\d{2}$/.test(fields.id)) return colorOf(fields);
+  return plan === "today" ? "var(--color-accent)" : "var(--color-muted)";
+}
 
 /**
  * Shows the colours to pick from under a bar's stripe. Picking one changes
@@ -878,7 +891,7 @@ function draw(state: EditorState): Drawn {
       if (run?.status === "error") action = "retry";
       else if (!noRefresh.includes(fields.id)) action = "refresh";
     }
-    const color = colorOf(fields);
+    const color = cardColor(fields, planOf(fields.id));
     // An empty section's card still has a row to write in (`emptyRow`).
     const row = writing ? null : emptyRow(state.doc, span);
     const alone = writing || (span.textEnd <= span.barTo && !row);
@@ -1222,4 +1235,24 @@ const planCursor = EditorState.transactionFilter.of((tr) => {
   return [tr, { selection: empty ? { anchor: to } : { anchor, head: to }, sequential: true }];
 });
 
-export const sections: Extension = [viewField, emojiField, planCursor, openedField, sectionsField, runsField, drawnField, refill, guard, runningGuard, stamp, baselines, heldStamps, readableCopy];
+/**
+ * On a day the cursor on a section's bar isn't drawn. A day opens with it at
+ * the text's start, which is the first section's bar, and there it was a line
+ * as tall as the bar at the card's left edge, as on a week's plan before
+ * `planCursor` (the developer, 2026-12-28: "Why does this cursor line
+ * appear?"). It stays where it is, not moved into the card as on a plan: in a
+ * section's body it would open a folded section each time a day opens. Typing
+ * there still goes to a line of its own above the section (`guard`), and the
+ * cursor shows again in that line. A hidden section's place is a bar's too.
+ */
+export function cursorOnBar(state: EditorState): boolean {
+  if (state.facet(sectionDay).plan) return false;
+  const { head } = state.selection.main;
+  const spans = sectionsOf(state);
+  return spans.some((span, i) => head >= span.from && (isHidden(state, span) ? head < hiddenRange(spans, i).to : head <= span.barTo));
+}
+
+/** `Editor.tsx` hides the drawn cursor under this class. */
+const barCursor = EditorView.editorAttributes.of((view) => (cursorOnBar(view.state) ? { class: "cm-cursor-on-bar" } : null));
+
+export const sections: Extension = [viewField, emojiField, planCursor, barCursor, openedField, sectionsField, runsField, drawnField, refill, guard, runningGuard, stamp, baselines, heldStamps, readableCopy];
