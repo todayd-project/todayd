@@ -51,6 +51,7 @@ The groups are settings' own (`areas/settings.md`, "The Tools section"). "Both" 
 | Files | Work on a file I add | Pod only | Kept and read on the pod |
 | Reminders and jobs | Remind me, do a job later | Pod only | Needs something always running |
 | Memory and skills | Remember me when I ask; skills of mine read | Both | `remember`, `read_skill` (LOCAL-13); learning overnight and drafting a skill are the pod's |
+| Plan | Read my week's plan; add to it, tick, move or take out a line | Both | `read_week_plan`, `add_to_week_plan`, `change_week_plan` (2026-12-28), written at once |
 | Template | Read and draft a change to the daily template | Both | `read_template`, `propose_template_change` (LOCAL-13) |
 | Advanced | Python | Both | Once switched on: `run_python` in a sandbox, no network and no files (LOCAL-15); a file I add and data from the web are the pod's |
 | Advanced | Workflows | Both | A plan the program writes whole, started by me and run by the app while it is open (LOCAL-16 to LOCAL-20); a plan over a file I add, and "approve all", are the pod's |

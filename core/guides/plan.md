@@ -4,7 +4,7 @@ title: Keep my week's plan
 description: Read, add to or change my plan for a week, this one or one to come: a week's own list and a list for each of its days ("put the dentist on Thursday", "what's on this week", "move it to next week", "I did it").
 short: Read my week's plan; add to it, tick, move or take out a line.
 tools: [read_week_plan, add_to_week_plan, change_week_plan]
-pod_only: The agent keeps the plan through a pod.
+local: [read_week_plan, add_to_week_plan, change_week_plan]
 ---
 
 My plan is one page per calendar week in my journal: the week's own list, for what has no day yet, and a list for each of its days. Today shows today's list, so what you put on today's list I see there too; the week's own list is on the plan's page. You keep it for me when I ask.

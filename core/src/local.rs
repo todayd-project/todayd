@@ -1029,6 +1029,8 @@ fn tool_words(name: &str) -> &'static str {
         "read_image" => "Looking at an image",
         "remember" => "Remembering",
         "read_skill" => "Reading a skill",
+        "read_week_plan" => "Reading the plan",
+        "add_to_week_plan" | "change_week_plan" => "Changing the plan",
         "list_articles" | "read_article" => "Reading an article",
         "read_calendar" => "Looking at the calendar",
         "read_markets" => "Looking at the markets",
@@ -1388,7 +1390,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"  You plan
         assert!(!args.contains(&"--resume"));
         assert_eq!(after("--tools"), "WebSearch,WebFetch");
         assert_eq!((after("--permission-mode"), after("--permission-prompts")), ("dontAsk", "none"));
-        assert_eq!(after("--allowedTools"), "mcp__todayd__read_day,mcp__todayd__list_days,mcp__todayd__search,mcp__todayd__read_calendar,mcp__todayd__read_markets,mcp__todayd__propose_edit,mcp__todayd__add_entry,mcp__todayd__reply,mcp__todayd__save_image,mcp__todayd__remember,mcp__todayd__list_notes,mcp__todayd__read_note,mcp__todayd__create_note,mcp__todayd__set_note,mcp__todayd__add_to_note,mcp__todayd__remove_from_note,mcp__todayd__merge_note,mcp__todayd__edit_note,mcp__todayd__move_content,mcp__todayd__list_indexes,mcp__todayd__file_in_index,mcp__todayd__edit_index,mcp__todayd__create_index,mcp__todayd__read_template,mcp__todayd__propose_template_change,mcp__todayd__read_skill,mcp__todayd__propose_delete,mcp__todayd__read_image,mcp__todayd__set_addendum,mcp__todayd__delete_addendum,mcp__todayd__list_articles,mcp__todayd__read_article,mcp__todayd__start_workflow,mcp__todayd__steer_workflow,mcp__todayd__list_workflows,mcp__todayd__undo_workflow,WebSearch,WebFetch");
+        assert_eq!(after("--allowedTools"), "mcp__todayd__read_day,mcp__todayd__list_days,mcp__todayd__search,mcp__todayd__read_calendar,mcp__todayd__read_markets,mcp__todayd__propose_edit,mcp__todayd__add_entry,mcp__todayd__reply,mcp__todayd__save_image,mcp__todayd__remember,mcp__todayd__list_notes,mcp__todayd__read_note,mcp__todayd__create_note,mcp__todayd__set_note,mcp__todayd__add_to_note,mcp__todayd__remove_from_note,mcp__todayd__merge_note,mcp__todayd__edit_note,mcp__todayd__move_content,mcp__todayd__list_indexes,mcp__todayd__file_in_index,mcp__todayd__edit_index,mcp__todayd__create_index,mcp__todayd__read_template,mcp__todayd__propose_template_change,mcp__todayd__read_skill,mcp__todayd__propose_delete,mcp__todayd__read_image,mcp__todayd__set_addendum,mcp__todayd__delete_addendum,mcp__todayd__list_articles,mcp__todayd__read_article,mcp__todayd__start_workflow,mcp__todayd__steer_workflow,mcp__todayd__list_workflows,mcp__todayd__undo_workflow,mcp__todayd__read_week_plan,mcp__todayd__add_to_week_plan,mcp__todayd__change_week_plan,WebSearch,WebFetch");
         let servers: Value = serde_json::from_str(after("--mcp-config")).unwrap();
         assert_eq!(servers, json!({ "mcpServers": { "todayd": { "command": "/opt/todayd/todayd", "args": ["--mcp", "--journal", "/journals/Mine", "--drafts", "Otis"] } } }));
         assert!(after("--append-system-prompt").starts_with("You are Otis, the assistant in my Todayd journal"));

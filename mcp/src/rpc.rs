@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 use todayd_core::{journal::{self, Journal}, local, requests, settings};
 
-use crate::{article, days, image, logs, memory, moving, outside, post::{self, Target}, python, read, note::{self, Change}, skill, suggest, template, workflow};
+use crate::{article, days, image, logs, memory, moving, outside, plan, post::{self, Target}, python, read, note::{self, Change}, skill, suggest, template, workflow};
 
 /// Whether strangers' writing was read. A server lasts one run, and a
 /// program's session goes on over several, with what an earlier run read
@@ -239,6 +239,9 @@ fn run(server: &Server, name: &str, args: &Value) -> Option<Result<String, Strin
         Some("save_image") => text(args, "url").ok_or_else(|| "save_image takes a url.".to_owned()).and_then(|url| outside::save_image(journal, url, &today(journal))),
         Some("read_calendar") => fields(args, &["from", "to"], "read_calendar").and_then(|fields| outside::calendar(server, fields, today_date(journal)?)),
         Some("read_markets") => fields(args, &["symbols"], "read_markets").and_then(|fields| outside::markets(journal, fields)),
+        Some("read_week_plan") => today_date(journal).and_then(|today| plan::read(journal, args, today)),
+        Some("add_to_week_plan") => today_date(journal).and_then(|today| plan::add(journal, args, today)),
+        Some("change_week_plan") => today_date(journal).and_then(|today| plan::change(journal, args, today)),
         // Never run unless turned on, whatever a client was told of the tools.
         Some("run_python") if !server.python => Err(python::OFF.to_owned()),
         Some("run_python") => text(args, "code").ok_or_else(|| "`code` is missing: the whole program.".to_owned()).and_then(|code| python::run(journal, &today(journal), code)),
@@ -456,7 +459,7 @@ mod tests {
         let (_dir, server) = server();
         let listed = ask(&server, json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }));
         let tools = listed["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.iter().map(|t| t["name"].as_str().unwrap()).collect::<Vec<_>>(), ["add_entry", "reply", "read_day", "list_days", "read_image", "search", "list_notes", "read_note", "edit_note", "create_note", "set_note", "add_to_note", "remove_from_note", "merge_note", "move_content", "list_indexes", "file_in_index", "edit_index", "create_index", "set_addendum", "delete_addendum", "read_template", "propose_template_change", "propose_edit", "propose_delete", "remember", "read_skill", "list_articles", "read_article", "save_image", "read_calendar", "read_markets"]);
+        assert_eq!(tools.iter().map(|t| t["name"].as_str().unwrap()).collect::<Vec<_>>(), ["add_entry", "reply", "read_day", "list_days", "read_image", "search", "list_notes", "read_note", "edit_note", "create_note", "set_note", "add_to_note", "remove_from_note", "merge_note", "move_content", "list_indexes", "file_in_index", "edit_index", "create_index", "set_addendum", "delete_addendum", "read_template", "propose_template_change", "propose_edit", "propose_delete", "remember", "read_skill", "list_articles", "read_article", "save_image", "read_calendar", "read_markets", "read_week_plan", "add_to_week_plan", "change_week_plan"]);
         assert!(tools.iter().all(|t| t["inputSchema"]["type"] == "object"));
     }
 
@@ -748,6 +751,12 @@ mod tests {
         let kept = call("remember", json!({ "file": "Facts", "action": "add", "text": "The locker code is 4411" }));
         assert_eq!((kept["result"]["isError"].as_bool(), said(&kept).as_str()), (Some(false), "Done, in [Facts](memory/Facts.md). Say so in a few words, with that link, so I can look."));
         assert_eq!(fs::read_to_string(root.join("memory/Facts.md")).unwrap(), "- The locker code is 4411\n");
+        // A row of my week's plan is added, and a search finds it with its day.
+        let planned = call("add_to_week_plan", json!({ "text": "Oil the locker hinge", "day": "2031-03-05" }));
+        assert_eq!((planned["result"]["isError"].as_bool(), said(&planned).as_str()), (Some(false), "Added to Wed, Mar 5: Oil the locker hinge."));
+        assert!(said(&call("search", json!({ "query": "hinge" }))).contains("In my weeks' plans (read a week's with `read_week_plan`):\n- Wed, Mar 5: - [ ] Oil the locker hinge\n"), "{}", said(&call("search", json!({ "query": "hinge" }))));
+        assert!(said(&call("read_week_plan", json!({ "date": "2031-03-05" }))).contains("- [ ] Oil the locker hinge"));
+        assert_eq!(said(&call("change_week_plan", json!({ "line": "- [ ] Oil the locker hinge", "day": "2031-03-05", "delete": true }))), "Done.");
         // And a search finds it.
         assert!(said(&call("search", json!({ "query": "locker" }))).ends_with("- The locker code is 4411\n(By words only.)\n"));
 

@@ -27,7 +27,6 @@ export const LOCAL_BUILT_IN: Ability[] = [
     name: "plan",
     title: "Plan",
     fills: "Today's list, from your week's plan.",
-    note: "Reading and changing the plan when you ask needs a pod.",
   },
   {
     name: "notes",

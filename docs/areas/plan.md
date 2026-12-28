@@ -43,7 +43,7 @@ How planning ahead works: one page per calendar week, its files, the page in the
 - **Read at each search, not indexed** (`search::more::plans`): the plans are a file a week, a few lines each, as the reminders' lists are; at ten years of weeks that is some five hundred small files.
 - **A row a day already has is the day's result**: a row of a day that has come is left out when that day's file has it (its "Today" section showed the plan), so it is found once, under Days. Rows of days to come, of the week's own list, and of days whose file doesn't have them are the plan's.
 - A time said in the search (`next week`, `oct 22`) limits the rows to its days, and the week's own list to weeks that reach into it.
-- Not yet in the agent's own search of the journal, nor in the MCP server's: it reads the plan with `read_week_plan`.
+- The MCP server's `search` finds them too, under "In my weeks' plans" (`mcp/src/read.rs`, 2026-12-28). Not yet in the pod's agent's own search of the journal: it reads the plan with `read_week_plan`.
 
 ## Settings
 
@@ -63,6 +63,7 @@ How planning ahead works: one page per calendar week, its files, the page in the
 ## The agent
 
 - **Three tools** (`pod/src/agent/tools/plan.rs`, guide `plan`): `read_week_plan` (a week's lists, each named as the other tools take it), `add_to_week_plan` (a line on a day's list or a week's own) and `change_week_plan` (tick, untick, reword, move to another list or week, delete; the line found by its text). Named apart from a workflow's plan.
+- **A local journal's agent has the same three** (`mcp/src/plan.rs`, 2026-12-28; the developer: "Do it", on hearing they were the pod's only): the same names, inputs and descriptions (`core/src/mcp_tools.rs`), offered through the guide's `local:` line, written through `Journal::change_plan`, so today's list follows as when I type on the page. Written at once, with no suggestion to approve, as on the pod.
 - **Written at once**, as a reminder is: through the store with the plan's rev, then into today's sections for this week's plan, as the app does. They reach only `plans/<a date>.md` and today.
 - **The conversation model uses them itself** (`LIGHT` in `agent/mod.rs`), as it does the reminders' tools.
 - **A local journal's agent has none** (`pod_only`), and the MCP server has no plan tool.

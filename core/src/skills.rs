@@ -467,7 +467,7 @@ mod tests {
     fn settings_says_what_a_local_agent_can_do_and_what_needs_a_pod() {
         let said = super::local_abilities();
         let titles: Vec<&str> = said.works.iter().map(|a| a.title.as_str()).collect();
-        assert_eq!(titles, ["Earlier days", "Search my notes", "My calendar", "The markets", "Edit my text", "Post in my log", "Remember me", "Know my notes", "My daily template", "My skills", "Delete from my day", "Look at my photos", "Day subtitles and summaries", "Later notes on past days", "Search the web", "Run Python", "Run a task of several steps"]);
+        assert_eq!(titles, ["Earlier days", "Search my notes", "My calendar", "The markets", "Edit my text", "Post in my log", "Remember me", "Know my notes", "My daily template", "My skills", "Delete from my day", "Look at my photos", "Day subtitles and summaries", "Later notes on past days", "Search the web", "Run Python", "Run a task of several steps", "Keep my week's plan"]);
         // The one with a switch is known by its guide's name; what of it still needs a pod is said.
         let python = said.works.iter().find(|a| a.name == "python").unwrap();
         assert!(python.title == "Run Python" && python.here.contains("no network") && python.short.ends_with("a chart.") && all().iter().any(|s| s.name == "python" && s.short.ends_with("data fetched from the web.")) && python.pod_only.contains("needs a pod"), "{python:?}");
@@ -522,8 +522,8 @@ mod tests {
     #[test]
     fn every_guide_and_skill_says_where_it_works() {
         let of = |mode| all().iter().filter(|s| s.mode() == mode).map(|s| s.name.as_str()).collect::<Vec<_>>();
-        assert_eq!(of(Mode::Both), ["earlier-days", "search-notes", "calendar", "markets", "edit-text", "post", "memory", "notes", "templates", "skills", "delete-posts", "photos", "day-subtitle", "addendum", "web", "python", "workflows"]);
-        assert_eq!(of(Mode::Pod), ["mail", "reminders", "jobs", "files", "plan", "tour", "research", "yesterday"]);
+        assert_eq!(of(Mode::Both), ["earlier-days", "search-notes", "calendar", "markets", "edit-text", "post", "memory", "notes", "templates", "skills", "delete-posts", "photos", "day-subtitle", "addendum", "web", "python", "workflows", "plan"]);
+        assert_eq!(of(Mode::Pod), ["mail", "reminders", "jobs", "files", "tour", "research", "yesterday"]);
         for skill in all() {
             match skill.mode() {
                 // Work with no tool of ours is said in words: the web's, which the program does itself.
@@ -533,7 +533,7 @@ mod tests {
         }
         assert_eq!(local_tools(true).last(), Some(&"run_python"));
         assert_eq!(local_tools(true)[..local_tools(true).len() - 1], local_tools(false));
-        assert_eq!(local_tools(false), ["read_day", "list_days", "search", "read_calendar", "read_markets", "propose_edit", "add_entry", "reply", "save_image", "remember", "list_notes", "read_note", "create_note", "set_note", "add_to_note", "remove_from_note", "merge_note", "edit_note", "move_content", "list_indexes", "file_in_index", "edit_index", "create_index", "read_template", "propose_template_change", "read_skill", "propose_delete", "read_image", "set_addendum", "delete_addendum", "list_articles", "read_article", "start_workflow", "steer_workflow", "list_workflows", "undo_workflow"]);
+        assert_eq!(local_tools(false), ["read_day", "list_days", "search", "read_calendar", "read_markets", "propose_edit", "add_entry", "reply", "save_image", "remember", "list_notes", "read_note", "create_note", "set_note", "add_to_note", "remove_from_note", "merge_note", "edit_note", "move_content", "list_indexes", "file_in_index", "edit_index", "create_index", "read_template", "propose_template_change", "read_skill", "propose_delete", "read_image", "set_addendum", "delete_addendum", "list_articles", "read_article", "start_workflow", "steer_workflow", "list_workflows", "undo_workflow", "read_week_plan", "add_to_week_plan", "change_week_plan"]);
         let web = find("web").unwrap();
         // Its search is the program's own; the articles I kept are read with our tools.
         assert_eq!((web.local.as_deref(), web.pod_only.as_str()), (Some(&["list_articles".to_owned(), "read_article".to_owned()][..]), "Keeping a page as an article needs a pod."));

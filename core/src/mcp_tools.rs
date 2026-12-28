@@ -86,7 +86,7 @@ fn all() -> Value {
         },
         {
             "name": "search",
-            "description": "Search the user's Todayd journal by words: the entries and sections of every day, and the sections of the notes. A result has every word, in any form of it (a note's section may take a word from its note's title or from the index the note is filed under); each is one line with where it is and the words around the match. Where search by meaning is on, it also finds what was written about the same thing in other words or another language, marked related: such a result has none of the words, so check it is about what was asked. An answer that ends \"By words only\" searched without it. Read the whole of one with `read_day` or `read_note`. Then the facts the user had memorized (`remember`) that have any of the words, each its whole line.",
+            "description": "Search the user's Todayd journal by words: the entries and sections of every day, and the sections of the notes. A result has every word, in any form of it (a note's section may take a word from its note's title or from the index the note is filed under); each is one line with where it is and the words around the match. Where search by meaning is on, it also finds what was written about the same thing in other words or another language, marked related: such a result has none of the words, so check it is about what was asked. An answer that ends \"By words only\" searched without it. Read the whole of one with `read_day` or `read_note`. Then the rows of the user's weeks' plans that no day's page has, each with its day or week (read a week's with `read_week_plan`). Then the facts the user had memorized (`remember`) that have any of the words, each its whole line.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -389,6 +389,47 @@ fn all() -> Value {
                 "properties": {
                     "symbols": { "type": "array", "items": { "type": "string" }, "description": "Yahoo Finance symbols, such as ^GSPC, ^IXIC, ^KS11 or AAPL; left out, the indices of my markets section." },
                 },
+            },
+        },
+        {
+            "name": "read_week_plan",
+            "description": "Reads my plan for a week: the week's own list, then each day's list, each line as `- [ ] what` (`[x]` when done). `date` is any day of the week wanted; leave it out for this week. Read before changing a line, to copy it exactly.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "date": { "type": "string", "description": "Any day of the week to read, as YYYY-MM-DD; leave it out for this week." },
+                },
+            },
+        },
+        {
+            "name": "add_to_week_plan",
+            "description": "Adds a line to my plan: to a day's list (`day`), or to a week's own list (`week`, or neither for this week). `text` is what to do, a short line in my words; it gets a box to tick. Any week, this one or one to come. Written at once.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "text": { "type": "string", "description": "What to do, a short line." },
+                    "day": { "type": "string", "description": "A day, as YYYY-MM-DD: that day's list." },
+                    "week": { "type": "string", "description": "Any day of a week, as YYYY-MM-DD: that week's own list, for what has no day yet. With neither day nor week: this week's own list." },
+                },
+                "required": ["text"],
+            },
+        },
+        {
+            "name": "change_week_plan",
+            "description": "Changes one line of my plan, found by its text copied exactly from read_week_plan, in the list `day` or `week` names: `done` true to tick it, false to untick it; or new `text`; or `to_day` or `to_week` to move it to another list (another week's too); or `delete` true to take it out. Written at once.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "line": { "type": "string", "description": "The line, exactly as read_week_plan gave it." },
+                    "day": { "type": "string", "description": "A day, as YYYY-MM-DD: that day's list." },
+                    "week": { "type": "string", "description": "Any day of a week, as YYYY-MM-DD: that week's own list, for what has no day yet. With neither day nor week: this week's own list." },
+                    "done": { "type": "boolean", "description": "true ticks it, false unticks it." },
+                    "text": { "type": "string", "description": "New words for it." },
+                    "to_day": { "type": "string", "description": "Moves it to this day's list: YYYY-MM-DD." },
+                    "to_week": { "type": "string", "description": "Moves it to the own list of the week this day is in: YYYY-MM-DD." },
+                    "delete": { "type": "boolean", "description": "true takes it out of the plan." },
+                },
+                "required": ["line"],
             },
         },
         {

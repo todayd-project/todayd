@@ -17,8 +17,10 @@
 //! (`remember`), the skills I wrote (`read_skill`), the articles I kept
 //! (`list_articles`, `read_article`), an image from the web for a post
 //! (`save_image`), my calendar and the markets (`read_calendar`,
-//! `read_markets`). The last three reach the network, by the core's code
-//! for each (src/outside.rs); nothing else here does.
+//! `read_markets`), and my week's plan (`read_week_plan`,
+//! `add_to_week_plan`, `change_week_plan`: plan.rs). An image, the
+//! calendar and the markets reach the network, by the core's code for
+//! each (src/outside.rs); nothing else here does.
 //!
 //! ```text
 //! todayd-mcp --journal <folder> [--drafts <the agent's name>] [--secrets <folder>] [--thread <day>.md#<time>]
@@ -66,6 +68,7 @@ mod logs;
 mod memory;
 mod moving;
 mod outside;
+mod plan;
 mod post;
 mod python;
 mod read;

@@ -28,6 +28,8 @@ const OPEN_TRIES: usize = 30;
 
 /// The most facts a search gives, as the pod's agent's search does.
 const FACTS_MOST: usize = 6;
+/// The most rows of my weeks' plans a search gives.
+const PLAN_MOST: usize = 6;
 
 /// The results found by meaning alone a search gives, at most, of the days
 /// and of the notes each: the agent reads them and judges, as on a pod.
@@ -132,7 +134,9 @@ pub fn search(journal: &Journal, cache: &Path, meaning: Option<&Meaning>, query:
     // past the size a run is given Facts whole at (`memory::FACTS_GIVEN`), this is how one is looked up.
     let facts = search::more::facts(root, &parsed, true, FACTS_MOST.min(limit));
     let said = |text: &str| if by_words.is_empty() { text.to_owned() } else { format!("{text}\n{by_words}") };
-    if days.is_empty() && notes.is_empty() && facts.is_empty() {
+    // The rows of my weeks' plans, where no day's own page has them (`more::plans`).
+    let planned = search::more::plans(root, &parsed, &today, PLAN_MOST.min(limit));
+    if days.is_empty() && notes.is_empty() && facts.is_empty() && planned.is_empty() {
         return Ok(said("Nothing found."));
     }
     let mut out = String::new();
@@ -151,6 +155,15 @@ pub fn search(journal: &Journal, cache: &Path, meaning: Option<&Meaning>, query:
         for found in &notes {
             let under = if found.heading.is_empty() { String::new() } else { format!(", under {}", found.heading) };
             out.push_str(&format!("- {}{}{}{}: {}\n", found.title, under, if found.archived { " (archived)" } else { "" }, if found.related { RELATED } else { "" }, line(&found.snippet)));
+        }
+    }
+    if !planned.is_empty() {
+        if !out.is_empty() {
+            out.push('\n');
+        }
+        out.push_str("In my weeks' plans (read a week's with `read_week_plan`):\n");
+        for found in &planned {
+            out.push_str(&format!("- {}{}: {}\n", found.label, if found.done { " (done)" } else { "" }, found.line.trim()));
         }
     }
     if !facts.is_empty() {
