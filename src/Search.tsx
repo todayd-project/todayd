@@ -1043,7 +1043,7 @@ export function SearchField({ onOpen, small = false, above }: { onOpen: () => vo
     );
   // A computer's field gives way before the day's title does: in a narrow page the date was cut while the field kept its width (2026-12-25).
   const field = (
-    <button data-search-field title="Search" className={`flex items-center gap-2 rounded-full bg-hover px-4 text-muted hover:text-fg ${above ? "" : "ml-auto"} field-h ${isPhone ? "min-w-0 flex-1 shrink basis-0" : "w-60 min-w-28 shrink-[50]"}`} onClick={onOpen}>
+    <button data-search-field title="Search" className={`flex items-center gap-2 rounded-full bg-hover px-4 text-muted hover:text-fg ${above ? "" : "ml-auto"} field-h ${isPhone ? "min-w-0 flex-1 shrink basis-0" : "w-60 min-w-12 shrink-[9999]"}`} onClick={onOpen}>
       <SearchIcon size={isPhone ? 18 : 16} className="shrink-0" />
       <span className="truncate">Search</span>
     </button>

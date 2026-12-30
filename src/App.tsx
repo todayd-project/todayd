@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LOCAL_AGENT_CHANGED } from "./LocalAgent";
+import { shortTitle } from "./daytitle";
 import { Starting } from "./Starting";
 import { createPortal } from "react-dom";
 import { Text, Transaction } from "@codemirror/state";
@@ -3644,7 +3645,7 @@ export default function App() {
               // A phone's title shares a row with the menu button; with the keyboard up it is small too.
               <header
                 className={`mx-auto w-full max-w-(--page-width) shrink-0 transition-all duration-200 ${
-                  keyboardUp ? "pt-3.5 pr-4 pb-2 pl-12" : isPhone ? "pt-2 pr-4 pb-3 pl-12" : "pt-12 pr-(--page-gutter-text) pb-3 pl-(--page-gutter)"
+                  keyboardUp ? "pt-3.5 pr-4 pb-2 pl-12" : isPhone ? "pt-2 pr-4 pb-3 pl-12" : `pt-12 pr-(--page-gutter-text) ${isToday ? "pb-3" : "pb-6"} pl-(--page-gutter)`
                 }`}
               >
                 {/* Opened from a reminder (REM-3): the way back to its list, at the top, in the title's padding on the desktop. */}
@@ -3663,12 +3664,12 @@ export default function App() {
                     // that fits (measured 2026-12-25: the text 221.29px in a box of 221.30).
                     className={`min-w-0 truncate font-bold transition-all duration-200 ${keyboardUp ? "text-sm" : "text-3xl max-sm:text-xl"} ${
                       isToday ? "" : "text-muted"
-                    } ${isPhone ? "" : "@max-xl:text-clip"}`}
+                    } ${isPhone ? "" : "text-clip"}`}
                   >
                     {/* Little room: "Tuesday, Nov 3". By the page's own width as well as the window's: with the
                         pane pinned, a window of 800px left the page 520 and the month was cut, "Friday, Dece…" (2026-12-25). */}
-                    <span className="max-sm:hidden @max-xl:hidden">{open.title}</span>
-                    <span className="sm:@xl:hidden">{open.title.replace(/, (\w{3})\w*/, ", $1")}</span>
+                    <span className="max-sm:hidden @max-2xl:hidden">{open.title}</span>
+                    <span className="sm:@2xl:hidden">{shortTitle(open.title)}</span>
                   </h1>
                   {isToday && <DayEndsSoon date={open.date} dayStart={() => session.current.dayStart} />}
                   {/* A past day's addendum (PD-3): one more thread at its end, open at any
@@ -3682,6 +3683,13 @@ export default function App() {
                     >
                       <StickyNote size={isPhone ? 18 : 20} />
                     </button>
+                  )}
+                  {/* The way back beside the date (the developer, 2026-12-29): on a row of its own under the
+                      summary until then, with the date a second time. In a narrow page its arrow alone. */}
+                  {!isToday && !isPhone && (
+                    <Button onClick={openToday} label="Back to today">
+                      <ArrowLeft size={14} /> <span className="@max-2xl:hidden">Today</span>
+                    </Button>
                   )}
                   {/* Search, at the top right of a day (the developer, 2026-11-08, after
                       Keep): a field to tap, opening the search view with its types. On a
@@ -3712,14 +3720,6 @@ export default function App() {
                 {(summary || subtitle) && !keyboardUp && (
                   // Keyed by the day, so a day opens with its summary folded.
                   <DaySummary key={open.date} text={(summary || subtitle)!} long={!!summary} />
-                )}
-                {!isToday && !isPhone && (
-                  <div className="mt-1 flex h-8 items-center gap-3">
-                    <span className="text-muted">{open.date}</span>
-                    <Button onClick={openToday}>
-                      <ArrowLeft size={14} /> Today
-                    </Button>
-                  </div>
                 )}
               </header>
             )}
@@ -4347,13 +4347,15 @@ function Banner(props: { children: React.ReactNode }) {
   );
 }
 
-function Button(props: { onClick: () => void; primary?: boolean; children: React.ReactNode }) {
+function Button(props: { onClick: () => void; primary?: boolean; label?: string; children: React.ReactNode }) {
   const color = props.primary
     ? "bg-accent text-bg hover:brightness-110"
     : "bg-hover text-fg hover:bg-line";
   return (
     <button
       onClick={props.onClick}
+      title={props.label}
+      aria-label={props.label}
       className={`flex shrink-0 items-center gap-2 rounded px-3 py-1 ${color}`}
     >
       {props.children}

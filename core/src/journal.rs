@@ -16,7 +16,7 @@ use std::{
     time::UNIX_EPOCH,
 };
 
-use chrono::{NaiveDate, NaiveDateTime, Timelike};
+use chrono::{Datelike, NaiveDate, NaiveDateTime, Timelike};
 use serde::Serialize;
 
 use crate::daylog::{about_day, subtitle_in, summary_in, DayLog};
@@ -152,9 +152,11 @@ fn day_of(now: NaiveDateTime, day_start: u32) -> NaiveDate {
     }
 }
 
-/// Header text for a day, e.g. `Tuesday, October 13`.
-pub fn day_title(date: &str) -> Result<String> {
-    Ok(parse_date(date)?.format("%A, %B %-d").to_string())
+/// Header text for a day, e.g. `Tuesday, October 13`; with its year when that isn't `today`'s, and the month short to leave it room: `Monday, Oct 13, 2025`.
+pub fn day_title(date: &str, today: &str) -> Result<String> {
+    let day = parse_date(date)?;
+    let format = if day.year() == parse_date(today)?.year() { "%A, %B %-d" } else { "%A, %b %-d, %Y" };
+    Ok(day.format(format).to_string())
 }
 
 /// Accepts exactly `YYYY-MM-DD` naming a real calendar date. Dates from the
@@ -1887,8 +1889,11 @@ mod tests {
         ] {
             assert_eq!(parse_date(bad).unwrap_err().kind, "invalid", "{bad:?}");
         }
-        assert_eq!(day_title("2026-10-13").unwrap(), "Tuesday, October 13");
-        assert_eq!(day_title("2026-10-03").unwrap(), "Saturday, October 3");
+        assert_eq!(day_title("2026-10-13", "2026-10-14").unwrap(), "Tuesday, October 13");
+        assert_eq!(day_title("2026-10-03", "2026-10-14").unwrap(), "Saturday, October 3");
+        // Another year's day says which, the day before New Year's too.
+        assert_eq!(day_title("2025-12-31", "2026-01-01").unwrap(), "Wednesday, Dec 31, 2025");
+        assert_eq!(day_title("2027-01-01", "2026-12-31").unwrap(), "Friday, Jan 1, 2027");
     }
 
     #[test]

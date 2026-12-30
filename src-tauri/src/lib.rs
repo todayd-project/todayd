@@ -106,10 +106,10 @@ fn section_starts(journal: &Journal) -> BTreeMap<String, String> {
 }
 
 fn opened_day(journal: &Journal, runner: &Runner, date: &str, file: FileText) -> Result<OpenedDay> {
-    let today = date == journal::today(settings::read(journal.root()).day_start);
+    let today = journal::today(settings::read(journal.root()).day_start);
     Ok(OpenedDay {
-        title: journal::day_title(date)?,
-        no_refresh: if today { runner.no_refresh(journal, date, &file.content) } else { Vec::new() },
+        title: journal::day_title(date, &today)?,
+        no_refresh: if date == today { runner.no_refresh(journal, date, &file.content) } else { Vec::new() },
         starts: section_starts(journal),
         coming: false,
         file,
@@ -795,9 +795,11 @@ fn read_article(state: State<AppState>, name: &str) -> Result<todayd_core::artic
 /// words.
 #[tauri::command(async)]
 fn article_links(state: State<AppState>, name: &str) -> Result<Vec<todayd_core::links::From>> {
-    let mut from = state.journal()?.article_linked_from(name)?;
+    let journal = state.journal()?;
+    let today = journal::today(settings::read(journal.root()).day_start);
+    let mut from = journal.article_linked_from(name)?;
     for from in from.iter_mut().filter(|f| f.note().is_none()) {
-        if let Ok(title) = todayd_core::journal::day_title(&from.title) {
+        if let Ok(title) = todayd_core::journal::day_title(&from.title, &today) {
             from.title = title;
         }
     }
@@ -831,10 +833,12 @@ fn note_links(state: State<AppState>, name: &str) -> Result<todayd_core::links::
     if !todayd_core::notes::is_name(name) {
         return Err(Error::new("invalid", "Not a note's name"));
     }
-    let mut links = state.journal()?.links(|l| l.of_note(name));
+    let journal = state.journal()?;
+    let today = journal::today(settings::read(journal.root()).day_start);
+    let mut links = journal.links(|l| l.of_note(name));
     // A day by its date in words, as the app shows dates (formatted here, not in the page).
     for from in links.linked_from.iter_mut().filter(|f| f.note().is_none()) {
-        if let Ok(title) = todayd_core::journal::day_title(&from.title) {
+        if let Ok(title) = todayd_core::journal::day_title(&from.title, &today) {
             from.title = title;
         }
     }
@@ -1510,7 +1514,8 @@ fn link_preview(state: State<AppState>, target: &str) -> Result<Option<LinkPrevi
     let journal = state.journal()?;
     let note = journal.read_day(&link.date)?;
     let text = link.anchor.as_deref().and_then(|anchor| daylinks::entry_text(&note.content, anchor));
-    Ok(Some(LinkPreview { title: journal::day_title(&link.date)?, text }))
+    let today = journal::today(settings::read(journal.root()).day_start);
+    Ok(Some(LinkPreview { title: journal::day_title(&link.date, &today)?, text }))
 }
 
 /// The line (1-based) of the entry or section `anchor` points at in a
