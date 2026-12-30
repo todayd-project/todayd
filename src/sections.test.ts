@@ -607,6 +607,16 @@ describe("a week's plan", () => {
     expect(view.state.doc.toString()).toBe(plan);
   });
 
+  it("draws the day's list of the plan on a day's page as its card on the plan: today's in the accent, a past day's quiet", () => {
+    const day = "<!-- section calendar plugin=calendar color=green -->\n## Calendar\n<!-- section today plugin=plan color=green -->\n## Today\n- [ ] Buy stamps\n<!-- entry 09:00 -->\nHello\n";
+    const swatch = (el: Element) => (el as HTMLElement).style.getPropertyValue("--swatch");
+    const view = open(day);
+    expect(bars(view).map(swatch)).toEqual(["var(--color-section-green)", "var(--color-accent)"]);
+    expect([...view.dom.querySelectorAll(".cm-section-body")].map(swatch)).toContain("var(--color-accent)");
+    expect(bars(open(day, false)).map(swatch)).toEqual(["var(--color-section-green)", "var(--color-muted)"]);
+    expect(view.state.doc.toString()).toBe(day);
+  });
+
   it("gives each day its weekday's emoji in the dot's place, and leaves the week's list its dot", () => {
     const view = openPlan("2026-10-19");
     // 2026-10-18 is a Sunday.

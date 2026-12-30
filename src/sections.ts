@@ -444,6 +444,8 @@ class BarWidget extends WidgetType {
     readonly plan: "today" | "past" | "ahead" | null = null,
     /** On a week's plan: a day's emoji, in the colour swatch's place. */
     readonly emoji: string | null = null,
+    /** Whether the page is today's: its plan section is drawn as today's card is. */
+    readonly today = false,
   ) {
     super();
   }
@@ -454,6 +456,7 @@ class BarWidget extends WidgetType {
       this.alone === other.alone &&
       this.plan === other.plan &&
       this.emoji === other.emoji &&
+      this.today === other.today &&
       this.status === other.status &&
       this.error === other.error &&
       this.action === other.action &&
@@ -470,7 +473,7 @@ class BarWidget extends WidgetType {
     const el = document.createElement("div");
     el.className = ["cm-section-bar", this.selected && "cm-selected", this.alone && "cm-section-alone", this.plan && "cm-section-planned", this.plan === "past" && "cm-section-past"].filter(Boolean).join(" ");
     // The card's colour, for the swatch, the title and the tint.
-    el.style.setProperty("--swatch", cardColor(fields, this.plan));
+    el.style.setProperty("--swatch", cardColor(fields, this.plan, this.today));
     const bar = el.appendChild(document.createElement("div"));
     bar.className = "cm-section-bar-inner";
     // The bar's position now: earlier edits may have moved it.
@@ -523,15 +526,21 @@ const colorOf = (fields: SectionFields) =>
 /**
  * A card's colour as it is drawn. On a week's plan a day's card is quiet, in
  * the muted colour of the colour set in use, and today's alone is in its
- * accent: seven cards in one green said nothing, and today's was told only by
+ * accent, and so is that list where a day's page shows it (today's in the accent, a past day's quiet): seven cards in one green said nothing, and today's was told only by
  * its pill (the developer, 2026-12-28, on seeing it: "ok better"). The week's own list keeps its marker's
  * colour, and so does every section on a day. The file's `color=` is not
  * changed.
  */
-function cardColor(fields: SectionFields, plan: "today" | "past" | "ahead" | null): string {
+function cardColor(fields: SectionFields, plan: "today" | "past" | "ahead" | null, today = false): string {
+  // On a day's page, the section that shows the day's list of the week's plan is that card, and looks it
+  // (the developer, 2026-12-31: the starter's green was the calendar's too, and no longer the plan's).
+  if (!plan && fields.plugin === PLAN_TOOL) return today ? "var(--color-accent)" : "var(--color-muted)";
   if (!plan || !/^\d{4}-\d{2}-\d{2}$/.test(fields.id)) return colorOf(fields);
   return plan === "today" ? "var(--color-accent)" : "var(--color-muted)";
 }
+
+/** The tool that shows a day's list of the week's plan (core `plans::DAY_TOOL`). */
+const PLAN_TOOL = "plan";
 
 /**
  * Shows the colours to pick from under a bar's stripe. Picking one changes
@@ -872,7 +881,7 @@ function draw(state: EditorState): Drawn {
   spans.forEach((span, index) => {
     if (!isHidden(state, span)) return;
     const body = state.doc.sliceString(span.barTo, span.textEnd);
-    const chip = { title: span.title, color: colorOf(span.fields), summary: checklistSummary(body), status: status(span), error: failed(span) };
+    const chip = { title: span.title, color: cardColor(span.fields, planOf(span.fields.id), today), summary: checklistSummary(body), status: status(span), error: failed(span) };
     chips.push({ index, ...chip, selected: selected[index] === "1" });
     const { from, to } = hiddenRange(spans, index);
     replaced.push(Decoration.replace({ block: true }).range(from, to));
@@ -891,13 +900,13 @@ function draw(state: EditorState): Drawn {
       if (run?.status === "error") action = "retry";
       else if (!noRefresh.includes(fields.id)) action = "refresh";
     }
-    const color = cardColor(fields, planOf(fields.id));
+    const color = cardColor(fields, planOf(fields.id), today);
     // An empty section's card still has a row to write in (`emptyRow`).
     const row = writing ? null : emptyRow(state.doc, span);
     const alone = writing || (span.textEnd <= span.barTo && !row);
     if (row) cards.push(Decoration.line({ class: "cm-section-body cm-section-body-last", attributes: { style: `--swatch: ${color}` } }).range(row.from));
     // The week's own list is "Any day" on every week's page, whatever its heading in the file ("This week", which a page titled Next week made wrong: the developer, 2026-12-27).
-    const bar = new BarWidget(fields, plan && fields.id === "week" ? "Any day" : span.title, status(span), failed(span), action, selected[index] === "1", alone, planOf(fields.id), plan ? dayEmoji(fields.id, state.field(emojiField)) : null);
+    const bar = new BarWidget(fields, plan && fields.id === "week" ? "Any day" : span.title, status(span), failed(span), action, selected[index] === "1", alone, planOf(fields.id), plan ? dayEmoji(fields.id, state.field(emojiField)) : null, today);
     replaced.push(Decoration.replace({ widget: bar, block: true }).range(span.from, span.barTo));
     const fold = writing ? null : foldOf(state, span);
     if (!writing) cardLines(state, span, color, cards, fold?.from ?? null);
