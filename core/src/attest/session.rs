@@ -42,6 +42,7 @@ use super::{
     connect::{self, Attested},
     from_hex,
     measure::{self, ms},
+    names::Names,
     password,
     unlock::{self, Credentials, Place, Unlock},
 };
@@ -611,6 +612,9 @@ pub struct Session {
     device: String,
     /// To the host, or the control plane; never to the pod.
     host: reqwest::Client,
+    /// The control plane's name and the pod's, with the last address of
+    /// each that proved good, for a lookup that fails (names.rs).
+    names: Names,
     /// A hosted pod's account key, made from the password (Argon2id) once
     /// for the secrets it was made from, by their hash.
     account: Mutex<Option<([u8; 32], Arc<account::Key>)>>,
@@ -653,13 +657,15 @@ impl Session {
     /// A session for the pod of `config`, with this device's files in
     /// `dir`. Nothing is asked of anyone yet.
     pub fn new(dir: &Path, config: Config, keychain: Arc<dyn Keychain>, device: &str) -> Result<Arc<Self>> {
-        let host = reqwest::Client::builder().connect_timeout(Duration::from_secs(10)).timeout(HOST_WAIT).no_proxy().build().map_err(|e| Error::new("io", e.to_string()))?;
+        let names = Names::system();
+        let host = host_client(&names).build().map_err(|e| Error::new("io", e.to_string()))?;
         Ok(Arc::new(Self {
             dir: dir.to_owned(),
             config: std::sync::RwLock::new(config),
             keychain,
             device: device.to_owned(),
             host,
+            names,
             account: Mutex::default(),
             refused: std::sync::Mutex::new(None),
             stale: AtomicBool::new(false),
@@ -686,6 +692,18 @@ impl Session {
     pub fn unchecked_through(dir: &Path, config: Config, keychain: Arc<dyn Keychain>, device: &str, front: SocketAddr) -> Result<Arc<Self>> {
         let mut session = Self::unchecked(dir, config, keychain, device)?;
         Arc::get_mut(&mut session).expect("just made").front = Some(front);
+        Ok(session)
+    }
+
+    /// `unchecked`, for a hosted pod whose names `names` looks up, and
+    /// whose control plane shows a certificate signed by `root`.
+    #[cfg(feature = "unattested")]
+    pub fn unchecked_by_name(dir: &Path, config: Config, keychain: Arc<dyn Keychain>, device: &str, names: Names, root: reqwest::Certificate) -> Result<Arc<Self>> {
+        let mut session = Self::unchecked(dir, config, keychain, device)?;
+        let made = Arc::get_mut(&mut session).expect("just made");
+        // No connection kept open: each ask looks the name up.
+        made.host = host_client(&names).tls_certs_only([root]).pool_max_idle_per_host(0).build().map_err(|e| Error::new("io", e.to_string()))?;
+        made.names = names;
         Ok(session)
     }
 
@@ -986,6 +1004,7 @@ impl Session {
         let granted: Granted = loop {
             let signed = key.sign(&account::Ask::session_at(&config.pod, start, wake, at));
             let response = self.host.post(format!("{}/session", control.address)).json_body(&signed).send().await.map_err(|e| unreachable(cause(&e)))?;
+            self.names.answered(response.url(), response.remote_addr());
             let status = response.status();
             let body = response.bytes().await.map_err(|e| unreachable(cause(&e)))?;
             if status.is_success() {
@@ -1022,8 +1041,8 @@ impl Session {
         }
         let name = format!("{}.{}", config.pod, control.domain);
         let port = granted.port.unwrap_or(ROUTE_PORT);
-        let address = tokio::net::lookup_host((name.as_str(), port)).await.ok().and_then(|mut found| found.next()).ok_or_else(|| Error::new("offline", format!("Could not reach the private pod: {name} isn't a name that is found")))?;
-        Ok((granted, address))
+        let address = self.names.find(&name).await.ok().and_then(|found| found.first().copied()).ok_or_else(|| Error::new("offline", format!("Could not reach the private pod: {name} isn't a name that is found")))?;
+        Ok((granted, SocketAddr::new(address, port)))
     }
 
     /// Whether this pod's service may share a note on the web: a hosted
@@ -1051,6 +1070,7 @@ impl Session {
         loop {
             let signed = key.sign(&account::Ask::share_at(&config.pod, share, at));
             let response = self.host.post(format!("{}/{path}", control.address)).json_body(&signed).send().await.map_err(|e| unreachable(cause(&e)))?;
+            self.names.answered(response.url(), response.remote_addr());
             let status = response.status();
             let body = response.bytes().await.map_err(|e| unreachable(cause(&e)))?;
             let said = serde_json::from_slice::<serde_json::Value>(&body).unwrap_or_default();
@@ -1095,6 +1115,7 @@ impl Session {
         };
         let unreachable = |why: String| Error::new("offline", format!("Could not reach the private pod's control plane at {}: {why}", control.address));
         let response = self.host.get(format!("{}/salt/{}", control.address, config.pod)).send().await.map_err(|e| unreachable(cause(&e)))?;
+        self.names.answered(response.url(), response.remote_addr());
         let status = response.status();
         let body = response.bytes().await.map_err(|e| unreachable(cause(&e)))?;
         if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
@@ -1111,7 +1132,19 @@ impl Session {
     /// checked again if it is there (`listed`). In a build with
     /// `host-vouches`, an image this device doesn't know, but its host lists
     /// as pushed, is taken and checked again (for development: `known_by_host`).
+    ///
+    /// A hosted pod that proved itself has its address kept, for a lookup
+    /// that fails (names.rs).
     async fn connect(&self, address: SocketAddr) -> Result<Attested> {
+        let attested = self.connect_known(address).await?;
+        let config = self.config();
+        if let Some(control) = &config.control {
+            self.names.keep(&format!("{}.{}", config.pod, control.domain), address.ip());
+        }
+        Ok(attested)
+    }
+
+    async fn connect_known(&self, address: SocketAddr) -> Result<Attested> {
         let refused = |e: connect::Error| match e {
             connect::Error::Unreachable(why) => Error::new("offline", format!("Could not reach the private pod: {why}")),
             connect::Error::Refused(refused) => Error::new(UNTRUSTED, format!("The private pod isn't trusted, and was sent nothing: {refused}")),
@@ -1489,6 +1522,12 @@ async fn account_key(password: String, salt: String, kdf: password::Kdf) -> Resu
 /// How long the last key took to make from a password (Argon2id), for the
 /// session's measurement: the phone's time is the one in question.
 static KEY_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// The client for the host or the control plane, its names looked up by
+/// `names`.
+fn host_client(names: &Names) -> reqwest::ClientBuilder {
+    reqwest::Client::builder().connect_timeout(Duration::from_secs(10)).timeout(HOST_WAIT).no_proxy().dns_resolver(names.clone())
+}
 
 /// `json` without reqwest's feature for it: the core's client is built
 /// with as little as it needs.

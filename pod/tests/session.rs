@@ -16,11 +16,18 @@ use std::{
     time::Duration,
 };
 
-use axum::{Json, Router, routing::post};
+use axum::{
+    Json, Router,
+    routing::{get, post},
+};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use todayd_core::{
-    attest::session::{self, Config, FixedKey, Keychain, Secrets, Session},
+    attest::{
+        names::Names,
+        password,
+        session::{self, Config, FixedKey, Keychain, Secrets, Session},
+    },
     sync::{
         self,
         api::{AgentChange, Pushed},
@@ -637,4 +644,70 @@ async fn two_devices_wake_the_pod_at_a_jobs_time_and_it_posts_once() {
         let posts = todayd_core::wake::posts_since(device.journal.path(), &today, "00:00");
         assert_eq!(posts.iter().map(|p| (p.title.as_str(), p.text.as_str())).collect::<Vec<_>>(), [("Weather", "Sunny, 21°C.")]);
     }
+}
+
+/// A computer back from sleep asks for the names before its network is
+/// there, and its system keeps the failure for a minute and more: the
+/// addresses that proved good are used meanwhile.
+#[tokio::test]
+async fn a_hosted_pod_is_reached_while_its_names_are_not_found_once_it_was() {
+    let sandbox = boot(&Arc::new(Memory::new()));
+
+    // Its control plane, over https at a name only the test's DNS has.
+    let made = rcgen::generate_simple_self_signed(["api.todayd.test".to_owned()]).unwrap();
+    let root = reqwest::Certificate::from_der(made.cert.der()).unwrap();
+    let key = rustls::pki_types::PrivateKeyDer::try_from(made.signing_key.serialize_der()).unwrap();
+    // The provider named: built with the app, rustls has two to choose from.
+    let tls = rustls::ServerConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider())).with_safe_default_protocol_versions().unwrap();
+    let tls = axum_server::tls_rustls::RustlsConfig::from_config(Arc::new(tls.with_no_client_auth().with_single_cert(vec![made.cert.der().clone()], key).unwrap()));
+    let asked = Arc::new(Mutex::new(0));
+    let (salt, port, count) = (password::new_salt(), sandbox.port, asked.clone());
+    let router = Router::new().route("/salt/test", get(move || async move { Json(json!({ "salt": salt, "kdf": password::KDF })) })).route(
+        "/session",
+        post(move || async move {
+            *count.lock().unwrap() += 1;
+            Json(json!({ "boot": "boot-1", "port": port, "store": { "bucket": "bucket", "region": "here" }, "credentials": { "access_key": "first", "secret_key": "secret", "session_token": "token" } }))
+        }),
+    );
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let control = format!("https://api.todayd.test:{}", listener.local_addr().unwrap().port());
+    tokio::spawn(axum_server::tls_rustls::from_tcp_rustls(listener, tls).unwrap().serve(router.into_make_service()));
+
+    let failed = Arc::new(Mutex::new(Vec::new()));
+    let down = Arc::new(AtomicBool::new(false));
+    let names = || {
+        let (failed, down) = (failed.clone(), down.clone());
+        Names::by(Arc::new(move |name| {
+            let found = if down.load(Ordering::Relaxed) {
+                failed.lock().unwrap().push(name);
+                Err(std::io::Error::other("no such name"))
+            } else {
+                Ok(vec![std::net::Ipv4Addr::LOCALHOST.into()])
+            };
+            Box::pin(async move { found })
+        }))
+    };
+    let dir = TempDir::new().unwrap();
+    let access = json!({ "kind": "aws-nitro", "host": "", "control": control, "prefix": "me", "images": ["00"], "devices": "00" });
+    let file = json!({ "version": 1, "pod": { "name": "test", "address": "https://test.todayd.test", "access": access } });
+    fs::write(dir.path().join("pod.json"), file.to_string()).unwrap();
+    let session = |names| {
+        let kept = Kept::with(Secrets { next: Some(PASSWORD.to_owned()), ..Secrets::default() });
+        Session::unchecked_by_name(dir.path(), Config::read(dir.path()).unwrap().unwrap(), kept, "desk", names, root.clone()).unwrap()
+    };
+    let used = session(names());
+    used.attested().await.unwrap();
+    let before = *asked.lock().unwrap();
+
+    // Awake, and no name is found: the pod is asked for and reached all the same.
+    down.store(true, Ordering::Relaxed);
+    used.network_changed();
+    used.attested().await.unwrap();
+    assert_eq!(*asked.lock().unwrap(), before + 1);
+    let looked_up = failed.lock().unwrap().clone();
+    assert!(["api.todayd.test", "test.todayd.test"].iter().all(|name| looked_up.iter().any(|asked| asked == name)), "DNS is asked first: {looked_up:?}");
+
+    // One that never reached it has nothing to go by.
+    assert_eq!(session(names()).attested().await.err().expect("no address").kind, "offline");
 }

@@ -31,6 +31,7 @@ pub mod code;
 pub mod connect;
 pub mod measure;
 pub mod meter;
+pub mod names;
 pub mod password;
 pub mod readings;
 pub mod session;
