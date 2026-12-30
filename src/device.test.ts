@@ -44,7 +44,7 @@ describe("holdScale", () => {
     const doc = new DOMParser().parseFromString('<meta name="viewport" content="width=device-width, initial-scale=1.0" />', "text/html");
     holdScale(doc);
     holdScale(doc);
-    expect(doc.querySelector("meta")?.content).toBe("width=device-width, initial-scale=1.0, maximum-scale=1");
+    expect(doc.querySelector("meta")?.content).toBe("width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no");
   });
 });
 

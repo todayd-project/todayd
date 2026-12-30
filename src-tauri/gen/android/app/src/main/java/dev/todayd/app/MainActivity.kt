@@ -44,6 +44,8 @@ class MainActivity : TauriActivity() {
   // grows or shrinks with no change of its own.
   override fun onWebViewCreate(webView: WebView) {
     webView.settings.textZoom = 100
+    // Nor by two fingers, which enlarged the whole page (`holdScale`, src/device.ts).
+    webView.settings.setSupportZoom(false)
     webView.addJavascriptInterface(Bars(), "TodaydBars")
   }
 

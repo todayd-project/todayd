@@ -12,12 +12,13 @@ export function isTouchDevice(userAgent: string, touchPoints = 0): boolean {
 }
 
 /**
- * Keeps an iPhone's page at its own size: iOS zooms in on a field whose letters are under 16 px as it takes the
- * focus, which pushes the page's left edge and title off the screen, and doesn't zoom back.
+ * Keeps a phone's page at its own size: two fingers on a day or a note enlarged the whole app, on Android (2026-12-31),
+ * and iOS zooms in on a field whose letters are under 16 px as it takes the focus, which pushes the page's left edge
+ * and title off the screen, and doesn't zoom back. An image seen whole and the notes' graph pinch by their own code.
  */
 export function holdScale(doc: Document) {
   const meta = doc.querySelector<HTMLMetaElement>('meta[name="viewport"]');
-  if (meta && !meta.content.includes("maximum-scale")) meta.content += ", maximum-scale=1";
+  if (meta && !meta.content.includes("maximum-scale")) meta.content += ", maximum-scale=1, user-scalable=no";
 }
 
 /**
