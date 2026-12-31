@@ -174,7 +174,13 @@ const theme = EditorView.theme(
     // a quiet line at their left.
     // Replies a little smaller than entries, and the line at their left a
     // hint of the accent, so a thread reads as one aside.
-    ".cm-reply-header": { marginLeft: "var(--thread-indent)", paddingLeft: "16px", borderLeft: "2px solid var(--thread-line)" },
+    // Room over each reply, more than a paragraph's gap inside one: at the entry header's own 6px a
+    // reply's start read as its next paragraph (the developer, 2026-12-31: "hard to distinguish").
+    // Padding, not a margin, so the line at the left runs through it.
+    ".cm-reply-header": { marginLeft: "var(--thread-indent)", paddingTop: "16px", paddingLeft: "16px", borderLeft: "2px solid var(--thread-line)" },
+    // A reply's time lighter and thinner than an entry's: semibold in the quiet colour, it sat too near
+    // the text under it to mark where a reply starts (the same day).
+    ".cm-reply-header .cm-entry-time": { fontWeight: "500", color: "color-mix(in srgb, var(--color-muted) 75%, var(--color-bg))" },
     ".cm-reply-line": { marginLeft: "var(--thread-indent)", paddingLeft: "16px !important", borderLeft: "2px solid var(--thread-line)", fontSize: "0.94em" },
     // The agent's replies (AGT-2): its name over them, and its own line at
     // their left, in the links' blue rather than the accent.
@@ -353,7 +359,8 @@ const theme = EditorView.theme(
       gap: "5px",
       // A filled box wants more room round the same letters than the bare word has: at Reply's own
       // padding it was "too tight" (the developer, 2026-12-25). The row's top makes up for it.
-      padding: isPhone ? "6px 11px" : "4px 9px",
+      // On a desktop taller than that again, in two steps (the developer, 2026-12-31): 24px to about 32px.
+      padding: isPhone ? "6px 11px" : "8px 9px",
       fontFamily: "var(--font-sans)",
       fontSize: "0.8em",
       fontWeight: "600",
