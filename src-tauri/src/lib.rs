@@ -105,10 +105,23 @@ fn section_starts(journal: &Journal) -> BTreeMap<String, String> {
     starts
 }
 
+/// Whether the page draws in Korean: it says so once as it starts (`set_language`, from main.tsx, before the app is drawn), since "the
+/// same as the computer" is settled there. What Rust words for the page, a day's title, goes by it; English until told.
+static KOREAN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn language() -> &'static str {
+    if KOREAN.load(std::sync::atomic::Ordering::Relaxed) { "ko" } else { "en" }
+}
+
+#[tauri::command]
+fn set_language(language: &str) {
+    KOREAN.store(language == "ko", std::sync::atomic::Ordering::Relaxed);
+}
+
 fn opened_day(journal: &Journal, runner: &Runner, date: &str, file: FileText) -> Result<OpenedDay> {
     let today = journal::today(settings::read(journal.root()).day_start);
     Ok(OpenedDay {
-        title: journal::day_title(date, &today)?,
+        title: journal::day_title(date, &today, language())?,
         no_refresh: if date == today { runner.no_refresh(journal, date, &file.content) } else { Vec::new() },
         starts: section_starts(journal),
         coming: false,
@@ -799,7 +812,7 @@ fn article_links(state: State<AppState>, name: &str) -> Result<Vec<todayd_core::
     let today = journal::today(settings::read(journal.root()).day_start);
     let mut from = journal.article_linked_from(name)?;
     for from in from.iter_mut().filter(|f| f.note().is_none()) {
-        if let Ok(title) = todayd_core::journal::day_title(&from.title, &today) {
+        if let Ok(title) = todayd_core::journal::day_title(&from.title, &today, language()) {
             from.title = title;
         }
     }
@@ -838,7 +851,7 @@ fn note_links(state: State<AppState>, name: &str) -> Result<todayd_core::links::
     let mut links = journal.links(|l| l.of_note(name));
     // A day by its date in words, as the app shows dates (formatted here, not in the page).
     for from in links.linked_from.iter_mut().filter(|f| f.note().is_none()) {
-        if let Ok(title) = todayd_core::journal::day_title(&from.title, &today) {
+        if let Ok(title) = todayd_core::journal::day_title(&from.title, &today, language()) {
             from.title = title;
         }
     }
@@ -1515,7 +1528,7 @@ fn link_preview(state: State<AppState>, target: &str) -> Result<Option<LinkPrevi
     let note = journal.read_day(&link.date)?;
     let text = link.anchor.as_deref().and_then(|anchor| daylinks::entry_text(&note.content, anchor));
     let today = journal::today(settings::read(journal.root()).day_start);
-    Ok(Some(LinkPreview { title: journal::day_title(&link.date, &today)?, text }))
+    Ok(Some(LinkPreview { title: journal::day_title(&link.date, &today, language())?, text }))
 }
 
 /// The line (1-based) of the entry or section `anchor` points at in a
@@ -2036,6 +2049,7 @@ pub fn run() {
             get_settings,
             set_setting,
             show_image_menu,
+            set_language,
             save_image_copy,
             copy_image,
             open_link,

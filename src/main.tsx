@@ -1,7 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { api } from "./api";
-import { setLanguage } from "./i18n";
+import { currentLanguage, setLanguage } from "./i18n";
 import { LanguagePick } from "./LanguagePick";
 import { holdPlace, holdScale, isIOS, isPhone } from "./device";
 import { watchPresence } from "./present";
@@ -35,8 +35,9 @@ if (isIOS) holdPlace(window);
 // the tutorial (LanguagePick.tsx): the answer is saved, and the app starts in it.
 const root = ReactDOM.createRoot(document.getElementById("root") as HTMLElement);
 
+// Rust is told the language first: it words a day's title, and the first day is opened as the app is drawn.
 function start() {
-  void Promise.all([import("./App"), import("./Crashed")]).then(([{ default: App }, { Crashed }]) => {
+  void Promise.all([import("./App"), import("./Crashed"), api.setLanguage(currentLanguage()).catch(() => {})]).then(([{ default: App }, { Crashed }]) => {
     root.render(
       <React.StrictMode>
         <Crashed>

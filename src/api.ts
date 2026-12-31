@@ -1276,6 +1276,8 @@ export const api = {
   /** The weather now in the city set; null with none, or while it isn't known. */
   weather: () => invoke<Weather | null>("weather"),
   /** Opens the right-click menu of an image at `x`, `y` in the page; the chosen item comes back as an `image-menu` event (viewer.ts). */
+  /** Tells Rust the language the page draws in, for what Rust words: a day's title. */
+  setLanguage: (language: string) => invoke<void>("set_language", { language }),
   showImageMenu: (x: number, y: number) => invoke<void>("show_image_menu", { x, y, language: currentLanguage() }),
   /** Asks where, then saves a copy of the journal's image at `path` there; `false` if cancelled. */
   saveImageCopy: (path: string) => invoke<boolean>("save_image_copy", { path }),

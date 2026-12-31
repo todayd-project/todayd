@@ -153,8 +153,14 @@ fn day_of(now: NaiveDateTime, day_start: u32) -> NaiveDate {
 }
 
 /// Header text for a day, e.g. `Tuesday, October 13`; with its year when that isn't `today`'s, and the month short to leave it room: `Monday, Oct 13, 2025`.
-pub fn day_title(date: &str, today: &str) -> Result<String> {
+/// In Korean (`language` is "ko", as `locale::t` takes it) `10월 13일 화요일` and `2025년 10월 13일 월요일`; any other language reads as English.
+pub fn day_title(date: &str, today: &str, language: &str) -> Result<String> {
     let day = parse_date(date)?;
+    if language == "ko" {
+        let weekday = ["월", "화", "수", "목", "금", "토", "일"][day.weekday().num_days_from_monday() as usize];
+        let year = if day.year() == parse_date(today)?.year() { String::new() } else { format!("{}년 ", day.year()) };
+        return Ok(format!("{year}{}월 {}일 {weekday}요일", day.month(), day.day()));
+    }
     let format = if day.year() == parse_date(today)?.year() { "%A, %B %-d" } else { "%A, %b %-d, %Y" };
     Ok(day.format(format).to_string())
 }
@@ -1889,11 +1895,16 @@ mod tests {
         ] {
             assert_eq!(parse_date(bad).unwrap_err().kind, "invalid", "{bad:?}");
         }
-        assert_eq!(day_title("2026-10-13", "2026-10-14").unwrap(), "Tuesday, October 13");
-        assert_eq!(day_title("2026-10-03", "2026-10-14").unwrap(), "Saturday, October 3");
+        assert_eq!(day_title("2026-10-13", "2026-10-14", "en").unwrap(), "Tuesday, October 13");
+        assert_eq!(day_title("2026-10-03", "2026-10-14", "en").unwrap(), "Saturday, October 3");
         // Another year's day says which, the day before New Year's too.
-        assert_eq!(day_title("2025-12-31", "2026-01-01").unwrap(), "Wednesday, Dec 31, 2025");
-        assert_eq!(day_title("2027-01-01", "2026-12-31").unwrap(), "Friday, Jan 1, 2027");
+        assert_eq!(day_title("2025-12-31", "2026-01-01", "en").unwrap(), "Wednesday, Dec 31, 2025");
+        assert_eq!(day_title("2027-01-01", "2026-12-31", "en").unwrap(), "Friday, Jan 1, 2027");
+        // In Korean the date comes first and the weekday last; a language with no wording of its own reads as English.
+        assert_eq!(day_title("2026-10-13", "2026-10-14", "ko").unwrap(), "10월 13일 화요일");
+        assert_eq!(day_title("2027-01-03", "2027-01-01", "ko").unwrap(), "1월 3일 일요일");
+        assert_eq!(day_title("2025-12-31", "2026-01-01", "ko").unwrap(), "2025년 12월 31일 수요일");
+        assert_eq!(day_title("2026-10-13", "2026-10-14", "system").unwrap(), "Tuesday, October 13");
     }
 
     #[test]
