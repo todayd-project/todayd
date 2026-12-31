@@ -550,7 +550,9 @@ export function MeetDialog({
     return () => watch.disconnect();
   }, [page]);
   return (
-    <Modal onCancel={onClose} className="items-center p-6 max-sm:p-3">
+    // A click outside does nothing (the developer, 2026-12-31: one beside the dialog and the tutorial was gone, with
+    // no way back to it): it is left by Done at its end, or by Skip.
+    <Modal busy onCancel={onClose} className="items-center p-6 max-sm:p-3">
       {/* In a wide window it is wider, its text larger (the developer, 2026-12-31: at a phone's size it was lost in a wide desktop window; that size fits a phone and a window half the screen). */}
       <div role="dialog" aria-label={`Meet ${name}`} className="w-full max-w-sm overflow-hidden rounded-lg border border-line bg-panel lg:max-w-2xl lg:text-lg" data-agent="name">
         {/* The pages side by side, the track moved by one page's width: a slide, with no library. */}
@@ -570,12 +572,17 @@ export function MeetDialog({
               <span key={i} className={`h-1.5 w-1.5 rounded-full ${i === page ? "bg-accent" : "bg-line"}`} />
             ))}
           </div>
+          {!last && (
+            <button className="ml-auto text-xs text-muted hover:text-fg lg:text-sm" onClick={onClose}>
+              Skip
+            </button>
+          )}
           {page > 0 && (
-            <button className="ml-auto text-xs text-muted hover:text-fg lg:text-sm" onClick={() => setPage(page - 1)}>
+            <button className={`${last ? "ml-auto" : ""} text-xs text-muted hover:text-fg lg:text-sm`} onClick={() => setPage(page - 1)}>
               Back
             </button>
           )}
-          <button className={`${page > 0 ? "" : "ml-auto"} ${buttonClass}`} autoFocus onClick={() => (last ? onClose() : setPage(page + 1))}>
+          <button className={buttonClass} autoFocus onClick={() => (last ? onClose() : setPage(page + 1))}>
             {last ? "Done" : "Next"}
           </button>
         </div>

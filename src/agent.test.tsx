@@ -149,7 +149,12 @@ describe("naming the agent", () => {
     expect(document.querySelector("[data-agent=how]")!.closest("[aria-hidden]")!.getAttribute("aria-hidden")).toBe("true");
     await click("Back");
     expect(shown()).toContain("Plan the week");
+    // A click beside the dialog doesn't lose the tutorial: it is left by Done, or by Skip before the end.
+    await act(async () => void document.querySelector("[data-modal]")!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })));
+    expect(dialog()).toBeTruthy();
+    expect(button("Skip")).toBeTruthy();
     await next(1);
+    expect(button("Skip")).toBeUndefined();
     await click("Done");
     expect(dialog()).toBeNull();
     expect(text()).toBe("");
