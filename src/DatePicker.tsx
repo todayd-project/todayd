@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { api, type Day, type Settings } from "./api";
 import { isPhone } from "./device";
+import { currentLanguage, locale, msg, t } from "./i18n";
 
 /** What the picker shows: a year's months, or one month's days (`month` 1 to 12). */
 export type PickerView = { year: number; month: number | null };
@@ -27,10 +28,12 @@ type Props = {
   onClose: () => void;
 };
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const MONTHS = [msg("Jan"), msg("Feb"), msg("Mar"), msg("Apr"), msg("May"), msg("Jun"), msg("Jul"), msg("Aug"), msg("Sep"), msg("Oct"), msg("Nov"), msg("Dec")];
+const MONTH_NAMES = [msg("January"), msg("February"), msg("March"), msg("April"), msg("May"), msg("June"), msg("July"), msg("August"), msg("September"), msg("October"), msg("November"), msg("December")];
 /** From Sunday, as JavaScript counts days; the calendar starts at the journal's week start. */
 const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"];
+/** A weekday's letter, `day` from Sunday: the table's in English, the language's own narrow name in another (two days share a letter, so they are no keys). */
+const weekdayLetter = (day: number) => (currentLanguage() === "en" ? WEEKDAYS[day] : new Date(Date.UTC(2023, 0, 1 + day)).toLocaleDateString(locale(), { timeZone: "UTC", weekday: "narrow" }));
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const ymd = (year: number, month: number, day: number) => `${year}-${pad(month)}-${pad(day)}`;
@@ -88,7 +91,7 @@ export function DatePicker({ days, today, weekStart, activeDate, start, typing, 
     setNote("");
     const range = text.trim() ? await api.readDate(text).catch(() => null) : null;
     if (!range) {
-      setNote("Not a date I know. Try “mar 14”, “last friday” or “2025-03”.");
+      setNote(t("Not a date I know. Try “mar 14”, “last friday” or “2025-03”."));
       return;
     }
     const { from, to } = range;
@@ -97,7 +100,7 @@ export function DatePicker({ days, today, weekStart, activeDate, start, typing, 
         onPick(from);
         return;
       }
-      setNote(`No day kept for ${new Date(`${from}T00:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric", year: "numeric" })}.`);
+      setNote(t("No day kept for {date}.", { date: new Date(`${from}T00:00:00Z`).toLocaleDateString(locale(), { timeZone: "UTC", weekday: "short", month: "short", day: "numeric", year: "numeric" }) }));
     }
     // A whole year shows its months; a month, a week or a day, the month it starts in.
     const wholeYear = from.endsWith("-01-01") && to === `${from.slice(0, 4)}-12-31`;
@@ -124,14 +127,14 @@ export function DatePicker({ days, today, weekStart, activeDate, start, typing, 
             ref={box}
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder="Go to: mar 14, last friday…"
+            placeholder={t("Go to: mar 14, last friday…")}
             spellCheck={false}
             className="w-full rounded border border-line bg-bg px-2 py-1 text-fg outline-none placeholder:text-muted focus:border-accent"
           />
         </form>
       )}
       <div className="flex items-center gap-1 px-1 pb-2">
-        <NavButton label={month === null ? "Previous year" : "Previous month"} disabled={!canGoBack} onClick={() => step(-1)}>
+        <NavButton label={month === null ? t("Previous year") : t("Previous month")} disabled={!canGoBack} onClick={() => step(-1)}>
           <ChevronLeft size={isPhone ? 22 : 16} />
         </NavButton>
         {/* The month's title leads back to its year. */}
@@ -140,12 +143,12 @@ export function DatePicker({ days, today, weekStart, activeDate, start, typing, 
           disabled={month === null}
           onClick={() => setView({ year, month: null })}
         >
-          {month === null ? year : `${MONTH_NAMES[month - 1]} ${year}`}
+          {month === null ? year : t("{month} {year}", { month: t(MONTH_NAMES[month - 1]), year })}
         </button>
-        <NavButton label={month === null ? "Next year" : "Next month"} disabled={!canGoOn} onClick={() => step(1)}>
+        <NavButton label={month === null ? t("Next year") : t("Next month")} disabled={!canGoOn} onClick={() => step(1)}>
           <ChevronRight size={isPhone ? 22 : 16} />
         </NavButton>
-        <NavButton label="Back to the list (Esc)" onClick={onClose}>
+        <NavButton label={t("Back to the list (Esc)")} onClick={onClose}>
           <X size={isPhone ? 20 : 14} />
         </NavButton>
       </div>
@@ -167,7 +170,7 @@ export function DatePicker({ days, today, weekStart, activeDate, start, typing, 
                 }`}
                 onClick={() => setView({ year, month: m })}
               >
-                {name}
+                {t(name)}
               </button>
             );
           })}
@@ -199,7 +202,7 @@ function Month(props: {
     <div className="grid grid-cols-7 gap-0.5 text-center">
       {WEEKDAYS.map((_, i) => (
         <span key={i} data-weekday className="pb-1 text-xs text-muted">
-          {WEEKDAYS[(i + offset) % 7]}
+          {weekdayLetter((i + offset) % 7)}
         </span>
       ))}
       {Array.from({ length: first }, (_, i) => (

@@ -1,8 +1,8 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import App from "./App";
-import { Crashed } from "./Crashed";
 import { api } from "./api";
+import { setLanguage } from "./i18n";
+import { LanguagePick } from "./LanguagePick";
 import { holdPlace, holdScale, isIOS, isPhone } from "./device";
 import { watchPresence } from "./present";
 // The app's own fonts, upright and italic (latin, greek, cyrillic,
@@ -26,10 +26,40 @@ watchPresence(() => void api.podPresent().catch(() => {}));
 if (isPhone) holdScale(document);
 if (isIOS) holdPlace(window);
 
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>
-    <Crashed>
-      <App />
-    </Crashed>
-  </React.StrictMode>,
-);
+// The language is known before anything is drawn (i18n.tsx): one call to Rust, a few
+// milliseconds. Unread, the app starts in English, as a new install does. The app's own modules
+// are loaded only then, not imported above: a table of labels made as its module loads
+// (`const THEMES = [[…, t("Light")]]`) is worded once, in the language set by then.
+//
+// A device where no language has been chosen is asked first, before the welcome screen and
+// the tutorial (LanguagePick.tsx): the answer is saved, and the app starts in it.
+const root = ReactDOM.createRoot(document.getElementById("root") as HTMLElement);
+
+function start() {
+  void Promise.all([import("./App"), import("./Crashed")]).then(([{ default: App }, { Crashed }]) => {
+    root.render(
+      <React.StrictMode>
+        <Crashed>
+          <App />
+        </Crashed>
+      </React.StrictMode>,
+    );
+  });
+}
+
+api
+  .getPrefs()
+  .then((prefs) => {
+    setLanguage(prefs.language);
+    if (prefs.language_chosen) return start();
+    const pick = (language: "en" | "ko") => {
+      setLanguage(language);
+      // Not saved (the config folder can't be written): the app starts in it all the same, and asks again next time.
+      void api.setPref("language", language).catch(() => {}).finally(start);
+    };
+    root.render(<LanguagePick prefs={prefs} onPick={pick} />);
+  })
+  .catch(() => {
+    setLanguage("en");
+    start();
+  });

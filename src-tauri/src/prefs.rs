@@ -60,6 +60,13 @@ const PALETTES: [&str; 5] = ["sunrise", "dusk", "slate", "sky", "paper"];
 /// and on a dark desktop the first look was grey on near-black (2026-12-25; it followed the
 /// system until then). "Same as the desktop" is still a choice in settings.
 const DEFAULT_THEME: &str = "light";
+/// The language the app's own words are in: `en`, `ko`, or `system` (the device's: Korean on
+/// one set to Korean, English on any other). The page words itself (`src/i18n.tsx`).
+pub const LANGUAGE: &str = "language";
+const LANGUAGES: [&str; 3] = ["system", "en", "ko"];
+/// English until one is chosen (the developer, 2027-01-01), not the device's: a phone set to
+/// Korean doesn't turn Korean by itself.
+const DEFAULT_LANGUAGE: &str = "en";
 const DEFAULT_PALETTE: &str = "paper";
 
 /// Which day sections are hidden, on every day. "Show all" and "Hide all" set
@@ -80,6 +87,11 @@ pub struct Prefs {
     /// The colour set, one of `PALETTES` (the developer, 2026-11-22: more
     /// looks to change to).
     pub palette: String,
+    /// The language of the app's own words: `system`, `en` or `ko`.
+    pub language: String,
+    /// A language has been chosen on this device. Until it has, the app asks, before anything
+    /// else, at its start (`src/LanguagePick.tsx`).
+    pub language_chosen: bool,
     pub section_view: SectionView,
     /// The private pod is woken for its jobs with the app closed, by a
     /// timer of the system's (on by default).
@@ -107,7 +119,7 @@ pub struct Prefs {
 
 impl Default for Prefs {
     fn default() -> Self {
-        Self { text_size: DEFAULT_TEXT_SIZE, theme: DEFAULT_THEME.into(), palette: DEFAULT_PALETTE.into(), section_view: SectionView::default(), wake_closed: true, clock_12: false, pane_pinned: true, days_folded: true, days_shown: DEFAULT_DAYS_SHOWN, recent_folded: false, day_emoji: vec![0; 7], city: String::new() }
+        Self { text_size: DEFAULT_TEXT_SIZE, theme: DEFAULT_THEME.into(), palette: DEFAULT_PALETTE.into(), language: DEFAULT_LANGUAGE.into(), language_chosen: false, section_view: SectionView::default(), wake_closed: true, clock_12: false, pane_pinned: true, days_folded: true, days_shown: DEFAULT_DAYS_SHOWN, recent_folded: false, day_emoji: vec![0; 7], city: String::new() }
     }
 }
 
@@ -119,6 +131,8 @@ pub fn read(dir: &Path) -> Prefs {
         text_size: map.get(TEXT_SIZE).and_then(text_size).unwrap_or(defaults.text_size),
         theme: map.get(THEME).and_then(theme).unwrap_or(defaults.theme),
         palette: map.get(PALETTE).and_then(palette).unwrap_or(defaults.palette),
+        language: map.get(LANGUAGE).and_then(language).unwrap_or(defaults.language),
+        language_chosen: map.get(LANGUAGE).and_then(language).is_some(),
         section_view: map.get(SECTION_VIEW).and_then(section_view).unwrap_or(defaults.section_view),
         wake_closed: map.get(WAKE_CLOSED).and_then(Value::as_bool).unwrap_or(defaults.wake_closed),
         clock_12: map.get(CLOCK_12).and_then(Value::as_bool).unwrap_or(defaults.clock_12),
@@ -137,6 +151,7 @@ pub fn set(dir: &Path, key: &str, value: Value) -> Result<Prefs> {
         TEXT_SIZE => text_size(&value).is_some(),
         THEME => theme(&value).is_some(),
         PALETTE => palette(&value).is_some(),
+        LANGUAGE => language(&value).is_some(),
         SECTION_VIEW => section_view(&value).is_some(),
         WAKE_CLOSED | CLOCK_12 | PANE_PINNED | DAYS_FOLDED | RECENT_FOLDED => value.is_boolean(),
         DAYS_SHOWN => days_shown(&value).is_some(),
@@ -189,6 +204,10 @@ fn theme(value: &Value) -> Option<String> {
     value.as_str().filter(|t| THEMES.contains(t)).map(String::from)
 }
 
+fn language(value: &Value) -> Option<String> {
+    value.as_str().filter(|l| LANGUAGES.contains(l)).map(String::from)
+}
+
 fn palette(value: &Value) -> Option<String> {
     value.as_str().filter(|p| PALETTES.contains(p)).map(String::from)
 }
@@ -218,6 +237,24 @@ mod tests {
     }
 
     #[test]
+    fn the_language_is_english_until_one_is_chosen() {
+        let dir = TempDir::new().unwrap();
+        // None chosen yet: English, and the app asks.
+        assert_eq!((read(dir.path()).language.as_str(), read(dir.path()).language_chosen), ("en", false));
+        for language in ["ko", "en", "system"] {
+            let prefs = set(dir.path(), LANGUAGE, json!(language)).unwrap();
+            assert_eq!((prefs.language.as_str(), prefs.language_chosen), (language, true));
+        }
+        // Another preference set doesn't count as a language chosen.
+        let other = TempDir::new().unwrap();
+        assert!(!set(other.path(), THEME, json!("dark")).unwrap().language_chosen);
+        // A language the app has no words in is not taken, sent now or found saved.
+        assert!(set(dir.path(), LANGUAGE, json!("fr")).is_err());
+        fs::write(dir.path().join(FILE_NAME), r#"{"language": "fr"}"#).unwrap();
+        assert_eq!((read(dir.path()).language.as_str(), read(dir.path()).language_chosen), ("en", false));
+    }
+
+    #[test]
     fn the_text_is_17_until_set_and_from_14_to_20() {
         let dir = TempDir::new().unwrap();
         assert_eq!(read(dir.path()).text_size, 17);
@@ -237,7 +274,7 @@ mod tests {
         let dir = TempDir::new().unwrap();
         set_value(dir.path(), "last_journal", json!("/home/me/My Journal")).unwrap();
         let prefs = set(dir.path(), THEME, json!("light")).unwrap();
-        assert_eq!(prefs, Prefs { text_size: 17, theme: "light".into(), palette: "paper".into(), section_view: SectionView::default(), wake_closed: true, clock_12: false, pane_pinned: true, days_folded: true, days_shown: 14, recent_folded: false, day_emoji: vec![0; 7], city: String::new() });
+        assert_eq!(prefs, Prefs { text_size: 17, theme: "light".into(), palette: "paper".into(), language: "en".into(), language_chosen: false, section_view: SectionView::default(), wake_closed: true, clock_12: false, pane_pinned: true, days_folded: true, days_shown: 14, recent_folded: false, day_emoji: vec![0; 7], city: String::new() });
         // A weekday's emoji is one of its three.
         assert_eq!(set(dir.path(), DAY_EMOJI, json!([0, 2, 1, 0, 0, 0, 1])).unwrap().day_emoji, [0, 2, 1, 0, 0, 0, 1]);
         assert!(set(dir.path(), DAY_EMOJI, json!([0, 3, 0, 0, 0, 0, 0])).is_err());

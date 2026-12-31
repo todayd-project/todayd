@@ -52,17 +52,18 @@ import * as format from "./format";
 import * as tables from "./tables";
 import { correct } from "./spelling";
 import { LAYER } from "./layers";
+import { t } from "./i18n";
 
-const FORMAT: [title: string, Icon: LucideIcon, run: Command][] = [
-  [`Bold (${keysHere("Ctrl+B")})`, Bold, format.toggleBold],
-  [`Italic (${keysHere("Ctrl+I")})`, Italic, format.toggleItalic],
-  ["Strikethrough", Strikethrough, format.toggleStrikethrough],
-  ["Code", Code, format.toggleCode],
-  [`Link (${keysHere("Ctrl+K")})`, Link, format.toggleLink],
-  ["Heading", Heading, format.toggleHeading2],
-  ["Bullet list", List, format.toggleBulletList],
-  ["Checklist", ListChecks, format.toggleChecklist],
-  ["Quote", Quote, format.toggleQuote],
+const FORMAT = (): [title: string, Icon: LucideIcon, run: Command][] => [
+  [t("Bold ({keys})", { keys: keysHere("Ctrl+B") }), Bold, format.toggleBold],
+  [t("Italic ({keys})", { keys: keysHere("Ctrl+I") }), Italic, format.toggleItalic],
+  [t("Strikethrough"), Strikethrough, format.toggleStrikethrough],
+  [t("Code"), Code, format.toggleCode],
+  [t("Link ({keys})", { keys: keysHere("Ctrl+K") }), Link, format.toggleLink],
+  [t("Heading"), Heading, format.toggleHeading2],
+  [t("Bullet list"), List, format.toggleBulletList],
+  [t("Checklist"), ListChecks, format.toggleChecklist],
+  [t("Quote"), Quote, format.toggleQuote],
 ];
 
 export type MenuAt = {
@@ -148,7 +149,7 @@ export function ContextMenu({ at, onClose }: { at: MenuAt; onClose: () => void }
     sections.push([
       <div key="spell" className="flex flex-wrap gap-1 px-1 py-1">
         {at.spelling.corrections.length === 0 ? (
-          <span className="px-1 text-muted">No suggestions</span>
+          <span className="px-1 text-muted">{t("No suggestions")}</span>
         ) : (
           at.spelling.corrections.map((c) => (
             <button key={c} className="rounded-full border border-line px-2 py-0.5 text-fg hover:bg-hover" onClick={run(() => correct(view, at.spelling!.word, c))}>
@@ -161,8 +162,8 @@ export function ContextMenu({ at, onClose }: { at: MenuAt; onClose: () => void }
   }
   if (editable) {
     sections.push([
-      <div key="format" className="flex items-center justify-between px-0.5" role="group" aria-label="Format">
-        {FORMAT.map(([title, Icon, command]) => (
+      <div key="format" className="flex items-center justify-between px-0.5" role="group" aria-label={t("Format")}>
+        {FORMAT().map(([title, Icon, command]) => (
           <button key={title} title={title} aria-label={title.replace(/ \(.*\)$/, "")} className="grid size-7 place-items-center rounded text-muted hover:bg-hover hover:text-fg" onClick={run(() => command(view))}>
             <Icon size={15} />
           </button>
@@ -175,37 +176,37 @@ export function ContextMenu({ at, onClose }: { at: MenuAt; onClose: () => void }
   // opens in the browser; a day, a note or a list opens in the app (the developer, 2026-12-05).
   const kind = at.link ? linkKind(at.link, at.linkInNotes) : null;
   const onWeb = !!at.link && /^https?:\/\//i.test(at.link.trim());
-  if (at.link && at.onOpenLink) middle.push(<Item key="open" icon={openIcon(kind)} label={kind === "article" && onWeb ? "Open article" : "Open link"} onClick={run(() => at.onOpenLink!(at.link!))} />);
+  if (at.link && at.onOpenLink) middle.push(<Item key="open" icon={openIcon(kind)} label={kind === "article" && onWeb ? t("Open article") : t("Open link")} onClick={run(() => at.onOpenLink!(at.link!))} />);
   // An article is read here, and its page is one click away in the browser; any other page can be read here by asking
   // (the pod keeps it), unless its address is one never read here (a tweet, a video, a quote page).
   if (at.link && onWeb && kind === "article") {
-    middle.push(<Item key="browser" icon={SquareArrowOutUpRight} label="Open in browser" onClick={run(() => void api.openLink(at.link!).catch(() => undefined))} />);
+    middle.push(<Item key="browser" icon={SquareArrowOutUpRight} label={t("Open in browser")} onClick={run(() => void api.openLink(at.link!).catch(() => undefined))} />);
     // A way to the list of articles, from where one is (it has no tab).
-    if (at.onOpenLink) middle.push(<Item key="articles" icon={BookOpen} label="All articles" onClick={run(() => at.onOpenLink!(ARTICLES_LINK))} />);
+    if (at.onOpenLink) middle.push(<Item key="articles" icon={BookOpen} label={t("All articles")} onClick={run(() => at.onOpenLink!(ARTICLES_LINK))} />);
   }
   // A kept page that reads better on the web opens there; its copy is here, for a page gone or a train with no network.
   if (at.link && onWeb && kind === "web" && at.onOpenLink && opensOnWeb(at.link)) {
     const saved = copyLink(articleFor(at.link)!);
     middle.push(
-      <Item key="saved" icon={BookOpen} label="Open saved text" onClick={run(() => at.onOpenLink!(saved))} />,
-      <Item key="articles" icon={BookOpen} label="All articles" onClick={run(() => at.onOpenLink!(ARTICLES_LINK))} />,
+      <Item key="saved" icon={BookOpen} label={t("Open saved text")} onClick={run(() => at.onOpenLink!(saved))} />,
+      <Item key="articles" icon={BookOpen} label={t("All articles")} onClick={run(() => at.onOpenLink!(ARTICLES_LINK))} />,
     );
-  } else if (at.link && onWeb && kind === "web" && at.onReadHere && readable) middle.push(<Item key="read" icon={BookOpen} label="Read here" onClick={run(() => at.onReadHere!(at.link!))} />);
-  if (at.onComment) middle.push(<Item key="comment" icon={MessageSquareQuote} label="Comment on selection" onClick={run(at.onComment)} />);
-  if (at.onPost) middle.push(<Item key="post" icon={NotebookPen} label="Post selection to today" onClick={run(at.onPost)} />);
+  } else if (at.link && onWeb && kind === "web" && at.onReadHere && readable) middle.push(<Item key="read" icon={BookOpen} label={t("Read here")} onClick={run(() => at.onReadHere!(at.link!))} />);
+  if (at.onComment) middle.push(<Item key="comment" icon={MessageSquareQuote} label={t("Comment on selection")} onClick={run(at.onComment)} />);
+  if (at.onPost) middle.push(<Item key="post" icon={NotebookPen} label={t("Post selection to today")} onClick={run(at.onPost)} />);
   if (at.copy && at.onCopyLink) middle.push(<Item key="copy-link" icon={Link2} label={at.copy} onClick={run(at.onCopyLink)} />);
   if (editable && at.table) {
     middle.push(
-      <Item key="col" icon={Table} label="Add column" onClick={run(() => tables.addColumn(view))} />,
-      <Item key="row-" icon={Table} label="Delete row" onClick={run(() => tables.deleteRow(view))} />,
-      <Item key="col-" icon={Table} label="Delete column" onClick={run(() => tables.deleteColumn(view))} />,
+      <Item key="col" icon={Table} label={t("Add column")} onClick={run(() => tables.addColumn(view))} />,
+      <Item key="row-" icon={Table} label={t("Delete row")} onClick={run(() => tables.deleteRow(view))} />,
+      <Item key="col-" icon={Table} label={t("Delete column")} onClick={run(() => tables.deleteColumn(view))} />,
     );
-  } else if (editable) middle.push(<Item key="table" icon={Table} label="Insert table" onClick={run(() => tables.insertTable(view))} />);
+  } else if (editable) middle.push(<Item key="table" icon={Table} label={t("Insert table")} onClick={run(() => tables.insertTable(view))} />);
   if (middle.length) sections.push(middle);
   sections.push([
-    ...(editable ? [<Item key="cut" icon={Scissors} label="Cut" keys="Ctrl+X" onClick={clip("cut")} />] : []),
-    <Item key="copy" icon={Copy} label="Copy" keys="Ctrl+C" onClick={clip("copy")} />,
-    ...(editable ? [<Item key="paste" icon={ClipboardPaste} label="Paste" keys="Ctrl+V" onClick={clip("paste")} />] : []),
+    ...(editable ? [<Item key="cut" icon={Scissors} label={t("Cut")} keys="Ctrl+X" onClick={clip("cut")} />] : []),
+    <Item key="copy" icon={Copy} label={t("Copy")} keys="Ctrl+C" onClick={clip("copy")} />,
+    ...(editable ? [<Item key="paste" icon={ClipboardPaste} label={t("Paste")} keys="Ctrl+V" onClick={clip("paste")} />] : []),
   ]);
 
   return (

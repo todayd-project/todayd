@@ -1,6 +1,7 @@
 import { asksFor, readableAt, readHere, sectionOf } from "./articles";
 import { type Passage, splitPassage } from "./passage";
 import { planOfFile } from "./plan";
+import { locale, t } from "./i18n";
 
 // The agent's memory files (docs/epics/done/memories.md): their names, and
 // links to them (`memory/About%20me.md`), opened in the app (MEM-4).
@@ -23,9 +24,9 @@ const ASKED: Record<MemoryFile, string[]> = {
 
 /** What each memory file holds, in a few words: beside its name in a search's results. */
 export const MEMORY_HOLDS: Record<MemoryFile, string> = {
-  "About me": "Who you are and how you like things",
-  Memories: "What has happened and is coming",
-  Facts: "What you had memorized",
+  "About me": t("Who you are and how you like things"),
+  Memories: t("What has happened and is coming"),
+  Facts: t("What you had memorized"),
 };
 
 /**
@@ -59,10 +60,13 @@ export function memoryFileOf(target: string): string | null {
  */
 export function roomLine(room: { size: number; limit: number; unseen: number } | null, agent: string): { text: string; over: boolean } | null {
   if (!room || room.size * 10 < room.limit * 9) return null;
-  const count = `${room.size.toLocaleString("en-US")} of ${room.limit.toLocaleString("en-US")} characters`;
-  if (room.size <= room.limit) return { text: `${count}.`, over: false };
-  const lines = room.unseen === 1 ? "the last line" : `the last ${room.unseen} lines`;
-  return { text: `${count}: over its limit. ${agent} isn't given ${lines}, and can only shorten this file until it fits.`, over: true };
+  const [size, limit] = [room.size.toLocaleString(locale()), room.limit.toLocaleString(locale())];
+  if (room.size <= room.limit) return { text: t("{size} of {limit} characters.", { size, limit }), over: false };
+  const text =
+    room.unseen === 1
+      ? t("{size} of {limit} characters: over its limit. {agent} isn't given the last line, and can only shorten this file until it fits.", { size, limit, agent })
+      : t("{size} of {limit} characters: over its limit. {agent} isn't given the last {n} lines, and can only shorten this file until it fits.", { size, limit, agent, n: room.unseen });
+  return { text, over: true };
 }
 
 /** A file of the journal a link opens in the app: a memory file, a note (WF-1) or a reminder list; or the workflows' view (WF-8), or the active daily template's editor. */

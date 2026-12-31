@@ -15,6 +15,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import { Check, ChevronDown } from "lucide-react";
 import { api, type KnownJournal } from "./api";
 import { isPhone } from "./device";
+import { t } from "./i18n";
 import { journalWhere, onJournalsWorked } from "./Pairing";
 
 export function JournalMenu({
@@ -91,8 +92,8 @@ export function JournalMenu({
       <button
         className={`flex min-w-0 items-center gap-1 rounded-full px-1 py-0.5 hover:bg-accent/12 ${buttonClassName}`}
         // Not while its menu is open: the tip lay over the menu's first row (2026-12-25). A journal's path is each row's.
-        title={open ? undefined : "Switch journal"}
-        aria-label="Switch journal"
+        title={open ? undefined : t("Switch journal")}
+        aria-label={t("Switch journal")}
         aria-expanded={open}
         onClick={() => {
           if (!open) void load();
@@ -103,7 +104,7 @@ export function JournalMenu({
           <span className="flex min-w-0 flex-col items-start leading-tight">
             {label}
             <span className="text-xs font-normal text-muted" data-open-kind>
-              {here.pod ? "On your pod" : "This phone only"}
+              {here.pod ? t("On your pod") : t("This phone only")}
             </span>
           </span>
         ) : (
@@ -150,7 +151,7 @@ export function JournalMenu({
                     void onRemove(k.path).then(load);
                   }}
                 >
-                  Remove
+                  {t("Remove")}
                 </button>
               </div>
             ),

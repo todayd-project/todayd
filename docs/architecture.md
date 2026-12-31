@@ -138,6 +138,24 @@ Yes-or-no questions (refreshing an edited section, applying the template to toda
 
 A box that must be finished (made, saved or cancelled) is a `Modal` (`dialog.tsx`), over the window: the settings panel and the new-note box. A click outside cancels it, but first asks "Discard …?" (Keep editing / Discard) when something typed would be lost: the modal's own component passes `unsaved`, and forms deeper inside call `useUnsaved(dirty)`. Its Cancel, X and Esc cancel without asking, as they are meant. A field that saves as it loses the focus saves before the modal goes. Rejected: such a box in place in the left pane (the new-note box first): a click on the log hid it with the pane, and it was back, half done, when Notes opened again (the developer, 2026-11-08).
 
+## The app's words (i18n.tsx, core/locales/)
+
+The app's own words are in English or Korean (2027-01-01, the developer: Korean, and where English reads more natural the label stays English). Every text the page shows goes through `t()` in `src/i18n.tsx`:
+
+- **The English text is the key**, as in gettext: `t("Keep my version")`, `t("{n} of {limit} characters", { n, limit })`. The Korean is a line under that key in the one catalog, `core/locales/ko.json`. A text with no line stays English, which is how a word is left alone (Todayd, Pod, Markdown, the keys' names): nothing marks it, it is simply not in the catalog. English has no catalog.
+- `tc("Open", "the journal that is open")` is `t()` for a word that means two things in two places: the catalog's key is `text|context`, and English shows the text alone.
+- `tr()` is `t()` for a sentence with elements inside (a link, a bold word), so Korean can put them where it wants; `msg()` marks a text in a table whose user calls `t(label)` as it draws. A sentence is one key with placeholders, never fragments glued together: the two languages order their words differently.
+- **A Korean line can ask for the particle after a value**: `{name:을/를}`, `{name:이/가}`, `{name:으로/로}`, picked by the value's last sound (`particle`).
+- **Dates and numbers** take `locale()`: `ko-KR` in Korean, and in English the locale the call was written with.
+- **The language** is the device's preference (`language` in `prefs.rs`: `en`, the default, `ko`, or `system`; `system` is Korean on a device set to Korean and English on any other, read from the web view's `navigator.language`). A device where none has been chosen is asked first, before the welcome screen and the tutorial (`LanguagePick.tsx`, drawn by `main.tsx` in the app's place: "English" and "한국어", the question in both languages; `language_chosen` in `prefs.rs` says whether the file holds a choice). It is read before the first render (`main.tsx`), and a change saves the text and loads the page again, so nothing drawn has to follow a change: a constant and a CodeMirror widget call `t` as a component does.
+- **Rust reads the same catalog** (`todayd_core::locale::t`) for the little it words itself and the page doesn't draw: an image's native menu, the page handing it the language in use.
+- **What is not translated**: what is written into the journal's files (section names, templates, the tutorial), what is sent to the agent (its guides are prompts; it answers in the language it is written to), and, so far, errors worded in Rust or on the pod and the pod's shared-note page.
+- **Tests** run in English and read the English texts as before. `i18n.test.tsx` holds the catalog to the source: every key is a text some `t`, `tr` or `msg` (or the native menu) still names, with the same placeholders and edges; `core/src/locale.rs` checks the same file from Rust.
+
+The Korean's voice: 해요체 for sentences, plain noun phrases for buttons and labels ("이번 주 계획", not "계획하기"), worded as a Korean app would say it, not after the English.
+
+Rejected: keys by name (`settings.theme`) with an English catalog beside the Korean one, which is the usual shape with a library: every text would move out of the code that shows it, the tests would read names or load a catalog, and "leave it English" would still need a line. Following a change of language in place (a React context): the editor's widgets and the module's constants are outside React, and a change is rare enough for a reload. A library (i18next, FormatJS): plurals and message formats Korean doesn't need, for a function of twenty lines.
+
 ## Line endings
 
 `read_day` reports `lf`, `crlf` or `mixed`. For `crlf` the editor sets CodeMirror's `lineSeparator` so the text is written back with CRLF. `mixed` cannot round-trip through CodeMirror, so those files open read-only.

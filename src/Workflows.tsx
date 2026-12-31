@@ -3,6 +3,7 @@ import { whenOnline } from "./online";
 import { api, type WorkflowSummary, type Workflows as All } from "./api";
 import { ask, Modal } from "./dialog";
 import { errorText } from "./Pairing";
+import { t } from "./i18n";
 
 // The workflows' view (docs/epics/done/agent-workflows.md, WF-8): every workflow
 // not finished, wherever it was asked for, and those finished in the last
@@ -20,19 +21,19 @@ import { errorText } from "./Pairing";
 const REFRESH_MS = 2000;
 
 const LABELS: Record<string, [string, string]> = {
-  "wf-start": ["Start", "Carry out the plan"],
-  "wf-resume": ["Resume", "Carry on from the next step"],
-  "wf-check": ["Check now", "I've approved or rejected the changes: look now"],
-  "wf-keep": ["End here", "End it here, keeping what's done"],
-  "wf-cancel": ["Undo all", "Put back what it did"],
+  "wf-start": [t("Start"), t("Carry out the plan")],
+  "wf-resume": [t("Resume"), t("Carry on from the next step")],
+  "wf-check": [t("Check now"), t("I've approved or rejected the changes: look now")],
+  "wf-keep": [t("End here"), t("End it here, keeping what's done")],
+  "wf-cancel": [t("Undo all"), t("Put back what it did")],
 };
 
 const STATUS: Record<WorkflowSummary["status"], string> = {
-  planned: "not started",
-  running: "running",
-  waiting: "waiting for you",
-  paused: "paused",
-  finished: "finished",
+  planned: t("not started"),
+  running: t("running"),
+  waiting: t("waiting for you"),
+  paused: t("paused"),
+  finished: t("finished"),
 };
 
 const MARKS: Record<string, string> = { done: "✓", failed: "✗" };
@@ -55,8 +56,8 @@ export function indicator(all: All | null): { count: number; needsYou: boolean; 
   const of = (...states: WorkflowSummary["status"][]) => open.filter((w) => states.includes(w.status)).length;
   const [needsYou, planned, running] = [of("waiting", "paused"), of("planned"), of("running")];
   const count = open.length;
-  const head = count === 1 ? "1 unfinished workflow" : `${count} unfinished workflows`;
-  const parts = [needsYou > 0 && `${needsYou} ${needsYou === 1 ? "needs" : "need"} you`, planned > 0 && `${planned} not started`, running > 0 && `${running} running`].filter(Boolean);
+  const head = count === 1 ? t("1 unfinished workflow") : t("{count} unfinished workflows", { count });
+  const parts = [needsYou > 0 && (needsYou === 1 ? t("1 needs you") : t("{n} need you", { n: needsYou })), planned > 0 && t("{n} not started", { n: planned }), running > 0 && t("{n} running", { n: running })].filter(Boolean);
   return { count, needsYou: needsYou > 0, label: `${head}: ${parts.join(", ")}` };
 }
 
@@ -90,10 +91,10 @@ export function useUnfinished(connected: boolean): { all: All | null; refresh: (
 /** What Undo all (Cancel, for a plan not started) asks before it acts: what it will put back, from the steps' undos. */
 export function cancelQuestion(w: WorkflowSummary) {
   const message =
-    w.undoes.length === 0 ? "Nothing has changed yet: the plan is dropped." : `This will:\n${w.undoes.map((u) => `• ${capital(u)}`).join("\n")}`;
+    w.undoes.length === 0 ? t("Nothing has changed yet: the plan is dropped.") : `${t("This will:")}\n${w.undoes.map((u) => `• ${capital(u)}`).join("\n")}`;
   return w.undoes.length === 0
-    ? { title: `Cancel “${w.title}”?`, message, ok: "Cancel it", cancel: "Keep it" }
-    : { title: `Undo all of “${w.title}”?`, message, ok: "Undo all", cancel: "Keep it" };
+    ? { title: t("Cancel “{title}”?", { title: w.title }), message, ok: t("Cancel it"), cancel: t("Keep it") }
+    : { title: t("Undo all of “{title}”?", { title: w.title }), message, ok: t("Undo all"), cancel: t("Keep it") };
 }
 
 type Props = {
@@ -156,22 +157,22 @@ export function Workflows({ onLink, onClose }: Props) {
       {/* On a phone the whole screen, as Settings: sized to its content, the
           day showed under it and, dimmed on a dark theme, read as part of
           it (the developer's finding, 2026-11-09). */}
-      <div role="dialog" aria-label="Workflows" className="flex max-h-[80vh] w-full max-w-xl flex-col rounded-lg border border-line bg-panel max-sm:h-full max-sm:max-h-full max-sm:max-w-none max-sm:rounded-none max-sm:border-0">
+      <div role="dialog" aria-label={t("Workflows")} className="flex max-h-[80vh] w-full max-w-xl flex-col rounded-lg border border-line bg-panel max-sm:h-full max-sm:max-h-full max-sm:max-w-none max-sm:rounded-none max-sm:border-0">
         <div className="flex items-center justify-between border-b border-line px-5 py-3">
-          <h2 className="font-semibold">Workflows</h2>
-          <button className="px-1 text-muted hover:text-fg" aria-label="Close" onClick={onClose}>
+          <h2 className="font-semibold">{t("Workflows")}</h2>
+          <button className="px-1 text-muted hover:text-fg" aria-label={t("Close")} onClick={onClose}>
             ×
           </button>
         </div>
         <div className="overflow-y-auto px-5 py-3">
           {error && <p className="mb-2 text-sm text-danger select-text">{error}</p>}
-          {all && all.active.length === 0 && <p className="text-sm text-muted">No workflow is open.</p>}
+          {all && all.active.length === 0 && <p className="text-sm text-muted">{t("No workflow is open.")}</p>}
           {all?.active.map((w) => (
             <Workflow key={w.id} w={w} busy={busy === w.id} onPress={(word) => void press(w, word)} onLink={open} />
           ))}
           {all && all.done.length > 0 && (
             <details className="mt-3 text-sm">
-              <summary className="cursor-pointer text-muted">Finished in the last 30 days ({all.done.length})</summary>
+              <summary className="cursor-pointer text-muted">{t("Finished in the last 30 days ({n})", { n: all.done.length })}</summary>
               {all.done.map((w) => (
                 <Workflow key={w.id} w={w} busy={false} onPress={() => {}} onLink={open} />
               ))}
@@ -205,18 +206,18 @@ function Workflow({ w, busy, onPress, onLink }: { w: WorkflowSummary; busy: bool
       {/* Where the eye goes first, under the title (the developer's second pass, 2026-11-09: "thread deleted" at the end of the quote went unseen). */}
       {w.gone && <p className="mt-0.5 text-xs font-medium text-accent">{w.gone}</p>}
       <p className="mt-0.5 text-xs text-muted">
-        You asked: “{w.asked}”{w.from && <> · {link(w.from.label, w.from.target)}</>}
+        {t("You asked: “{asked}”", { asked: w.asked })}{w.from && <> · {link(w.from.label, w.from.target)}</>}
       </p>
       <ol className="mt-2 space-y-0.5">
         {w.steps.map((s, i) => (
           <li key={i} className={s.state === "undone" || s.state === "dropped" ? "text-muted line-through" : ""}>
             <span className="inline-block w-4 text-muted">{MARKS[s.state] ?? "○"}</span>
             {i + 1}. {s.says}
-            {s.state === "failed" && s.result && <span className="text-muted"> · didn't go: {s.result}</span>}
+            {s.state === "failed" && s.result && <span className="text-muted"> · {t("didn't go: {result}", { result: s.result })}</span>}
             {s.waits.map((wait) => (
               <span key={wait.target} className="text-accent">
                 {" "}
-                · {link(wait.left === 0 ? `settled on ${wait.title}` : `${wait.left} ${wait.left === 1 ? "change" : "changes"} to approve on ${wait.title}`, wait.target, w.from?.target)}
+                · {link(wait.left === 0 ? t("settled on {title}", { title: wait.title }) : wait.left === 1 ? t("1 change to approve on {title}", { title: wait.title }) : t("{n} changes to approve on {title}", { n: wait.left, title: wait.title }), wait.target, w.from?.target)}
               </span>
             ))}
           </li>
@@ -227,7 +228,7 @@ function Workflow({ w, busy, onPress, onLink }: { w: WorkflowSummary; busy: bool
         <div className="mt-2 flex gap-2">
           {w.actions.map((word) => {
             // A plan not started has nothing to undo: Cancel drops it.
-            const [label, title] = word === "wf-cancel" && w.status === "planned" ? ["Cancel", "Drop the plan: nothing has changed"] : (LABELS[word] ?? [word, ""]);
+            const [label, title] = word === "wf-cancel" && w.status === "planned" ? [t("Cancel"), t("Drop the plan: nothing has changed")] : (LABELS[word] ?? [word, ""]);
             // With nothing left to start or resume (a program's plan, all made), End here is the step forward.
             const go = word === "wf-start" || word === "wf-resume" || (word === "wf-keep" && !w.actions.includes("wf-resume") && w.status === "paused");
             return (

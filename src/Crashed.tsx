@@ -5,6 +5,7 @@
 // way to catch one (an "error boundary": hooks have no equivalent).
 
 import { Component, type ReactNode } from "react";
+import { t } from "./i18n";
 
 type State = { error: Error | null };
 
@@ -26,10 +27,10 @@ export class Crashed extends Component<{ children: ReactNode }, State> {
     const where = (error as Error & { where?: string }).where ?? "";
     return (
       <div className="flex h-full flex-col gap-3 overflow-auto bg-bg p-4 text-fg select-text">
-        <p className="font-medium">Something went wrong drawing this page.</p>
+        <p className="font-medium">{t("Something went wrong drawing this page.")}</p>
         <p className="text-danger">{error.message}</p>
         <button className="self-start rounded border border-line px-3 py-1.5 hover:bg-hover" onClick={() => window.location.reload()}>
-          Reload
+          {t("Reload")}
         </button>
         <pre className="text-xs whitespace-pre-wrap text-muted">{`${error.stack ?? ""}\n${where}`}</pre>
       </div>

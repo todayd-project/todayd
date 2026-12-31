@@ -22,6 +22,7 @@ import { useUnsaved } from "./dialog";
 import { isPhone } from "./device";
 import { api, isApiError, type AgentChange, type AgentInfo, type MailInfo, type ToolField, type ToolGroup } from "./api";
 import { errorText } from "./Pairing";
+import { msg, t, tr } from "./i18n";
 
 /**
  * The app's own abilities as the agent has them, by group: the text is
@@ -34,69 +35,69 @@ export type Ability = { name: string; title: string; fills?: string; reads?: str
 export const BUILT_IN: Ability[] = [
   {
     name: "journal",
-    title: "Journal",
-    reads: "your earlier days, a search of your notes, your photos.",
-    writes: "posts on today in its own name, marks posts done, a day's subtitle, a note at the end of a past day.",
-    asks: "edits to your own text, deletions on today.",
+    title: msg("Journal"),
+    reads: msg("your earlier days, a search of your notes, your photos."),
+    writes: msg("posts on today in its own name, marks posts done, a day's subtitle, a note at the end of a past day."),
+    asks: msg("edits to your own text, deletions on today."),
   },
   {
     // What the daily template runs that isn't a connection, and what the
     // agent may do with the template. A plain section (a heading I write
     // under) is mine, not a tool, so none is named.
     name: "template",
-    title: "Template",
-    reads: "your daily template.",
-    asks: "changes to your template.",
-    note: "A section with no tool is yours to write under. Calendar and Markets fill sections too: they are under Connections.",
+    title: msg("Template"),
+    reads: msg("your daily template."),
+    asks: msg("changes to your template."),
+    note: msg("A section with no tool is yours to write under. Calendar and Markets fill sections too: they are under Connections."),
   },
   {
     // The week's plan (`areas/plan.md`): one page a week, a list for the week and one for each day.
     name: "plan",
-    title: "Plan",
-    fills: "Today's list, from your week's plan.",
-    reads: "your week's plan, this week's or another's.",
-    writes: "adds a line to a day or to the week, ticks one, rewords it, moves it or takes it out.",
+    title: msg("Plan"),
+    fills: msg("Today's list, from your week's plan."),
+    reads: msg("your week's plan, this week's or another's."),
+    writes: msg("adds a line to a day or to the week, ticks one, rewords it, moves it or takes it out."),
   },
   {
     name: "notes",
-    title: "Notes",
-    reads: "your notes and indexes, and their documents.",
-    writes: "starts a note, changes its title, colour or summary, puts a log into a note or takes it out, merges what is new; makes a note with its text, starts an index, files a note in an index.",
-    asks: "edits to a note's document, text moved between notes.",
+    title: msg("Notes"),
+    reads: msg("your notes and indexes, and their documents."),
+    writes: msg("starts a note, changes its title, colour or summary, puts a log into a note or takes it out, merges what is new; makes a note with its text, starts an index, files a note in an index."),
+    asks: msg("edits to a note's document, text moved between notes."),
   },
   {
     // A file added to a log for the agent (`areas/attachments.md`, Files
     // for the agent): kept on the pod, not in the journal.
     name: "files",
-    title: "Files",
-    reads: "a file you add to a log (text, JSON, CSV, PDF, or a zip of them): what it holds, parts of it, or all of it with a Python program.",
-    asks: "what a program would make in your journal (an import as notes), as a plan you start and can undo.",
-    note: "Going over a whole file, or bringing in more than a few notes, needs Python, under Advanced.",
+    title: msg("Files"),
+    reads: msg("a file you add to a log (text, JSON, CSV, PDF, or a zip of them): what it holds, parts of it, or all of it with a Python program."),
+    asks: msg("what a program would make in your journal (an import as notes), as a plan you start and can undo."),
+    note: msg("Going over a whole file, or bringing in more than a few notes, needs Python, under Advanced."),
   },
   {
     // The reader (`areas/reader.md`): the pod keeps a long read from a link
     // I post, by itself; the agent's three tools for articles come with the
     // web's guide, so they go off with its switch.
     name: "articles",
-    title: "Articles",
-    fills: "a To read section, if your template has one: the articles waiting to be read.",
-    reads: "the articles you kept from the web, when you ask what you have to read or about one of them.",
-    writes: "keeps a page as an article when you say you want to read it.",
-    note: "A link to a long read that you post is kept by the app itself, to read here. The agent's part needs Search the web on.",
+    title: msg("Articles"),
+    fills: msg("a To read section, if your template has one: the articles waiting to be read."),
+    reads: msg("the articles you kept from the web, when you ask what you have to read or about one of them."),
+    writes: msg("keeps a page as an article when you say you want to read it."),
+    note: msg("A link to a long read that you post is kept by the app itself, to read here. The agent's part needs Search the web on."),
   },
   {
     name: "reminders",
-    title: "Reminders and jobs",
-    reads: "your reminders and jobs.",
-    writes: "adds, changes or cancels a reminder or a job.",
-    note: "A job runs at its time, only reads, and posts what it found.",
+    title: msg("Reminders and jobs"),
+    reads: msg("your reminders and jobs."),
+    writes: msg("adds, changes or cancels a reminder or a job."),
+    note: msg("A job runs at its time, only reads, and posts what it found."),
   },
   {
     name: "memory",
-    title: "Memory and skills",
-    reads: "its skills.",
-    writes: "remembers, changes or forgets something when you ask, and learns from each day overnight.",
-    asks: "a new skill, or a change to one.",
+    title: msg("Memory and skills"),
+    reads: msg("its skills."),
+    writes: msg("remembers, changes or forgets something when you ask, and learns from each day overnight."),
+    asks: msg("a new skill, or a change to one."),
   },
 ];
 
@@ -104,7 +105,7 @@ export const BUILT_IN: Ability[] = [
  * Said under a secret the pod holds too (the developer, 2026-11-28: the
  * privacy is built in, but there is no absolute guarantee).
  */
-export const POD_RISK = "The pod is built so that no one else can read what it holds, but that can't be guaranteed absolutely.";
+export const POD_RISK = msg("The pod is built so that no one else can read what it holds, but that can't be guaranteed absolutely.");
 
 /** A short name for a tool with a switch, for a folded row. */
 const SHORT: Record<string, string> = { python: "Python", workflows: "Workflows" };
@@ -174,7 +175,7 @@ export function ToolsSettings({ template, onInfo, own, connections: withConnecti
   const folded = switches.filter((s) => s.name !== "web");
   const on = folded.filter((s) => s.on).map((s) => SHORT[s.name] ?? s.title);
   // A secret not yet given is what a connection needs before it works.
-  const missing = groups.filter((g) => g.fields.some((f) => f.secret && !f.saved)).map((g) => `${g.title} isn't set up`);
+  const missing = groups.filter((g) => g.fields.some((f) => f.secret && !f.saved)).map((g) => t("{name} isn't set up", { name: g.title }));
   if (info === undefined && groups.length === 0) return null;
   // The calendar's addresses sync to a pod; with none they stay here.
   const pod = mail !== null && mail !== undefined;
@@ -183,26 +184,26 @@ export function ToolsSettings({ template, onInfo, own, connections: withConnecti
   return (
     <section className={own ? undefined : "pt-4"} data-tools>
       {/* On a phone the tab above says it. */}
-      {!isPhone && !own && <h3 className="pb-2 text-xs font-semibold tracking-wide text-muted uppercase">Tools</h3>}
+      {!isPhone && !own && <h3 className="pb-2 text-xs font-semibold tracking-wide text-muted uppercase">{t("Tools")}</h3>}
 
       {web && (
         <div data-tool="web">
           <Switch skill={web} disabled={busy} onChange={(to) => void change({ skills: { web: to } })} />
           {/* Its search key is with the models' keys, in the Agent section (CRED-5). */}
-          {web.on && !info?.has_search_key && !info?.search_todayds && <p className="mt-1 pl-4 text-xs text-muted">Searching needs a Brave Search key: add it under Agent, with the models' keys.</p>}
+          {web.on && !info?.has_search_key && !info?.search_todayds && <p className="mt-1 pl-4 text-xs text-muted">{t("Searching needs a Brave Search key: add it under Agent, with the models' keys.")}</p>}
         </div>
       )}
       {error && <p className="mt-1.5 text-xs text-danger select-text">{error}</p>}
 
       {folded.length > 0 && (
-        <Fold id="advanced" title="Advanced" summary={on.length > 0 ? on.join(" · ") : "Off"} open={advanced} onToggle={() => setAdvanced(!advanced)}>
+        <Fold id="advanced" title={t("Advanced")} summary={on.length > 0 ? on.join(" · ") : t("Off")} open={advanced} onToggle={() => setAdvanced(!advanced)}>
           {folded.map((tool) => (
             <div key={tool.name}>
               <Switch skill={tool} disabled={busy} onChange={(to) => void change({ skills: { [tool.name]: to } })} />
               {/* No sandbox yet (the developer, 2026-11-06): said where it's switched. */}
               {tool.name === "python" && tool.on && (
                 <p className="mt-1 text-xs text-muted" data-python-note>
-                  Only its instructions keep the code to calculating and to a file you gave it.
+                  {t("Only its instructions keep the code to calculating and to a file you gave it.")}
                 </p>
               )}
             </div>
@@ -213,7 +214,7 @@ export function ToolsSettings({ template, onInfo, own, connections: withConnecti
       {withConnections && groups.length > 0 && (
         <Fold
           id="connections"
-          title="Connections"
+          title={t("Connections")}
           summary={missing.length > 0 ? missing.join(" · ") : named.join(" · ")}
           open={connections}
           onToggle={() => setConnections(!connections)}
@@ -233,12 +234,12 @@ export function ToolsSettings({ template, onInfo, own, connections: withConnecti
                       ),
                   )}
                   <p className="mt-1.5 text-xs text-muted">
-                    {field.help}
+                    {field.help}{" "}
                     {field.secret
                       ? pod
-                        ? ` Shared with your pod, so the agent and your day can read it. ${POD_RISK}`
-                        : " Kept on this computer only, never in the journal folder."
-                      : " Saved with this journal; used from the next refresh."}
+                        ? `${t("Shared with your pod, so the agent and your day can read it.")} ${t(POD_RISK)}`
+                        : t("Kept on this computer only, never in the journal folder.")
+                      : t("Saved with this journal; used from the next refresh.")}
                   </p>
                 </div>
               ))}
@@ -254,7 +255,7 @@ export function ToolsSettings({ template, onInfo, own, connections: withConnecti
         info === null &&
         !own && (
           <p className="mt-3 text-xs text-muted" data-no-pod>
-            The agent's other tools come with a pod.
+            {t("The agent's other tools come with a pod.")}
           </p>
         )
       )}
@@ -298,7 +299,7 @@ export function BuiltIn({ groups }: { groups: Ability[] }) {
   return (
     <>
       <div className="mt-2 flex items-baseline gap-3 py-0.5">
-        <span className="shrink-0">Built in</span>
+        <span className="shrink-0">{t("Built in")}</span>
         <span className="min-w-0 flex-1 text-xs text-muted" data-built-in>
           {groups.map((group, i) => (
             <span key={group.name}>
@@ -308,7 +309,7 @@ export function BuiltIn({ groups }: { groups: Ability[] }) {
                 aria-expanded={ability === group.name}
                 onClick={() => setAbility(ability === group.name ? null : group.name)}
               >
-                {group.title}
+                {t(group.title)}
               </button>
             </span>
           ))}
@@ -319,21 +320,21 @@ export function BuiltIn({ groups }: { groups: Ability[] }) {
           <dl className="mt-2 rounded border border-line p-3 text-xs" data-ability={opened.name}>
             {(
               [
-                ["Fills", opened.fills],
-                ["Reads", opened.reads],
-                ["Writes at once", opened.writes],
-                ["Asks you first", opened.asks],
+                [t("Fills"), opened.fills],
+                [t("Reads"), opened.reads],
+                [t("Writes at once"), opened.writes],
+                [t("Asks you first"), opened.asks],
               ] as const
             ).map(
               ([how, what]) =>
                 what && (
                   <div key={how} className="mb-1.5 flex gap-3 last:mb-0">
                     <dt className="w-24 shrink-0 text-muted">{how}</dt>
-                    <dd className="min-w-0 flex-1">{what[0].toUpperCase() + what.slice(1)}</dd>
+                    <dd className="min-w-0 flex-1">{t(what)[0].toUpperCase() + t(what).slice(1)}</dd>
                   </div>
                 ),
             )}
-            {opened.note && <p className="mt-2 text-muted">{opened.note}</p>}
+            {opened.note && <p className="mt-2 text-muted">{t(opened.note)}</p>}
           </dl>
         )}
       </Slide>
@@ -388,12 +389,13 @@ const INDICES: Record<string, string> = {
 function Markets({ group }: { group: ToolGroup }) {
   const field = group.fields.find((f) => f.key === "symbols");
   const names = (Array.isArray(field?.value) ? field.value : []).map((symbol) => INDICES[String(symbol)] ?? String(symbol));
-  const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0];
+  const list = names.length > 1 ? t("{first} and {last}", { first: names.slice(0, -1).join(", "), last: names[names.length - 1] }) : names[0];
   return (
     <>
       <p className="text-xs text-muted" data-markets>
-        Reads each index's latest value and its change for your day's markets section: the ones the daily template names
-        {list ? `, or ${list} when it names none` : ""}. The agent reads any index you name.
+        {list
+          ? t("Reads each index's latest value and its change for your day's markets section: the ones the daily template names, or {list} when it names none. The agent reads any index you name.", { list })
+          : t("Reads each index's latest value and its change for your day's markets section: the ones the daily template names. The agent reads any index you name.")}
       </p>
       {field?.problem && <p className="mt-1.5 text-xs text-danger">{field.problem}</p>}
     </>
@@ -409,7 +411,7 @@ function ToolBox({ group, children }: { group: ToolGroup; children: React.ReactN
         <span className="font-semibold text-accent">{group.title}</span>
         {group.sections.length > 0 && (
           <p className="mt-0.5 text-xs text-muted">
-            Fills the {group.sections.length === 1 ? "section" : "sections"} {used} in the template
+            {group.sections.length === 1 ? t("Fills the section {used} in the template", { used }) : t("Fills the sections {used} in the template", { used })}
           </p>
         )}
       </div>
@@ -461,43 +463,43 @@ function Gmail({ mail, onMail }: { mail: MailInfo | "unreachable"; onMail: (mail
     <div className="mt-2 rounded border border-line p-3" data-connection="gmail">
       <div className="mb-3 border-b border-line pb-2">
         <span className="font-semibold text-accent">Gmail</span>
-        <p className="mt-0.5 text-xs text-muted">The agent searches and reads your mail when you ask, and can write a mail that goes out only when you press Send. It can't delete or mark anything.</p>
+        <p className="mt-0.5 text-xs text-muted">{t("The agent searches and reads your mail when you ask, and can write a mail that goes out only when you press Send. It can't delete or mark anything.")}</p>
       </div>
       {!info ? (
-        <p className="text-xs text-muted">Your pod can't be reached now.</p>
+        <p className="text-xs text-muted">{t("Your pod can't be reached now.")}</p>
       ) : form === null ? (
         <div className="flex items-center gap-2">
           <span className="min-w-0 flex-1 truncate" data-gmail-status>
             {info.connected ? (
               <>
-                {info.address} <span className="text-muted">· {info.mailbox ? `the label ${info.mailbox}` : "all mail"}</span>
+                {info.address} <span className="text-muted">· {info.mailbox ? t("the label {label}", { label: info.mailbox }) : t("all mail")}</span>
               </>
             ) : (
-              <span className="text-muted">Not connected</span>
+              <span className="text-muted">{t("Not connected")}</span>
             )}
           </span>
           {info.connected && (
             <button className="rounded px-3 py-1 text-muted hover:bg-hover hover:text-fg" disabled={busy} onClick={() => void run(() => api.mailDisconnect())}>
-              Remove
+              {t("Remove")}
             </button>
           )}
           <button className="rounded bg-hover px-3 py-1 hover:bg-line" onClick={() => setForm({ address: info.address ?? "", password: "", mailbox: info.mailbox ?? "" })}>
-            {info.connected ? "Change…" : "Connect…"}
+            {info.connected ? t("Change…") : t("Connect…")}
           </button>
         </div>
       ) : (
         <div className="flex flex-col gap-2">
           <label>
-            <span className="mb-1 block">Address</span>
+            <span className="mb-1 block">{t("Address")}</span>
             <input autoFocus type="email" spellCheck={false} className={FIELD} placeholder="you@gmail.com" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} onKeyDown={onEnter} />
           </label>
           <label>
-            <span className="mb-1 block">App password</span>
+            <span className="mb-1 block">{t("App password")}</span>
             <input
               type="password"
               autoComplete="off"
               className={`${FIELD} font-mono`}
-              placeholder={info.connected ? "Leave empty to keep the one saved" : "16 letters"}
+              placeholder={info.connected ? t("Leave empty to keep the one saved") : t("16 letters")}
               value={form.password}
               onChange={(e) => setForm({ ...form, password: e.target.value })}
               onKeyDown={onEnter}
@@ -505,9 +507,9 @@ function Gmail({ mail, onMail }: { mail: MailInfo | "unreachable"; onMail: (mail
           </label>
           <label>
             <span className="mb-1 block">
-              Only this label <span className="text-muted">(optional)</span>
+              {tr("Only this label {optional}", { optional: <span className="text-muted">{t("(optional)")}</span> })}
             </span>
-            <input spellCheck={false} className={FIELD} placeholder="All mail" value={form.mailbox} onChange={(e) => setForm({ ...form, mailbox: e.target.value })} onKeyDown={onEnter} />
+            <input spellCheck={false} className={FIELD} placeholder={t("All mail")} value={form.mailbox} onChange={(e) => setForm({ ...form, mailbox: e.target.value })} onKeyDown={onEnter} />
           </label>
           <div className="flex justify-end gap-2">
             <button
@@ -517,21 +519,24 @@ function Gmail({ mail, onMail }: { mail: MailInfo | "unreachable"; onMail: (mail
                 setError(null);
               }}
             >
-              Cancel
+              {t("Cancel")}
             </button>
             <button className="rounded bg-hover px-3 py-1 hover:bg-line" disabled={busy} onClick={() => void connect()}>
-              {busy ? "Signing in…" : "Connect"}
+              {busy ? t("Signing in…") : t("Connect")}
             </button>
           </div>
         </div>
       )}
       {error && <p className="mt-1.5 text-xs text-danger select-text">{error}</p>}
       <p className="mt-1.5 text-xs text-muted" data-gmail-risk>
-        An app password is made at{" "}
-        <button className="underline underline-offset-2 hover:text-fg" data-gmail-link onClick={() => void api.openLink(APP_PASSWORDS)}>
-          myaccount.google.com/apppasswords
-        </button>
-        , with 2-Step Verification on. Kept on your pod only. {POD_RISK} Anyone who got it could read, send and delete your mail; revoke it in your Google Account at any time.
+        {tr("An app password is made at {link}, with 2-Step Verification on. Kept on your pod only. {risk} Anyone who got it could read, send and delete your mail; revoke it in your Google Account at any time.", {
+          link: (
+            <button className="underline underline-offset-2 hover:text-fg" data-gmail-link onClick={() => void api.openLink(APP_PASSWORDS)}>
+              myaccount.google.com/apppasswords
+            </button>
+          ),
+          risk: t(POD_RISK),
+        })}
       </p>
     </div>
   );
@@ -579,7 +584,7 @@ function Lines({ field, save }: { field: ToolField; save: Save }) {
         {draft !== null ? (
           <>
             <button className="rounded px-3 py-1 text-muted hover:bg-hover hover:text-fg" onClick={() => setDraft(null)}>
-              Cancel
+              {t("Cancel")}
             </button>
             <button
               className="rounded bg-hover px-3 py-1 hover:bg-line"
@@ -587,13 +592,13 @@ function Lines({ field, save }: { field: ToolField; save: Save }) {
                 if (await save(draft)) setDraft(null);
               }}
             >
-              Save
+              {t("Save")}
             </button>
           </>
         ) : (
           !isDefault && (
             <button className="rounded px-3 py-1 text-muted hover:bg-hover hover:text-fg" onClick={() => void save(null)}>
-              Use the default
+              {t("Use the default")}
             </button>
           )
         )}
@@ -611,7 +616,7 @@ function SecretLines({ field, save }: { field: ToolField; save: Save }) {
   const [draft, setDraft] = useState<string | null>(null);
   useUnsaved(!!draft?.trim());
   const saved = field.saved ?? 0;
-  const status = saved === 0 ? "None saved yet" : saved === 1 ? "1 saved" : `${saved} saved`;
+  const status = saved === 0 ? t("None saved yet") : saved === 1 ? t("1 saved") : t("{n} saved", { n: saved });
   return draft === null ? (
     <div className="flex items-center gap-2">
       <span className="flex-1">
@@ -619,11 +624,11 @@ function SecretLines({ field, save }: { field: ToolField; save: Save }) {
       </span>
       {saved > 0 && (
         <button className="rounded px-3 py-1 text-muted hover:bg-hover hover:text-fg" onClick={() => void save(null)}>
-          Remove
+          {t("Remove")}
         </button>
       )}
       <button className="rounded bg-hover px-3 py-1 hover:bg-line" onClick={() => setDraft("")}>
-        {saved > 0 ? "Replace…" : "Add…"}
+        {saved > 0 ? t("Replace…") : t("Add…")}
       </button>
     </div>
   ) : (
@@ -633,14 +638,14 @@ function SecretLines({ field, save }: { field: ToolField; save: Save }) {
         autoFocus
         rows={3}
         spellCheck={false}
-        placeholder="One per line"
+        placeholder={t("One per line")}
         className="w-full resize-y rounded border border-line bg-bg px-2 py-1 font-mono text-xs"
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
       />
       <div className="mt-1 flex justify-end gap-2">
         <button className="rounded px-3 py-1 text-muted hover:bg-hover hover:text-fg" onClick={() => setDraft(null)}>
-          Cancel
+          {t("Cancel")}
         </button>
         <button
           className="rounded bg-hover px-3 py-1 hover:bg-line"
@@ -648,7 +653,7 @@ function SecretLines({ field, save }: { field: ToolField; save: Save }) {
             if (await save(draft)) setDraft(null);
           }}
         >
-          Save
+          {t("Save")}
         </button>
       </div>
     </>

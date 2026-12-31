@@ -3,6 +3,7 @@ import { Square, SquareCheck, X } from "lucide-react";
 import { Modal } from "./dialog";
 import { isPhone } from "./device";
 import { isMac, keysHere } from "./keys";
+import { t } from "./i18n";
 
 // The help dialog: the markdown the note understands, each as typed and as it
 // shows, then (on a computer) the keyboard shortcuts. Opened from the edit
@@ -27,19 +28,19 @@ export function showHelp() {
  * change this list together with them.
  */
 export const SHORTCUTS: [keys: string, action: string][] = [
-  ["Ctrl+Enter", "Start a new entry (today); in a thread, a new reply"],
-  ["Ctrl+Shift+Enter", "Reply to the entry the cursor is in"],
-  ["Alt+Enter", "Ask the assistant with the post the cursor is in"],
-  ["Ctrl+B", "Bold the selection or the word at the cursor (again to remove it)"],
-  ["Ctrl+I", "Italic (likewise)"],
-  ["Ctrl+K", "Link (on a link: back to its text)"],
-  ["Ctrl+V", "Paste text, or an image from the clipboard"],
+  ["Ctrl+Enter", t("Start a new entry (today); in a thread, a new reply")],
+  ["Ctrl+Shift+Enter", t("Reply to the entry the cursor is in")],
+  ["Alt+Enter", t("Ask the assistant with the post the cursor is in")],
+  ["Ctrl+B", t("Bold the selection or the word at the cursor (again to remove it)")],
+  ["Ctrl+I", t("Italic (likewise)")],
+  ["Ctrl+K", t("Link (on a link: back to its text)")],
+  ["Ctrl+V", t("Paste text, or an image from the clipboard")],
   // A Mac redoes with Shift and Z, as its other apps do.
-  [isMac ? "Ctrl+Z / Ctrl+Shift+Z" : "Ctrl+Z / Ctrl+Y", "Undo / redo"],
-  ["Ctrl+F", "Find in the day"],
-  ["Tab / Shift+Tab", "In a table: next / previous cell; Tab in the last cell, or Enter, adds a row; Enter twice ends the table"],
-  ["Ctrl+click", "Open a link in the browser (or right-click it: Open Link)"],
-  ["Esc", "Back to today; closes a thread, past days or settings first"],
+  [isMac ? "Ctrl+Z / Ctrl+Shift+Z" : "Ctrl+Z / Ctrl+Y", t("Undo / redo")],
+  ["Ctrl+F", t("Find in the day")],
+  ["Tab / Shift+Tab", t("In a table: next / previous cell; Tab in the last cell, or Enter, adds a row; Enter twice ends the table")],
+  [t("Ctrl+click"), t("Open a link in the browser (or right-click it: Open Link)")],
+  ["Esc", t("Back to today; closes a thread, past days or settings first")],
 ];
 
 const code = "rounded bg-hover px-1 font-mono text-[0.9em]";
@@ -51,14 +52,14 @@ const link = "text-accent underline";
  */
 const MARKDOWN: [typed: string, shows: ReactNode, how?: string][] = [
   ["# Title", <span className="text-xl font-bold">Title</span>],
-  ["## Heading", <span className="text-lg font-bold">Heading</span>, "Heading button"],
+  ["## Heading", <span className="text-lg font-bold">Heading</span>, t("Heading button")],
   ["### Subheading", <span className="font-bold">Subheading</span>],
   ["**bold**", <strong>bold</strong>, "Ctrl+B"],
   ["*italic*", <em>italic</em>, "Ctrl+I"],
-  ["~~struck~~", <s>struck</s>, "Right-click"],
-  ["`code`", <code className={code}>code</code>, "Right-click"],
+  ["~~struck~~", <s>struck</s>, t("Right-click")],
+  ["`code`", <code className={code}>code</code>, t("Right-click")],
   ["```\ncode block\n```", <pre className={`${code} block py-1`}>code block</pre>],
-  ["- item", <span>• item</span>, "Bullet list button"],
+  ["- item", <span>• item</span>, t("Bullet list button")],
   ["1. item", <span>1. item</span>],
   [
     "- [ ] to do\n- [x] done",
@@ -66,13 +67,13 @@ const MARKDOWN: [typed: string, shows: ReactNode, how?: string][] = [
       <span className="flex items-center gap-1"><Square size={14} /> to do</span>
       <span className="flex items-center gap-1 text-muted line-through"><SquareCheck size={14} /> done</span>
     </span>,
-    "Checklist button",
+    t("Checklist button"),
   ],
-  ["> quoted", <span className="border-l-2 border-line pl-2 text-muted">quoted</span>, "Quote button"],
+  ["> quoted", <span className="border-l-2 border-line pl-2 text-muted">quoted</span>, t("Quote button")],
   ["[text](https://…)", <span className={link}>text</span>, "Ctrl+K"],
-  ["[the dentist](2026-10-12.md#09:12)", <span className={link}>the dentist</span>, "A day, at its 09:12 entry"],
-  ["[Kyoto](Kyoto%20trip.md)", <span className={link}>Kyoto</span>, "A note"],
-  ["![photo](attachments/…/photo.jpg)", <span className="text-muted">the picture</span>, "Paste or drop an image"],
+  ["[the dentist](2026-10-12.md#09:12)", <span className={link}>the dentist</span>, t("A day, at its 09:12 entry")],
+  ["[Kyoto](Kyoto%20trip.md)", <span className={link}>Kyoto</span>, t("A note")],
+  ["![photo](attachments/…/photo.jpg)", <span className="text-muted">{t("the picture")}</span>, t("Paste or drop an image")],
   [
     "| a | b |\n|---|---|\n| 1 | 2 |",
     <table className="border-collapse text-sm">
@@ -81,7 +82,7 @@ const MARKDOWN: [typed: string, shows: ReactNode, how?: string][] = [
         <tr><td className="border border-line px-2">1</td><td className="border border-line px-2">2</td></tr>
       </tbody>
     </table>,
-    "Table button",
+    t("Table button"),
   ],
 ];
 
@@ -119,12 +120,12 @@ export function Help() {
         ref={panel}
         tabIndex={-1}
         role="dialog"
-        aria-label="Help"
+        aria-label={t("Help")}
         className="flex max-h-full w-full max-w-2xl flex-col rounded-lg border border-line bg-panel outline-none max-sm:h-full max-sm:rounded-none max-sm:border-0"
       >
         <div className={`flex shrink-0 items-center border-b border-line px-4 ${isPhone ? "h-14" : "h-11"}`}>
-          <h2 className={`flex-1 font-semibold ${isPhone ? "text-lg" : ""}`}>Help</h2>
-          <button aria-label="Close" className={`rounded text-muted hover:bg-hover hover:text-fg ${isPhone ? "p-2" : "p-1"}`} onClick={() => setShown(false)}>
+          <h2 className={`flex-1 font-semibold ${isPhone ? "text-lg" : ""}`}>{t("Help")}</h2>
+          <button aria-label={t("Close")} className={`rounded text-muted hover:bg-hover hover:text-fg ${isPhone ? "p-2" : "p-1"}`} onClick={() => setShown(false)}>
             <X size={isPhone ? 22 : 16} />
           </button>
         </div>
@@ -147,7 +148,7 @@ export function Help() {
           {/* A phone has no keyboard shortcuts: its edit bar does them. */}
           {!isPhone && (
             <>
-              <h3 className={heading}>Keyboard shortcuts</h3>
+              <h3 className={heading}>{t("Keyboard shortcuts")}</h3>
               <table className="w-full" data-help="shortcuts">
                 <tbody>
                   {SHORTCUTS.map(([keys, action]) => (

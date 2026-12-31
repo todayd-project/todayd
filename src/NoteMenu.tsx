@@ -19,6 +19,7 @@ import { isPhone } from "./device";
 import { noteColor } from "./NoteList";
 import { away, awayWords, isOffline, useOnline, whenOnline } from "./online";
 import { LAYER } from "./layers";
+import { t } from "./i18n";
 
 export type NoteMenuAt =
   /** An entry: `target` is its day link (`2026-11-08.md#12:40`), `label` its first words. */
@@ -155,9 +156,9 @@ export function NoteMenu({ menu, notes, onClose, onOpen, onAdd, onStart, onTakeO
     ? null
     : routing.busy
       ? !online
-        ? away() === "full" ? "The service is full: its notes are found once your pod starts." : "Offline: its notes are found once back online."
-        : "Finding its notes…"
-      : routing.failed ?? (found && !found.added.length && !found.updated.length ? (inIt.length ? "No other note fits." : "No note fits.") : null);
+        ? away() === "full" ? t("The service is full: its notes are found once your pod starts.") : t("Offline: its notes are found once back online.")
+        : t("Finding its notes…")
+      : routing.failed ?? (found && !found.added.length && !found.updated.length ? (inIt.length ? t("No other note fits.") : t("No note fits.")) : null);
 
   // It is looking now: not while offline, where the look waits.
   const looking = !!routing?.busy && online;
@@ -196,12 +197,12 @@ export function NoteMenu({ menu, notes, onClose, onOpen, onAdd, onStart, onTakeO
             <span className="truncate text-fg">{menu.note}</span>
           </div>
           <button role="menuitem" className={`${item} text-fg hover:bg-hover`} onClick={act(() => onOpen(menu.note))}>
-            Open the note
+            {t("Open the note")}
           </button>
           <button role="menuitem" className={`${item} text-muted hover:bg-hover hover:text-danger`} onClick={act(() => onTakeOut(menu.note, menu.target))}>
             {/* The X that takes a log out of a note on its page too (a New row, a Sources row); the door of LogOut read as signing out. */}
             <X size={14} className="shrink-0" />
-            Not about this note: take it out
+            {t("Not about this note: take it out")}
           </button>
         </>
       ) : (
@@ -213,8 +214,8 @@ export function NoteMenu({ menu, notes, onClose, onOpen, onAdd, onStart, onTakeO
               <input
                 ref={findBox}
                 value={find}
-                placeholder={`Find among ${active.length} notes`}
-                aria-label="Find a note by its title"
+                placeholder={t("Find among {n} notes", { n: active.length })}
+                aria-label={t("Find a note by its title")}
                 className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted"
                 onChange={(e) => setFind(e.target.value)}
                 onKeyDown={(e) => {
@@ -233,22 +234,22 @@ export function NoteMenu({ menu, notes, onClose, onOpen, onAdd, onStart, onTakeO
             return (
               <div key={r.name} data-in-note={r.how} className={`flex w-full items-center gap-2 rounded px-2 row-h`}>
                 <Check size={14} className={`shrink-0 ${out ? "invisible" : r.how === "linked" ? "text-muted" : "text-accent"}`} />
-                <button className={`min-w-0 flex-1 truncate text-left text-fg hover:underline ${out ? "line-through opacity-60" : ""}`} title="Open the note" onClick={act(() => onOpen(r.name))}>
+                <button className={`min-w-0 flex-1 truncate text-left text-fg hover:underline ${out ? "line-through opacity-60" : ""}`} title={t("Open the note")} onClick={act(() => onOpen(r.name))}>
                   {titleOf(r.name)}
                 </button>
-                {r.how === "updated" && <span className="shrink-0 text-xs text-muted">update waits</span>}
+                {r.how === "updated" && <span className="shrink-0 text-xs text-muted">{t("update waits")}</span>}
                 {/* The agent's pick is mine to take back, by its name (the developer, 2026-11-12). */}
                 {r.how === "added" && onUndoAdd && !out && (
                   <button
                     data-undo-add
                     className={`shrink-0 text-xs text-muted hover:text-fg ${isPhone ? "-mr-2 h-10 px-2" : ""}`}
-                    title={`Take it back out of ${titleOf(r.name)}`}
+                    title={t("Take it back out of {note}", { note: titleOf(r.name) })}
                     onClick={() => {
                       const { name } = r;
                       void onUndoAdd(name, menu.target).then(() => setUndone((u) => [...u, name]));
                     }}
                   >
-                    Undo
+                    {t("Undo")}
                   </button>
                 )}
               </div>
@@ -265,50 +266,50 @@ export function NoteMenu({ menu, notes, onClose, onOpen, onAdd, onStart, onTakeO
               {said}
             </p>
           ) : null}
-          {menu.routing?.off && onRoute && <p className="px-2 py-1 text-xs text-muted">Routing is off for this thread.</p>}
+          {menu.routing?.off && onRoute && <p className="px-2 py-1 text-xs text-muted">{t("Routing is off for this thread.")}</p>}
           {(inIt.length > 0 || said || (menu.routing?.off && onRoute)) && offered.length > 0 && <div className="mx-1 my-1 border-t border-line" />}
           {/* My picks, there at once beside the agent's look (2026-12-06): the notes changed last, by name. */}
-          {offered.map((t) => {
+          {offered.map((note) => {
             // Shown as in it: found by name, a note of the rows above.
-            const there = held(t.name);
+            const there = held(note.name);
             // Added by this press: said in the row.
-            const now = added.includes(t.name);
-            const busy = adding.includes(t.name);
+            const now = added.includes(note.name);
+            const busy = adding.includes(note.name);
             return (
               <button
-                key={t.name}
+                key={note.name}
                 role="menuitem"
                 disabled={busy}
-                aria-label={there ? `In ${t.title}: open it` : now ? `Added to ${t.title}: open it` : `Add to ${t.title}`}
+                aria-label={there ? t("In {title}: open it", { title: note.title }) : now ? t("Added to {title}: open it", { title: note.title }) : t("Add to {title}", { title: note.title })}
                 className={`${item} ${busy ? "text-muted" : there ? "text-muted hover:bg-hover hover:text-fg" : "text-fg hover:bg-hover"}`}
-                title={there || now ? "Open the note" : t.summary || `Add to ${t.title}`}
+                title={there || now ? t("Open the note") : note.summary || t("Add to {title}", { title: note.title })}
                 // The log is in it: a press opens the note, as on the agent's own picks above (2026-12-27: a row
                 // that said Added couldn't be opened).
-                onClick={there || now ? act(() => onOpen(t.name)) : () => add(t.name)}
+                onClick={there || now ? act(() => onOpen(note.name)) : () => add(note.name)}
               >
-                <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: noteColor(t.color) }} />
-                <span className="truncate">{t.title}</span>
-                {busy && <span className="ml-auto shrink-0 text-xs">Adding…</span>}
-                {now && <span className="ml-auto shrink-0 text-xs text-accent">Added</span>}
+                <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: noteColor(note.color) }} />
+                <span className="truncate">{note.title}</span>
+                {busy && <span className="ml-auto shrink-0 text-xs">{t("Adding…")}</span>}
+                {now && <span className="ml-auto shrink-0 text-xs text-accent">{t("Added")}</span>}
                 {(there || now) && <Check size={14} className={`shrink-0 ${now ? "text-accent" : "ml-auto"}`} />}
               </button>
             );
           })}
-          {words !== "" && matching.length === 0 && <p className="px-2 py-1 text-xs text-muted">No note by that name.</p>}
+          {words !== "" && matching.length === 0 && <p className="px-2 py-1 text-xs text-muted">{t("No note by that name.")}</p>}
           <div className="mx-1 my-1 border-t border-line" />
           <button role="menuitem" className={`${item} text-muted hover:bg-hover hover:text-fg`} onClick={act(() => onStart(menu.label, menu.target))}>
             <Plus size={14} className="shrink-0" />
-            Start a note from this…
+            {t("Start a note from this…")}
           </button>
           {menu.routing && (
             <button
               role="menuitem"
               className={`${item} text-muted hover:bg-hover hover:text-fg`}
-              title={menu.routing.off ? "Let the router look at this thread again" : "The router never looks at this thread: for a catch-all thread of many things"}
+              title={menu.routing.off ? t("Let the router look at this thread again") : t("The router never looks at this thread: for a catch-all thread of many things")}
               onClick={act(menu.routing.toggle)}
             >
               <Ban size={14} className="shrink-0" />
-              {menu.routing.off ? "Route this thread again" : "Don't route this thread"}
+              {menu.routing.off ? t("Route this thread again") : t("Don't route this thread")}
             </button>
           )}
         </>

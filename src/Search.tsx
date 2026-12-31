@@ -7,6 +7,7 @@ import { isPhone } from "./device";
 import { MEMORY_HOLDS, memoryAsked, type MemoryFile } from "./memory";
 import { noteColor } from "./NoteList";
 import { LAYER } from "./layers";
+import { msg, t } from "./i18n";
 
 /**
  * How long a search waits for its results by meaning before it shows the
@@ -150,15 +151,15 @@ function listOf(shown: ReturnType<typeof rowsOf>, pages: Page[]): Row[] {
  * The types a search can be limited to, one at a time (the developer,
  * 2026-11-08, after Keep's search: Types picked before typing).
  */
-const TYPES: { only: SearchOnly | null; label: string }[] = [
-  { only: null, label: "All" },
-  { only: "days", label: "Days" },
-  { only: "notes", label: "Notes" },
-  { only: "reminders", label: "Reminders" },
-  { only: "plan", label: "Plan" },
-  { only: "links", label: "Links" },
-  { only: "images", label: "Images" },
-  { only: "articles", label: "Articles" },
+const TYPES: { only: SearchOnly | null; label: string; /** The box's placeholder with the type picked. */ search: string }[] = [
+  { only: null, label: msg("All"), search: msg("Search Todayd") },
+  { only: "days", label: msg("Days"), search: msg("Search days") },
+  { only: "notes", label: msg("Notes"), search: msg("Search notes") },
+  { only: "reminders", label: msg("Reminders"), search: msg("Search reminders") },
+  { only: "plan", label: msg("Plan"), search: msg("Search plan") },
+  { only: "links", label: msg("Links"), search: msg("Search links") },
+  { only: "images", label: msg("Images"), search: msg("Search images") },
+  { only: "articles", label: msg("Articles"), search: msg("Search articles") },
 ];
 
 /** Types that list their latest with nothing typed. */
@@ -217,7 +218,7 @@ type Props = {
  * is empty, and those that start as typed are suggested over the results
  * (Tab takes the first); a search is remembered when a result is opened.
  */
-export function Search({ focus, onShow, onShowNote, onShowReminder, onShowPlan, onShowFact, onShowArticle, onArticles, onShowMemory, agent = "the agent", onOpenLink, onAskToday, onMeaningSettings, onClose, onError }: Props) {
+export function Search({ focus, onShow, onShowNote, onShowReminder, onShowPlan, onShowFact, onShowArticle, onArticles, onShowMemory, agent = t("the agent"), onOpenLink, onAskToday, onMeaningSettings, onClose, onError }: Props) {
   const [query, setQuery] = useState("");
   /** The type picked, or all; a ref too, for the `search-ready` listener. */
   const [only, setOnly] = useState<SearchOnly | null>(null);
@@ -615,9 +616,9 @@ export function Search({ focus, onShow, onShowNote, onShowReminder, onShowPlan, 
     <ResultButton key={`reminder ${r.list} ${r.line}`} selected={i === selected} onShow={(go) => show(i, go)}>
       <div className="flex items-center gap-1.5 text-xs text-muted">
         <BellDot size={12} className="shrink-0" />
-        <span className="shrink-0">{r.label || "No time"}</span>
+        <span className="shrink-0">{r.label || t("No time")}</span>
         <span className="truncate">{r.list}</span>
-        {r.done && <span className="ml-auto shrink-0 italic">done</span>}
+        {r.done && <span className="ml-auto shrink-0 italic">{t("done")}</span>}
       </div>
       <Snippet pieces={r.snippet} />
     </ResultButton>
@@ -629,30 +630,30 @@ export function Search({ focus, onShow, onShowNote, onShowReminder, onShowPlan, 
       <div className="flex items-center gap-1.5 text-xs text-muted">
         <Signpost size={12} className="shrink-0" />
         <span className="truncate">{p.label}</span>
-        {p.done && <span className="ml-auto shrink-0 italic">done</span>}
+        {p.done && <span className="ml-auto shrink-0 italic">{t("done")}</span>}
       </div>
       <Snippet pieces={p.snippet} />
     </ResultButton>
   );
 
   /** A note's section; `i` is its place in `list`. */
-  const noteRow = (t: NoteFound, i: number) => (
-    <ResultButton key={`note ${noteKey(t)}`} selected={i === selected} onShow={(go) => show(i, go)}>
+  const noteRow = (found: NoteFound, i: number) => (
+    <ResultButton key={`note ${noteKey(found)}`} selected={i === selected} onShow={(go) => show(i, go)}>
       <div className="flex items-center gap-1.5 text-xs text-muted">
-        <span className="shrink-0 font-bold" style={{ color: noteColor(t.color) }}>
+        <span className="shrink-0 font-bold" style={{ color: noteColor(found.color) }}>
           T
         </span>
-        <span className="shrink-0 text-fg">{t.title || t.note}</span>
-        {t.heading && <span className="truncate">{t.heading}</span>}
-        {(t.archived || t.related) && (
-          <span className="ml-auto shrink-0 italic" title={t.related ? "Found by meaning: it has none of the words" : undefined}>
-            {[t.archived && "archived", t.related && "related"].filter(Boolean).join(", ")}
+        <span className="shrink-0 text-fg">{found.title || found.note}</span>
+        {found.heading && <span className="truncate">{found.heading}</span>}
+        {(found.archived || found.related) && (
+          <span className="ml-auto shrink-0 italic" title={found.related ? t("Found by meaning: it has none of the words") : undefined}>
+            {[found.archived && t("archived"), found.related && t("related")].filter(Boolean).join(", ")}
           </span>
         )}
       </div>
       {/* What the whole note holds, beside a section of it (TC-7); a match on the note itself shows it as its snippet. */}
-      {t.line > 0 && t.summary && <p className="truncate text-xs text-muted">{t.summary}</p>}
-      <Snippet pieces={t.snippet} />
+      {found.line > 0 && found.summary && <p className="truncate text-xs text-muted">{found.summary}</p>}
+      <Snippet pieces={found.snippet} />
     </ResultButton>
   );
   /** An article's row: its title, where it is from and how long, then the words found; `i` is its place in `list`. */
@@ -661,7 +662,7 @@ export function Search({ focus, onShow, onShowNote, onShowReminder, onShowPlan, 
       <div className="flex items-center gap-1.5 text-xs text-muted">
         <BookOpen size={12} className="shrink-0" />
         <span className="truncate text-fg">{a.title || a.article}</span>
-        <span className="ml-auto shrink-0">{[a.site, `${a.minutes} min`, a.read ? "read" : ""].filter(Boolean).join(" · ")}</span>
+        <span className="ml-auto shrink-0">{[a.site, t("{n} min", { n: a.minutes }), a.read ? t("read") : ""].filter(Boolean).join(" · ")}</span>
       </div>
       <Snippet pieces={a.snippet} />
     </ResultButton>
@@ -674,13 +675,13 @@ export function Search({ focus, onShow, onShowNote, onShowReminder, onShowPlan, 
         {result.title && <span className="truncate">{result.title}</span>}
         {/* A section that says the same day after day: one row for them all (ASK-3). */}
         {!!result.alike && (
-          <span data-alike className="shrink-0 italic" title="Other days' results say the same but for their numbers">
-            and {result.alike} more {result.alike === 1 ? "day" : "days"} like it
+          <span data-alike className="shrink-0 italic" title={t("Other days' results say the same but for their numbers")}>
+            {result.alike === 1 ? t("and 1 more day like it") : t("and {n} more days like it", { n: result.alike })}
           </span>
         )}
         {result.related && (
-          <span className="ml-auto shrink-0 italic" title="Found by meaning: it has none of the words">
-            related
+          <span className="ml-auto shrink-0 italic" title={t("Found by meaning: it has none of the words")}>
+            {t("related")}
           </span>
         )}
       </div>
@@ -814,13 +815,13 @@ export function Search({ focus, onShow, onShowNote, onShowReminder, onShowPlan, 
   }
 
   return (
-    <section data-search-page aria-label="Search" className={`absolute inset-0 ${LAYER.search} flex flex-col bg-bg`} onKeyDown={onKeyDown}>
+    <section data-search-page aria-label={t("Search")} className={`absolute inset-0 ${LAYER.search} flex flex-col bg-bg`} onKeyDown={onKeyDown}>
      {/* The page's own column and paddings (App.tsx, a day's header), so the box is where the day's Search field was pressed. */}
      <div className={`mx-auto flex min-h-0 w-full max-w-(--page-width) flex-1 flex-col ${isPhone ? "" : "pt-12 pr-(--page-gutter-text) pl-(--page-gutter)"}`}>
       {/* On a phone as tall as the day list's top row, with larger buttons for a finger; on a computer the day's field, grown to the column. */}
       <div className={`flex shrink-0 items-center gap-2 text-muted ${isPhone ? "h-14 border-b border-line px-3 text-lg" : "field-h rounded-full bg-hover px-4"}`}>
         {isPhone ? (
-          <button title="Close search" aria-label="Close search" className="-ml-1 rounded p-2 hover:bg-line hover:text-fg" onClick={onClose}>
+          <button title={t("Close search")} aria-label={t("Close search")} className="-ml-1 rounded p-2 hover:bg-line hover:text-fg" onClick={onClose}>
             <ArrowLeft size={22} />
           </button>
         ) : (
@@ -830,47 +831,47 @@ export function Search({ focus, onShow, onShowNote, onShowReminder, onShowPlan, 
           ref={input}
           value={query}
           onChange={(e) => onType(e.target.value)}
-          placeholder={only ? `Search ${TYPES.find((t) => t.only === only)!.label.toLowerCase()}` : "Search Todayd"}
-          aria-label="Search"
+          placeholder={t(TYPES.find((type) => type.only === only)!.search)}
+          aria-label={t("Search")}
           // A phone's keyboard says Search on its Enter, which asks for the answer.
           enterKeyHint="search"
           spellCheck={false}
           className="min-w-0 flex-1 bg-transparent text-fg outline-none placeholder:text-muted"
         />
         {!isPhone && (
-          <button title="Close search (Esc)" className="rounded p-1 hover:bg-line hover:text-fg" onClick={onClose}>
+          <button title={t("Close search (Esc)")} className="rounded p-1 hover:bg-line hover:text-fg" onClick={onClose}>
             <X size={16} />
           </button>
         )}
       </div>
-      <div className={`flex shrink-0 flex-wrap gap-1.5 pb-1 ${isPhone ? "px-3 pt-2.5 text-sm" : "pt-4 text-xs"}`} role="group" aria-label="Search in">
-        {TYPES.map((t) => (
+      <div className={`flex shrink-0 flex-wrap gap-1.5 pb-1 ${isPhone ? "px-3 pt-2.5 text-sm" : "pt-4 text-xs"}`} role="group" aria-label={t("Search in")}>
+        {TYPES.map((type) => (
           <button
-            key={t.label}
-            aria-pressed={t.only === only}
+            key={type.label}
+            aria-pressed={type.only === only}
             className={`rounded-full border px-2.5 py-1 ${
-              t.only === only ? "border-accent bg-accent/15 text-fg" : "border-line text-muted hover:bg-hover hover:text-fg"
+              type.only === only ? "border-accent bg-accent/15 text-fg" : "border-line text-muted hover:bg-hover hover:text-fg"
             }`}
-            onClick={() => pickType(t.only)}
+            onClick={() => pickType(type.only)}
           >
-            {t.label}
+            {t(type.label)}
           </button>
         ))}
       </div>
       {!ready && (
-        <p className={`shrink-0 pt-2 text-xs text-muted ${isPhone ? "px-3" : ""}`}>Search is still getting ready: some days may be missing.</p>
+        <p className={`shrink-0 pt-2 text-xs text-muted ${isPhone ? "px-3" : ""}`}>{t("Search is still getting ready: some days may be missing.")}</p>
       )}
       {when && query.trim() === searched.trim() && (
         <div className={`flex shrink-0 pt-2 ${isPhone ? "px-3" : ""}`}>
           <span
             className="flex items-center gap-1 rounded border border-line py-0.5 pr-0.5 pl-1.5 text-xs text-muted"
-            title={`"${when.phrase}" read as a time`}
+            title={t(`"{phrase}" read as a time`, { phrase: when.phrase })}
           >
             <Calendar size={12} className="shrink-0" />
             {when.days}
             <button
-              title={`Search "${when.phrase}" as words`}
-              aria-label={`Search "${when.phrase}" as words`}
+              title={t(`Search "{phrase}" as words`, { phrase: when.phrase })}
+              aria-label={t(`Search "{phrase}" as words`, { phrase: when.phrase })}
               className="rounded p-0.5 hover:bg-line hover:text-fg"
               onClick={removeWhen}
             >
@@ -882,9 +883,9 @@ export function Search({ focus, onShow, onShowNote, onShowReminder, onShowPlan, 
       <div ref={rows} className={`min-h-0 flex-1 overflow-y-auto ${isPhone ? "p-1.5" : "-mx-2 pt-2 pb-8"}`}>
         {!typing && recentShown.length > 0 && (
           <div className={`flex items-center justify-between px-2 pt-1 pb-1 text-muted ${isPhone ? "text-sm" : "text-xs"}`}>
-            <span>Recent searches</span>
-            <button title="Clear search history" className="rounded px-1 hover:bg-line hover:text-fg" onClick={clear}>
-              Clear
+            <span>{t("Recent searches")}</span>
+            <button title={t("Clear search history")} className="rounded px-1 hover:bg-line hover:text-fg" onClick={clear}>
+              {t("Clear")}
             </button>
           </div>
         )}
@@ -912,7 +913,7 @@ export function Search({ focus, onShow, onShowNote, onShowReminder, onShowPlan, 
             </button>
           ),
         )}
-        {typing && !fresh && query.trim() && <p data-enter-hint className={`px-2 pt-2 text-muted ${isPhone ? "text-sm" : "text-xs"}`}>{isPhone ? "Search" : "Enter"} to search</p>}
+        {typing && !fresh && query.trim() && <p data-enter-hint className={`px-2 pt-2 text-muted ${isPhone ? "text-sm" : "text-xs"}`}>{isPhone ? t("Search to search") : t("Enter to search")}</p>}
         {/* The answer to what was searched, asked for with Enter, over the results it was read from; none: only the way on to today. */}
         {answer && typing && fresh && (
           <div data-search-answer={answer.state} className="px-2 pt-1 pb-3">
@@ -920,7 +921,7 @@ export function Search({ focus, onShow, onShowNote, onShowReminder, onShowPlan, 
               // In the agent's colour, a turning circle before it: the wait is some seconds (the developer, 2026-12-12: too muted, and no sign of going on).
               <p role="status" className="flex items-center gap-2 rounded-r border-l-2 border-link bg-link/10 py-2 pr-2 pl-3 font-medium text-link">
                 <LoaderCircle size={14} className="shrink-0 animate-spin" aria-hidden />
-                {agent} is looking for an answer…
+                {t("{agent} is looking for an answer…", { agent })}
               </p>
             )}
             {answer.state === "answered" && (
@@ -931,23 +932,23 @@ export function Search({ focus, onShow, onShowNote, onShowReminder, onShowPlan, 
               </div>
             )}
             {/* Always said, so a search with no answer isn't one still waited for; why, when it couldn't be asked. */}
-            {answer.state === "none" && list.length > 0 && <p className="text-muted">No answer in these results.</p>}
-            {answer.state === "failed" && <p data-answer-failed className="text-muted">{agent} couldn't be asked: {answer.why}</p>}
+            {answer.state === "none" && list.length > 0 && <p className="text-muted">{t("No answer in these results.")}</p>}
+            {answer.state === "failed" && <p data-answer-failed className="text-muted">{t("{agent} couldn't be asked: {why}", { agent, why: answer.why })}</p>}
             {/* A word or two looked up: not asked, so no wait and no call; one press asks of these results. */}
             {answer.state === "skipped" && (
               <button data-ask-here className={`text-link hover:underline ${isPhone ? "text-sm" : "text-xs"}`} onClick={() => run(searchedRef.current, "force")}>
-                Ask {agent} →
+                {t("Ask {agent} →", { agent })}
               </button>
             )}
             {answer.state !== "asking" && answer.state !== "skipped" && (
               <button data-ask-today className={`mt-2 text-link hover:underline ${isPhone ? "text-sm" : "text-xs"}`} onClick={() => onAskToday(answerFor.current, answer.state === "answered" ? answer.text : null)}>
-                {answer.state === "answered" ? "Go on with" : "Ask"} {agent} on today →
+                {answer.state === "answered" ? t("Go on with {agent} on today →", { agent }) : t("Ask {agent} on today →", { agent })}
               </button>
             )}
           </div>
         )}
         {/* Under an answer, the results it was read from get their title (the developer, 2026-12-12). */}
-        {answer && answer.state !== "skipped" && typing && fresh && list.length > 0 && <p data-results-title className="mx-2 border-t border-line pt-3 text-sm font-semibold text-fg">Search results</p>}
+        {answer && answer.state !== "skipped" && typing && fresh && list.length > 0 && <p data-results-title className="mx-2 border-t border-line pt-3 text-sm font-semibold text-fg">{t("Search results")}</p>}
         {/* With results or with none (the developer, 2026-12-24): what was searched went by words only, and where to change that. Over the results, so a long list doesn't push it out of sight. */}
         {nudge && fresh && !loading && searched && (
           <p data-meaning-nudge className="px-2 pt-1 pb-2 text-xs text-muted">
@@ -959,19 +960,19 @@ export function Search({ focus, onShow, onShowNote, onShowReminder, onShowPlan, 
             )}
           </p>
         )}
-        {fresh && !loading && (searched || (browsable(only) && !query.trim())) && list.length === 0 && <p className="px-2 pt-2 text-muted">Nothing found.</p>}
+        {fresh && !loading && (searched || (browsable(only) && !query.trim())) && list.length === 0 && <p className="px-2 pt-2 text-muted">{t("Nothing found.")}</p>}
         {/* The pages asked for by name: the list of articles, the agent's memory files. */}
         {pages.map((page, k) => (
           <ResultButton key={`page ${page}`} selected={selected === k} onShow={(go) => show(k, go)}>
             <div data-page={page} className="flex items-center gap-1.5">
               {page === "articles" ? <BookOpen size={14} className="shrink-0 text-muted" /> : <Brain size={14} className="shrink-0 text-muted" />}
-              <span className="text-fg">{page === "articles" ? "Articles" : page}</span>
-              <span className="truncate text-xs text-muted">{page === "articles" ? "Your reading list" : MEMORY_HOLDS[page]}</span>
+              <span className="text-fg">{page === "articles" ? t("Articles") : page}</span>
+              <span className="truncate text-xs text-muted">{page === "articles" ? t("Your reading list") : t(MEMORY_HOLDS[page])}</span>
             </div>
           </ResultButton>
         ))}
         {/* What I had the agent memorize (memory/Facts.md): an answer in a line, so first. */}
-        {shown.facts.length > 0 && <GroupHeading>Facts</GroupHeading>}
+        {shown.facts.length > 0 && <GroupHeading>{t("Facts")}</GroupHeading>}
         {shown.facts.map((f, k) => (
           <ResultButton key={`fact ${f.line}`} selected={at.facts + k === selected} onShow={(go) => show(at.facts + k, go)}>
             <div className="flex items-start gap-1.5">
@@ -983,22 +984,22 @@ export function Search({ focus, onShow, onShowNote, onShowReminder, onShowPlan, 
           </ResultButton>
         ))}
         <More group="facts" total={shown.total.facts} shown={shown.facts.length} onUnfold={unfold} />
-        {shown.notes.length > 0 && <GroupHeading>Notes</GroupHeading>}
+        {shown.notes.length > 0 && <GroupHeading>{t("Notes")}</GroupHeading>}
         {shown.notes.map((t, k) => noteRow(t, at.notes + k))}
         <More group="notes" total={shown.total.notes} shown={shown.notes.length} onUnfold={unfold} />
-        {shown.reminders.length > 0 && <GroupHeading>Reminders</GroupHeading>}
+        {shown.reminders.length > 0 && <GroupHeading>{t("Reminders")}</GroupHeading>}
         {shown.reminders.map((r, j) => reminderRow(r, at.reminders + j))}
         <More group="reminders" total={shown.total.reminders} shown={shown.reminders.length} onUnfold={unfold} />
-        {shown.plans.length > 0 && <GroupHeading>Plan</GroupHeading>}
+        {shown.plans.length > 0 && <GroupHeading>{t("Plan")}</GroupHeading>}
         {shown.plans.map((p, j) => planRow(p, at.plans + j))}
         <More group="plans" total={shown.total.plans} shown={shown.plans.length} onUnfold={unfold} />
-        {shown.grouped && shown.days.length > 0 && <GroupHeading>Days</GroupHeading>}
+        {shown.grouped && shown.days.length > 0 && <GroupHeading>{t("Days")}</GroupHeading>}
         {shown.days.map((result, j) => {
           const i = at.days + j;
           return (
             <Fragment key={`${result.date} ${result.kind} ${result.ordinal}`}>
               {!mixed && result.partial && !shown.days[j - 1]?.partial && (
-                <p className="px-2 pt-3 pb-1 text-xs text-muted">{j === 0 ? "Nothing has every word; some of them:" : "Some of the words:"}</p>
+                <p className="px-2 pt-3 pb-1 text-xs text-muted">{j === 0 ? t("Nothing has every word; some of them:") : t("Some of the words:")}</p>
               )}
               {dayRow(result, i)}
             </Fragment>
@@ -1008,21 +1009,21 @@ export function Search({ focus, onShow, onShowNote, onShowReminder, onShowPlan, 
         {/* The articles kept from the web: after my own writing. With their type picked, the way to their list. */}
         {only === "articles" && (
           <button data-all-articles className={`flex items-center gap-1.5 px-2 pt-2 pb-1 text-muted hover:text-fg ${isPhone ? "text-sm" : "text-xs"}`} onClick={onArticles}>
-            <BookOpen size={12} /> All articles
+            <BookOpen size={12} /> {t("All articles")}
           </button>
         )}
-        {shown.grouped && shown.articles.length > 0 && <GroupHeading>Articles</GroupHeading>}
+        {shown.grouped && shown.articles.length > 0 && <GroupHeading>{t("Articles")}</GroupHeading>}
         {shown.articles.map((a, j) => articleRow(a, at.articles + j))}
         <More group="articles" total={shown.total.articles} shown={shown.articles.length} onUnfold={unfold} />
-        {shown.done.length > 0 && <GroupHeading>Done reminders</GroupHeading>}
+        {shown.done.length > 0 && <GroupHeading>{t("Done reminders")}</GroupHeading>}
         {shown.done.map((r, j) => reminderRow(r, at.done + j))}
         <More group="done" total={shown.total.done} shown={shown.done.length} onUnfold={unfold} />
         {/* Found by meaning after the rest was shown: at the end, so nothing shown moves (PM-18). */}
-        {shown.grouped && shown.late.length > 0 && <GroupHeading>Related</GroupHeading>}
+        {shown.grouped && shown.late.length > 0 && <GroupHeading>{t("Related")}</GroupHeading>}
         {shown.late.map((row, k) =>
           row.kind === "note" ? noteRow(row.note, at.late + k) : row.kind === "day" ? <Fragment key={`late ${dayKey(row.day)}`}>{dayRow(row.day, at.late + k)}</Fragment> : null,
         )}
-        {awaiting && searched && <p className={`px-2 pt-2 text-muted ${isPhone ? "text-sm" : "text-xs"}`}>Looking for related results…</p>}
+        {awaiting && searched && <p className={`px-2 pt-2 text-muted ${isPhone ? "text-sm" : "text-xs"}`}>{t("Looking for related results…")}</p>}
       </div>
      </div>
     </section>
@@ -1037,15 +1038,15 @@ export function Search({ focus, onShow, onShowNote, onShowReminder, onShowPlan, 
 export function SearchField({ onOpen, small = false, above }: { onOpen: () => void; small?: boolean; above?: ReactNode }) {
   if (small)
     return (
-      <button data-search-field title="Search" aria-label="Search" className="ml-auto shrink-0 rounded-full p-2 text-muted hover:bg-accent/12 hover:text-fg" onClick={onOpen}>
+      <button data-search-field title={t("Search")} aria-label={t("Search")} className="ml-auto shrink-0 rounded-full p-2 text-muted hover:bg-accent/12 hover:text-fg" onClick={onOpen}>
         <SearchIcon size={20} />
       </button>
     );
   // A computer's field gives way before the day's title does: in a narrow page the date was cut while the field kept its width (2026-12-25).
   const field = (
-    <button data-search-field title="Search" className={`flex items-center gap-2 rounded-full bg-hover px-4 text-muted hover:text-fg ${above ? "" : "ml-auto"} field-h ${isPhone ? "min-w-0 flex-1 shrink basis-0" : "w-60 min-w-12 shrink-[9999]"}`} onClick={onOpen}>
+    <button data-search-field title={t("Search")} className={`flex items-center gap-2 rounded-full bg-hover px-4 text-muted hover:text-fg ${above ? "" : "ml-auto"} field-h ${isPhone ? "min-w-0 flex-1 shrink basis-0" : "w-60 min-w-12 shrink-[9999]"}`} onClick={onOpen}>
       <SearchIcon size={isPhone ? 18 : 16} className="shrink-0" />
-      <span className="truncate">Search</span>
+      <span className="truncate">{t("Search")}</span>
     </button>
   );
   // A line over the field, in its corner (the app's update, Update.tsx): the two as one column.
@@ -1135,8 +1136,8 @@ function Earlier({ text, selected, onPick, onForget }: { text: string; selected:
         <span className="truncate text-fg">{text}</span>
       </button>
       <button
-        title="Forget this search"
-        aria-label={`Forget "${text}"`}
+        title={t("Forget this search")}
+        aria-label={t(`Forget "{text}"`, { text })}
         className={`mr-1 rounded p-0.5 hover:bg-line hover:text-fg ${selected ? "" : "invisible group-hover:visible"}`}
         onClick={onForget}
       >
@@ -1157,7 +1158,7 @@ function More({ group, total, shown, onUnfold }: { group: Group; total: number; 
   if (total <= shown) return null;
   return (
     <button className={`px-2 py-1 text-muted hover:text-fg ${isPhone ? "text-sm" : "text-xs"}`} onClick={() => onUnfold(group)}>
-      {total - shown} more
+      {t("{n} more", { n: total - shown })}
     </button>
   );
 }

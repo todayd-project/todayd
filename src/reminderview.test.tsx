@@ -145,7 +145,9 @@ describe("the Reminders view", () => {
     // (Calendar.tsx, ClockFace.tsx), not the webview's fields.
     const date = host.querySelector<HTMLButtonElement>('button[aria-label="Date"]')!;
     const time = () => host.querySelector<HTMLButtonElement>('button[aria-label="Time"]')!;
-    expect([date.textContent, time().textContent]).toEqual(["Wed 25 Nov", "15:00"]);
+    // A day of another year than this one is said with its year.
+    const day = new Date().getFullYear() === 2026 ? "Wed 25 Nov" : "Wed 25 Nov 2026";
+    expect([date.textContent, time().textContent]).toEqual([day, "15:00"]);
     // The clock, as the phone's: 3 lit with PM, an hour turning it to the minutes, a minute closing it.
     await act(async () => time().click());
     expect(host.querySelector('[aria-pressed="true"][aria-label="3"]')).not.toBeNull();
@@ -161,10 +163,10 @@ describe("the Reminders view", () => {
     // The calendar opens on the reminder's month, its day lit; a day picked closes it and waits for Set.
     await act(async () => button("Wed 25 Nov 15:00").click());
     await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Date"]')!.click());
-    expect(host.querySelector('[aria-pressed="true"][aria-label="Wed 25 Nov"]')).not.toBeNull();
-    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Fri 27 Nov"]')!.click());
+    expect(host.querySelector('[aria-pressed="true"][aria-label^="Wed 25 Nov"]')).not.toBeNull();
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label^="Fri 27 Nov"]')!.click());
     expect(host.querySelector('[aria-label="Pick a day"]')).toBeNull();
-    expect(host.querySelector('button[aria-label="Date"]')!.textContent).toBe("Fri 27 Nov");
+    expect(host.querySelector('button[aria-label="Date"]')!.textContent).toBe(day.replace("Wed 25", "Fri 27"));
     await act(async () => button("Set").click());
     expect(calls.at(-1)).toEqual(["edit", "Default Reminders", r.line, { kind: "when", when: "2026-11-27 15:00" }]);
   });

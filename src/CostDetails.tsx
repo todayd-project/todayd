@@ -7,41 +7,42 @@
 import { useEffect, useState } from "react";
 import { api, type UsageReport, type UsageRow } from "./api";
 import { errorText } from "./Pairing";
+import { locale, msg, t } from "./i18n";
 
 /** The features' names as the pod records them, in words. */
 const FEATURES: Record<string, string> = {
-  reply: "Answers in threads",
-  route: "Note routing",
-  merge: "Note merges",
-  "write-up": "Note write-ups",
-  note: "Naming new notes",
-  "note-memory": "Note memory on Clear",
-  "take-out": "Taking a log out of a note",
-  reshape: "Reshaping a note",
-  "note-edit": "Note edits I ask for",
-  "note-move": "Moving text between notes",
-  workflow: "Workflow plans",
-  summary: "Note summaries",
-  "note-digest": "Note updates on today",
-  link: "Link summaries",
-  image: "Image reads",
-  subtitle: "Day subtitles",
-  memory: "Memories overnight",
-  job: "Jobs",
-  section: "Agent sections",
-  check: "Checks",
-  research: "Research reading",
-  search: "Web searches",
-  post: "Long posts read on X",
-  page: "Reading long pages",
-  decide: "Deciding whether tools are needed",
-  pick: "Picking skills",
+  reply: msg("Answers in threads"),
+  route: msg("Note routing"),
+  merge: msg("Note merges"),
+  "write-up": msg("Note write-ups"),
+  note: msg("Naming new notes"),
+  "note-memory": msg("Note memory on Clear"),
+  "take-out": msg("Taking a log out of a note"),
+  reshape: msg("Reshaping a note"),
+  "note-edit": msg("Note edits I ask for"),
+  "note-move": msg("Moving text between notes"),
+  workflow: msg("Workflow plans"),
+  summary: msg("Note summaries"),
+  "note-digest": msg("Note updates on today"),
+  link: msg("Link summaries"),
+  image: msg("Image reads"),
+  subtitle: msg("Day subtitles"),
+  memory: msg("Memories overnight"),
+  job: msg("Jobs"),
+  section: msg("Agent sections"),
+  check: msg("Checks"),
+  research: msg("Research reading"),
+  search: msg("Web searches"),
+  post: msg("Long posts read on X"),
+  page: msg("Reading long pages"),
+  decide: msg("Deciding whether tools are needed"),
+  pick: msg("Picking skills"),
 };
 
 const PERIODS = [
-  { days: 1, label: "Today" },
-  { days: 7, label: "7 days" },
-  { days: 30, label: "30 days" },
+  { days: 1, label: msg("Today") },
+  { days: 7, label: msg("7 days") },
+  { days: 30, label: msg("30 days") },
 ];
 
 function dollars(usd: number): string {
@@ -56,15 +57,29 @@ function dollars(usd: number): string {
  * provider's. Elsewhere, where there are no credits, in dollars.
  */
 export function cost(r: { usd: number; credits?: number }, inCredits = false): string {
-  if (!r.credits) return inCredits ? "my own key" : dollars(r.usd);
+  if (!r.credits) return inCredits ? t("my own key") : dollars(r.usd);
   // A credit is $0.10: to the hundredth, a cent.
   const credits = Math.round(r.credits * 100) / 100;
-  return credits === 0 ? "under 0.01 credits" : `${credits.toLocaleString("en-US", { maximumFractionDigits: 2 })} ${credits === 1 ? "credit" : "credits"}`;
+  return credits === 0 ? t("under 0.01 credits") : credits === 1 ? t("1 credit") : t("{n} credits", { n: credits.toLocaleString(locale(), { maximumFractionDigits: 2 }) });
 }
 
 function tokens(r: UsageRow): string {
   const k = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
-  return `${k(r.input)} in, ${k(r.output)} out, ${k(r.cache_read)} cache read, ${k(r.cache_write)} cache written`;
+  return t("{input} in, {output} out, {read} cache read, {written} cache written", { input: k(r.input), output: k(r.output), read: k(r.cache_read), written: k(r.cache_write) });
+}
+
+/** The line over the tables: what the period cost, in how many calls, and what of it was on my own key or in calls stopped midway. */
+function spent(report: UsageReport, inCredits: boolean): string {
+  const what = inCredits && !report.credits ? t("No credits spent") : cost(report, inCredits);
+  const one = report.calls === 1;
+  const n = report.calls;
+  if (inCredits) {
+    if ((report.own_usd ?? 0) > 0) return one ? t("{cost} in 1 call, some of them on my own key.", { cost: what }) : t("{cost} in {n} calls, some of them on my own key.", { cost: what, n });
+  } else if (report.stopped_usd > 0) {
+    const stopped = dollars(report.stopped_usd);
+    return one ? t("{cost} in 1 call, {stopped} of it in calls stopped midway (estimated).", { cost: what, stopped }) : t("{cost} in {n} calls, {stopped} of it in calls stopped midway (estimated).", { cost: what, n, stopped });
+  }
+  return one ? t("{cost} in 1 call.", { cost: what }) : t("{cost} in {n} calls.", { cost: what, n });
 }
 
 export function CostDetails(props: { inCredits?: boolean }) {
@@ -95,7 +110,7 @@ export function CostDetails(props: { inCredits?: boolean }) {
             className={`rounded-full border px-2.5 py-0.5 ${p.days === days ? "border-accent bg-accent/15 text-fg" : "border-line text-muted hover:text-fg"}`}
             onClick={() => setDays(p.days)}
           >
-            {p.label}
+            {t(p.label)}
           </button>
         ))}
       </div>
@@ -103,12 +118,11 @@ export function CostDetails(props: { inCredits?: boolean }) {
       {report && (
         <>
           <p className="mt-2 text-muted">
-            {inCredits && !report.credits ? "No credits spent" : cost(report, inCredits)} in {report.calls} {report.calls === 1 ? "call" : "calls"}
-            {inCredits ? (report.own_usd ?? 0) > 0 && ", some of them on my own key" : report.stopped_usd > 0 && `, ${dollars(report.stopped_usd)} of it in calls stopped midway (estimated)`}.
+            {spent(report, inCredits)}
           </p>
-          <Table inCredits={inCredits} title="By feature" rows={report.features} name={(n) => FEATURES[n] ?? n} />
-          {report.journals.length > 1 && <Table inCredits={inCredits} title="By journal" rows={report.journals} name={(n) => (n === "(none)" ? "The pod (checks)" : n)} />}
-          {report.items.length > 0 && <Table inCredits={inCredits} title="Costliest" rows={report.items} name={(n) => n} />}
+          <Table inCredits={inCredits} title={t("By feature")} rows={report.features} name={(n) => (FEATURES[n] ? t(FEATURES[n]) : n)} />
+          {report.journals.length > 1 && <Table inCredits={inCredits} title={t("By journal")} rows={report.journals} name={(n) => (n === "(none)" ? t("The pod (checks)") : n)} />}
+          {report.items.length > 0 && <Table inCredits={inCredits} title={t("Costliest")} rows={report.items} name={(n) => n} />}
         </>
       )}
     </div>
@@ -122,8 +136,8 @@ function Table({ title, rows, name, inCredits }: { title: string; rows: UsageRow
       <thead>
         <tr className="text-left text-muted">
           <th className="font-medium">{title}</th>
-          <th className="w-14 text-right font-medium">Calls</th>
-          <th className="w-28 text-right font-medium">Cost</th>
+          <th className="w-14 text-right font-medium">{t("Calls")}</th>
+          <th className="w-28 text-right font-medium">{t("Cost")}</th>
         </tr>
       </thead>
       <tbody>
@@ -131,7 +145,7 @@ function Table({ title, rows, name, inCredits }: { title: string; rows: UsageRow
           <tr key={r.name} title={tokens(r)}>
             <td className="truncate py-0.5 pr-2 select-text">
               {name(r.name)}
-              {r.stopped > 0 && <span className="text-muted"> · {r.stopped} stopped</span>}
+              {r.stopped > 0 && <span className="text-muted"> · {t("{n} stopped", { n: r.stopped })}</span>}
             </td>
             <td className="text-right tabular-nums">{r.calls}</td>
             <td className={`text-right whitespace-nowrap tabular-nums ${inCredits && !r.credits ? "text-muted" : ""}`}>{cost(r, inCredits)}</td>

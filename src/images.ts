@@ -7,6 +7,7 @@ import { ask } from "./dialog";
 import { holdStarted, inAgentText, notDrawn, notDrawnDeps, parseMarker, postAt, startEntryForInsert } from "./entries";
 import { frozenAt } from "./pastday";
 import { viewImage } from "./viewer";
+import { t } from "./i18n";
 
 // Image links: a markdown image link (`![alt](path)`) to a file in the
 // journal, anywhere in a line and any number per line, is drawn as its name
@@ -178,18 +179,18 @@ class ImagesWidget extends WidgetType {
       img.onload = () => view.requestMeasure();
       // It exists (checked in Rust) but can't be drawn, e.g. a broken file.
       img.onerror = () => {
-        img.replaceWith(warning("Image could not be shown"));
+        img.replaceWith(warning(t("Image could not be shown")));
         view.requestMeasure();
       };
       // A press shows it whole, over the window (viewer.ts); on a read-only day too.
-      img.title = "Click to see it whole";
+      img.title = t("Click to see it whole");
       onPress(img, () => viewImage(img.src));
       // No trash in a past day's frozen text (past-days epic, PD-1); its addendum has one.
       if (view.state.readOnly || frozenAt(view.state, Math.min(this.at, view.state.doc.length))) return;
       const remove = item.appendChild(document.createElement("button"));
       remove.className = "cm-image-remove";
-      remove.title = "Remove the image from the note (its file stays)";
-      remove.setAttribute("aria-label", "Remove image");
+      remove.title = t("Remove the image from the note (its file stays)");
+      remove.setAttribute("aria-label", t("Remove image"));
       remove.innerHTML = TRASH;
       // Which of the line's links this is: the nth shown one with its path.
       const nth = this.images.slice(0, i).filter((other) => other.path === path).length;
@@ -262,7 +263,7 @@ class ImageLinkWidget extends WidgetType {
   toDOM(view: EditorView) {
     const el = document.createElement("span");
     el.className = "cm-image-link";
-    el.title = `${this.name}: ${this.shown ? "click to hide the image" : "click to show the image"}`;
+    el.title = this.shown ? t("{name}: click to hide the image", { name: this.name }) : t("{name}: click to show the image", { name: this.name });
     const name = el.appendChild(document.createElement("span"));
     name.className = "cm-image-name";
     name.textContent = this.name;
@@ -295,10 +296,10 @@ class MissingWidget extends WidgetType {
   }
 
   toDOM() {
-    if (!this.coming) return warning("Image not found");
+    if (!this.coming) return warning(t("Image not found"));
     const el = document.createElement("span");
     el.className = "cm-image-coming text-muted";
-    el.textContent = "Still coming from the pod";
+    el.textContent = t("Still coming from the pod");
     return el;
   }
 }
@@ -443,7 +444,7 @@ function shownLinks(state: EditorState, pos: number): ImageLink[] {
  * position is its line's end.
  */
 async function confirmRemove(view: EditorView, el: HTMLElement, name: string, find: (line: number) => ImageLink | undefined) {
-  const sure = await ask({ title: "Remove this image?", message: `"${name}" goes out of the note. Its file stays in the journal's attachments.`, ok: "Remove", cancel: "Keep it" });
+  const sure = await ask({ title: t("Remove this image?"), message: t(`"{name}" goes out of the note. Its file stays in the journal's attachments.`, { name }), ok: t("Remove"), cancel: t("Keep it") });
   if (!sure || !el.isConnected) return;
   const link = find(view.posAtDOM(el));
   if (link) removeImage(view, link.linkFrom);
@@ -530,8 +531,8 @@ export function insertImageLinks(view: EditorView, links: string[]): boolean {
   return true;
 }
 
-export const IMAGE_TYPES = "only PNG, JPEG, GIF, WebP and SVG images can be added";
-export const READ_ONLY_IMAGES = "This day is read-only, so images can't be added to it.";
+export const IMAGE_TYPES = t("only PNG, JPEG, GIF, WebP and SVG images can be added");
+export const READ_ONLY_IMAGES = t("This day is read-only, so images can't be added to it.");
 
 /**
  * Adds the images that `adding` (a drop, the file dialog) kept: their links
@@ -551,9 +552,9 @@ export function addImages(
       if (!view || viewRef.current !== view) return;
       insertImageLinks(view, added.map((a) => a.markdown));
       view.focus();
-      if (refused.length) onError(`Not added: ${refused.join("; ")}`);
+      if (refused.length) onError(t("Not added: {files}", { files: refused.join("; ") }));
     })
-    .catch((e) => onError(`Images not added: ${isApiError(e) ? e.message : e}`))
+    .catch((e) => onError(t("Images not added: {error}", { error: isApiError(e) ? e.message : String(e) })))
     .finally(() => onDone?.());
 }
 

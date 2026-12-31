@@ -13,6 +13,7 @@ import { ViewPlugin, type EditorView } from "@codemirror/view";
 import { copyLinkAt } from "./copylink";
 import { isIOS, isPhone } from "./device";
 import { postOfHeader, toggleFold } from "./entries";
+import { t } from "./i18n";
 
 /** The open menu, if any: one at a time. */
 let open: { el: HTMLElement; close: () => void } | null = null;
@@ -30,7 +31,7 @@ export function openPostMenu(view: EditorView, header: HTMLElement, x: number, y
   const menu = document.body.appendChild(document.createElement("div"));
   menu.className = "fixed z-50 min-w-44 rounded-lg border border-line bg-panel p-1 shadow-lg";
   menu.setAttribute("role", "menu");
-  menu.setAttribute("aria-label", "This post");
+  menu.setAttribute("aria-label", t("This post"));
   const item = (label: string, run: () => void) => {
     const button = menu.appendChild(document.createElement("button"));
     button.className = "flex w-full rounded px-3 py-2.5 text-left text-sm text-fg active:bg-hover";
@@ -42,8 +43,8 @@ export function openPostMenu(view: EditorView, header: HTMLElement, x: number, y
       run();
     });
   };
-  item("Copy link", () => void copyLinkAt(view, post.from, onError));
-  if (!view.state.readOnly && post.folded !== null) item(post.folded ? "Unfold the thread" : "Fold the thread", () => toggleFold(view, post.from));
+  item(t("Copy link"), () => void copyLinkAt(view, post.from, onError));
+  if (!view.state.readOnly && post.folded !== null) item(post.folded ? t("Unfold the thread") : t("Fold the thread"), () => toggleFold(view, post.from));
   // Under the finger, kept on screen.
   const box = menu.getBoundingClientRect();
   menu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - box.width - 8))}px`;

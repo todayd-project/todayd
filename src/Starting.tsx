@@ -9,6 +9,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { rowAction } from "./SettingsRow";
+import { t } from "./i18n";
 
 const STEP_MS = 160;
 const WIDTH = 19;
@@ -36,7 +37,7 @@ const server: Variation = {
     const spin = n - ASLEEP - 3;
     return box(BLANK, ["o *", "* o"][Math.floor(spin / 4) % 2], ["|", "/", "-", "\\"][spin % 4]);
   },
-  caption: (n) => said(n, [[ASLEEP, "the pod is asleep"], [10, "waking it up"], [32, "it asked for five more minutes"], [60, "spinning up"], [Infinity, "any moment now"]]),
+  caption: (n) => said(n, [[ASLEEP, t("the pod is asleep")], [10, t("waking it up")], [32, t("it asked for five more minutes")], [60, t("spinning up")], [Infinity, t("any moment now")]]),
 };
 
 /** A cup filling drop by drop, then steaming. */
@@ -48,7 +49,7 @@ const coffee: Variation = {
     const level = (from: number) => (n >= from ? "~~~~~~~" : "       ");
     return [over, "     .-------.", `     |${level(6)}|]`, `     |${level(3)}|]`, "     '-------'"];
   },
-  caption: (n) => said(n, [[6, "the pod is making coffee"], [30, "it won't start without one"], [58, "one more sip"], [Infinity, "any moment now"]]),
+  caption: (n) => said(n, [[6, t("the pod is making coffee")], [30, t("it won't start without one")], [58, t("one more sip")], [Infinity, t("any moment now")]]),
 };
 
 /** A bar that gets to 99 and stays there. */
@@ -61,7 +62,7 @@ const bar: Variation = {
     const label = n >= 40 ? "99.9%" : `${pct}%`;
     return [BLANK, "  starting the pod", `  [${"#".repeat(filled).padEnd(13, ".")}]`, " ".repeat(Math.floor((WIDTH - label.length) / 2)) + label, BLANK];
   },
-  caption: (n) => said(n, [[15, "this bar is an estimate"], [40, "99 is a big number"], [70, "the last one takes longest"], [Infinity, "any moment now"]]),
+  caption: (n) => said(n, [[15, t("this bar is an estimate")], [40, t("99 is a big number")], [70, t("the last one takes longest")], [Infinity, t("any moment now")]]),
 };
 
 /** A rocket counted down, lit, and shaking where it stands. */
@@ -75,7 +76,7 @@ const rocket: Variation = {
     const flame = lit ? pad(0) + ["'\"'", "\"'\"", "':'"][n % 3] : BLANK;
     return [pad(1) + "^", pad(0) + "/ \\", pad(0) + "|o|", pad(-1) + "/|_|\\", flame];
   },
-  caption: (n) => said(n, [[4, "T minus 3"], [8, "T minus 2"], [12, "T minus 1"], [20, "ignition"], [60, "lifting off, in theory"], [Infinity, "any moment now"]]),
+  caption: (n) => said(n, [[4, t("T minus 3")], [8, t("T minus 2")], [12, t("T minus 1")], [20, t("ignition")], [60, t("lifting off, in theory")], [Infinity, t("any moment now")]]),
 };
 
 /** The today daemon itself: asleep, poked, awake and looking about. */
@@ -88,7 +89,7 @@ const daemon: Variation = {
     if (n < ASLEEP + 3) return face("          !", "o.-");
     return face(BLANK, ["o.o", "o.o", "o.o", "-.-", "o.o", "<.<", "o.o", ">.>"][Math.floor((n - ASLEEP - 3) / 3) % 8]);
   },
-  caption: (n) => said(n, [[ASLEEP, "shh, still asleep"], [10, "poking it gently"], [45, "it is up. grumpy, but up"], [Infinity, "any moment now"]]),
+  caption: (n) => said(n, [[ASLEEP, t("shh, still asleep")], [10, t("poking it gently")], [45, t("it is up. grumpy, but up")], [Infinity, t("any moment now")]]),
 };
 
 export const VARIATIONS: Variation[] = [server, coffee, bar, rocket, daemon];
@@ -117,7 +118,7 @@ export function Starting({ show }: { show?: Variation }) {
   }, [still]);
   const at = still ? variation.still : step;
   return (
-    <div className="starting flex h-full flex-col items-center justify-center gap-3" role="status" aria-label="Starting today">
+    <div className="starting flex h-full flex-col items-center justify-center gap-3" role="status" aria-label={t("Starting today")}>
       <pre className="m-0 font-mono text-sm leading-[1.25] text-accent" aria-hidden>
         {linesAt(variation, at).join("\n")}
       </pre>
@@ -150,7 +151,7 @@ export function StartingPreview() {
   return (
     <>
       <button type="button" className={rowAction} onClick={() => setAt(0)}>
-        Show
+        {t("Show")}
       </button>
       {at !== null &&
         createPortal(
@@ -164,7 +165,7 @@ export function StartingPreview() {
               <Starting key={at} show={VARIATIONS[at]} />
             </div>
             <div className="pb-6 text-center text-xs text-muted">
-              {at + 1} of {VARIATIONS.length}
+              {t("{n} of {total}", { n: at + 1, total: VARIATIONS.length })}
             </div>
           </div>,
           document.body,

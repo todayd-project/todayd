@@ -3,6 +3,7 @@
 // return value (or rejects with its `Err`). The types mirror the Rust structs
 // in journal.rs and lib.rs and must be kept in sync by hand.
 import { invoke } from "@tauri-apps/api/core";
+import { currentLanguage, t } from "./i18n";
 import { listen } from "@tauri-apps/api/event";
 
 /** One row of the day list. Dates are `YYYY-MM-DD` strings throughout. */
@@ -82,7 +83,7 @@ export const JOBS = "@jobs";
 export const listPath = (name: string) => (name === JOBS ? "jobs/Jobs.md" : `reminders/${name}.md`);
 
 /** A list's name as the app shows it: the jobs list as the agent's ("Iris's jobs"). */
-export const listTitle = (name: string, agent?: string) => (name === JOBS ? `${agent ?? "The agent"}'s jobs` : name);
+export const listTitle = (name: string, agent?: string) => (name === JOBS ? t("{agent}'s jobs", { agent: agent ?? t("The agent") }) : name);
 
 /** A reminder list, for the Reminders tab (REM-1). */
 export type ReminderList = {
@@ -162,6 +163,10 @@ export type Prefs = {
   theme: "system" | "dark" | "light";
   /** The colour set (colors.css): each has a dark and a light look. */
   palette: "sunrise" | "dusk" | "slate" | "sky" | "paper";
+  /** The language of the app's own words (i18n.tsx): `system` is the device's. A change reloads the page. */
+  language: "system" | "en" | "ko";
+  /** A language has been chosen on this device; until then the app asks at its start (LanguagePick.tsx). Read only. */
+  language_chosen: boolean;
   /** Which sections are hidden, on every day. */
   section_view: SectionView;
   /** The private pod is woken for its jobs with the app closed, by a timer of the system's (app-driven jobs, WAKE-6). */
@@ -1271,7 +1276,7 @@ export const api = {
   /** The weather now in the city set; null with none, or while it isn't known. */
   weather: () => invoke<Weather | null>("weather"),
   /** Opens the right-click menu of an image at `x`, `y` in the page; the chosen item comes back as an `image-menu` event (viewer.ts). */
-  showImageMenu: (x: number, y: number) => invoke<void>("show_image_menu", { x, y }),
+  showImageMenu: (x: number, y: number) => invoke<void>("show_image_menu", { x, y, language: currentLanguage() }),
   /** Asks where, then saves a copy of the journal's image at `path` there; `false` if cancelled. */
   saveImageCopy: (path: string) => invoke<boolean>("save_image_copy", { path }),
   /** Puts the journal's image at `path` on the clipboard. */

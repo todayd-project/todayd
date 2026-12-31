@@ -24,6 +24,7 @@ import { useUnsaved } from "./dialog";
 import { api, onPodSynced, type StorageInfo } from "./api";
 import { ask } from "./dialog";
 import { buttonClass, errorText, shortTime } from "./Pairing";
+import { locale, t, tr } from "./i18n";
 
 type Busy = "connect" | "check" | "export" | "disconnect" | null;
 
@@ -81,13 +82,12 @@ export function StorageSettings({ phone = false }: { phone?: boolean }) {
 
   async function disconnect(waiting: boolean) {
     const yes = await ask({
-      title: waiting ? "Cancel keeping it in this repo?" : `Disconnect from ${info?.place}?`,
+      title: waiting ? t("Cancel keeping it in this repo?") : t("Disconnect from {place}?", { place: String(info?.place) }),
       message: waiting
-        ? "The pod forgets this repo and its key. If you added the key on GitHub, remove it there too."
-        : "The pod stops writing to the repo and forgets its key. The repo keeps what it has, history and all. " +
-          "Remove the pod's deploy key in the repo's settings too.",
-      ok: waiting ? "Cancel it" : "Disconnect",
-      cancel: "Keep",
+        ? t("The pod forgets this repo and its key. If you added the key on GitHub, remove it there too.")
+        : t("The pod stops writing to the repo and forgets its key. The repo keeps what it has, history and all. Remove the pod's deploy key in the repo's settings too."),
+      ok: waiting ? t("Cancel it") : t("Disconnect"),
+      cancel: t("Keep"),
     });
     if (yes) await run("disconnect", api.storageDisconnect);
   }
@@ -97,7 +97,7 @@ export function StorageSettings({ phone = false }: { phone?: boolean }) {
       await navigator.clipboard.writeText(key);
       setCopied(true);
     } catch {
-      setError("Couldn't copy it: select the key and copy it by hand.");
+      setError(t("Couldn't copy it: select the key and copy it by hand."));
     }
   }
 
@@ -109,19 +109,17 @@ export function StorageSettings({ phone = false }: { phone?: boolean }) {
   if (!info.connected) {
     const begin = (
       <button className={rowAction} onClick={() => setAddress("")}>
-        {exports ? "Export…" : "Keep in a repo…"}
+        {exports ? t("Export…") : t("Keep in a repo…")}
       </button>
     );
-    if (address === null) return <Row label="GitHub" value={muted(exports ? "not exported" : "not kept")} actions={begin} />;
+    if (address === null) return <Row label="GitHub" value={muted(exports ? t("not exported") : t("not kept"))} actions={begin} />;
     return (
-      <Row label="GitHub" value={muted(exports ? "not exported" : "not kept")}>
+      <Row label="GitHub" value={muted(exports ? t("not exported") : t("not kept"))}>
         <div className="flex flex-col gap-2 rounded border border-line p-3" data-storage="form">
           <p className="text-xs text-muted">
             {exports
-              ? "The pod writes this journal's files to a private repo of yours when you press Export, and never " +
-                "takes anything from it. The files there are plain text: the pod's encryption doesn't cover them."
-              : "The pod writes this journal's files to a private repo of yours half an hour after you stop writing, " +
-                "and takes in changes made there. Every version stays in the repo's history, deleted days included."}
+              ? t("The pod writes this journal's files to a private repo of yours when you press Export, and never takes anything from it. The files there are plain text: the pod's encryption doesn't cover them.")
+              : t("The pod writes this journal's files to a private repo of yours half an hour after you stop writing, and takes in changes made there. Every version stays in the repo's history, deleted days included.")}
           </p>
           <div className="flex gap-2">
             <input
@@ -133,10 +131,10 @@ export function StorageSettings({ phone = false }: { phone?: boolean }) {
               onKeyDown={(e) => e.key === "Enter" && void connect()}
             />
             <button className={buttonClass} disabled={busy !== null || !address.trim()} onClick={() => void connect()}>
-              {busy === "connect" ? "…" : "Next"}
+              {busy === "connect" ? "…" : t("Next")}
             </button>
             <button className={buttonClass} disabled={busy !== null} onClick={() => setAddress(null)}>
-              Cancel
+              {t("Cancel")}
             </button>
           </div>
           {errorLine}
@@ -149,8 +147,8 @@ export function StorageSettings({ phone = false }: { phone?: boolean }) {
     return (
       <Row label="GitHub" value={<span className="truncate">{info.place}</span>}>
         <div className="text-xs text-muted" data-storage="saving">
-          <p>Saving the journal to {info.place} for the first time…</p>
-          <p className="mt-1">With many images this can take a few minutes; it carries on with settings closed.</p>
+          <p>{t("Saving the journal to {place} for the first time…", { place: info.place })}</p>
+          <p className="mt-1">{t("With many images this can take a few minutes; it carries on with settings closed.")}</p>
         </div>
       </Row>
     );
@@ -162,31 +160,32 @@ export function StorageSettings({ phone = false }: { phone?: boolean }) {
       <Row label="GitHub" value={<span className="truncate">{info.place}</span>}>
         <div className="flex flex-col gap-2 rounded border border-line p-3" data-storage="key">
           <p>
-            To {exports ? "export it to" : "keep it in"} <span className="text-accent">{info.place}</span>, add the pod's key to the repo as a
-            deploy key, with "Allow write access" ticked:
+            {exports
+              ? tr(`To export it to {place}, add the pod's key to the repo as a deploy key, with "Allow write access" ticked:`, { place: <span className="text-accent">{info.place}</span> })
+              : tr(`To keep it in {place}, add the pod's key to the repo as a deploy key, with "Allow write access" ticked:`, { place: <span className="text-accent">{info.place}</span> })}
           </p>
           <p className="rounded bg-hover px-2 py-1 font-mono text-xs break-all select-text">{key}</p>
           <div className="flex flex-wrap gap-2">
             <button className={buttonClass} onClick={() => void copy(key)}>
-              {copied ? "Copied" : "Copy"}
+              {copied ? t("Copied") : t("Copy")}
             </button>
             {info.key_page && (
               <button className={buttonClass} onClick={() => void api.openLink(info.key_page!)}>
-                Open the repo's keys page
+                {t("Open the repo's keys page")}
               </button>
             )}
             <button className={buttonClass} disabled={busy !== null} onClick={() => void run("check", api.storageCheck)}>
-              {busy === "check" ? "Checking…" : "Check"}
+              {busy === "check" ? t("Checking…") : t("Check")}
             </button>
             <span className="flex-1" />
             <button className="text-xs text-muted hover:text-fg" disabled={busy !== null} onClick={() => void disconnect(true)}>
-              Cancel
+              {t("Cancel")}
             </button>
           </div>
           <p className="text-xs text-muted">
-            {exports ? "Then press Check." : "Then press Check: the pod saves the journal there right after."}
+            {exports ? t("Then press Check.") : t("Then press Check: the pod saves the journal there right after.")}
           </p>
-          {info.checked && info.error && !error && <p className="text-xs text-danger select-text">The first save failed: {info.error}</p>}
+          {info.checked && info.error && !error && <p className="text-xs text-danger select-text">{t("The first save failed: {error}", { error: info.error })}</p>}
           {errorLine}
         </div>
       </Row>
@@ -195,7 +194,7 @@ export function StorageSettings({ phone = false }: { phone?: boolean }) {
 
   const disconnectButton = (
     <button className={rowAction} disabled={busy !== null} onClick={() => void disconnect(false)}>
-      Disconnect…
+      {t("Disconnect…")}
     </button>
   );
 
@@ -207,13 +206,13 @@ export function StorageSettings({ phone = false }: { phone?: boolean }) {
         value={
           <span className="block truncate select-text" title={info.place}>
             {info.place}
-            <span className="text-muted">{running ? " · exporting…" : info.reached ? ` · exported ${shortTime(info.reached)}` : " · not exported yet"}</span>
+            <span className="text-muted"> · {running ? t("exporting…") : info.reached ? t("exported {time}", { time: shortTime(info.reached) }) : t("not exported yet")}</span>
           </span>
         }
         actions={
           <>
             <button className={rowAction} disabled={busy !== null || running} onClick={() => void run("export", api.storageExport)}>
-              Export now
+              {t("Export now")}
             </button>
             {!phone && disconnectButton}
           </>
@@ -226,18 +225,18 @@ export function StorageSettings({ phone = false }: { phone?: boolean }) {
               {progressWords(info.progress)}
             </p>
           ) : (
-            waiting(info.pending) && <p className="mb-1 text-fg" data-storage="pending">To export: {waiting(info.pending)}</p>
+            waiting(info.pending) && <p className="mb-1 text-fg" data-storage="pending">{t("To export: {what}", { what: waiting(info.pending) })}</p>
           )}
-          <p>The files there are plain text: the pod's encryption doesn't cover them.</p>
+          <p>{t("The files there are plain text: the pod's encryption doesn't cover them.")}</p>
           {info.error && !error && (
             <p className="mt-1 text-danger">
-              The last export failed{info.failing_since ? ` (${shortTime(info.failing_since)})` : ""}: {info.error}
+              {info.failing_since ? t("The last export failed ({since}): {error}", { since: shortTime(info.failing_since), error: info.error }) : t("The last export failed: {error}", { error: info.error })}
             </p>
           )}
           {info.held && info.held.length > 0 && (
             <ul className="mt-1">
               {info.held.map((h) => (
-                <li key={h}>Not sent: {h}</li>
+                <li key={h}>{t("Not sent: {file}", { file: h })}</li>
               ))}
             </ul>
           )}
@@ -254,7 +253,7 @@ export function StorageSettings({ phone = false }: { phone?: boolean }) {
       value={
         <span className="block truncate select-text" title={info.place}>
           {info.place}
-          <span className="text-muted">{info.syncing ? " · saving…" : info.reached ? ` · saved ${shortTime(info.reached)}` : " · not saved yet"}</span>
+          <span className="text-muted"> · {info.syncing ? t("saving…") : info.reached ? t("saved {time}", { time: shortTime(info.reached) }) : t("not saved yet")}</span>
         </span>
       }
       actions={disconnectButton}
@@ -263,13 +262,13 @@ export function StorageSettings({ phone = false }: { phone?: boolean }) {
         <div className="text-xs text-muted select-text" data-storage="kept">
           {info.error && (
             <p className="text-danger">
-              Not saved there since {info.failing_since ? shortTime(info.failing_since) : "the last try"}: {info.error}
+              {info.failing_since ? t("Not saved there since {since}: {error}", { since: shortTime(info.failing_since), error: info.error }) : t("Not saved there since the last try: {error}", { error: info.error })}
             </p>
           )}
           {info.held && info.held.length > 0 && (
             <ul className="mt-1">
               {info.held.map((h) => (
-                <li key={h}>Waiting: {h}</li>
+                <li key={h}>{t("Waiting: {file}", { file: h })}</li>
               ))}
             </ul>
           )}
@@ -280,26 +279,26 @@ export function StorageSettings({ phone = false }: { phone?: boolean }) {
   );
 }
 
-/** A count and its noun: "1 day", "12 images". */
-const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+/** A count as it is written: "12", "1,204". */
+const count = (n: number) => n.toLocaleString(locale());
 
 /** What waits for the next export, in words ("3 days, 1 note, 12 images"); "" when nothing does or it isn't known. */
 export function waiting(pending: StorageInfo["pending"]): string {
   if (!pending) return "";
   const parts = [
-    pending.days && count(pending.days, "day"),
-    pending.notes && count(pending.notes, "note"),
-    pending.images && count(pending.images, "image"),
-    pending.other && count(pending.other, "other file"),
+    pending.days && (pending.days === 1 ? t("1 day") : t("{n} days", { n: count(pending.days) })),
+    pending.notes && (pending.notes === 1 ? t("1 note") : t("{n} notes", { n: count(pending.notes) })),
+    pending.images && (pending.images === 1 ? t("1 image") : t("{n} images", { n: count(pending.images) })),
+    pending.other && (pending.other === 1 ? t("1 other file") : t("{n} other files", { n: count(pending.other) })),
   ];
   return parts.filter(Boolean).join(", ");
 }
 
 /** How far the export running is, in words: the files checked, the images sent, or the commit. */
 export function progressWords(progress: StorageInfo["progress"]): string {
-  if (!progress) return "Exporting…";
-  const of = `${progress.done.toLocaleString()} / ${progress.total.toLocaleString()}`;
-  if (progress.step === "checking") return `Checking files ${of}`;
-  if (progress.step === "images") return `Sending images ${of}`;
-  return "Saving to GitHub…";
+  if (!progress) return t("Exporting…");
+  const of = `${count(progress.done)} / ${count(progress.total)}`;
+  if (progress.step === "checking") return t("Checking files {count}", { count: of });
+  if (progress.step === "images") return t("Sending images {count}", { count: of });
+  return t("Saving to GitHub…");
 }

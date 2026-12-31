@@ -6,6 +6,7 @@ import { onScrolled, scrollerOf } from "./flow";
 import { clockTime } from "./clock";
 import { agentName, postMarker, threadEnd } from "./entries";
 import { heldOpen } from "./sections";
+import { t } from "./i18n";
 
 // Changes from another device that met changes here to the same lines
 // (SYNC-5, docs/epics/pod-sync.md), drawn where they are as a git-style
@@ -84,18 +85,18 @@ function isForgetting(pending: PendingConflict): boolean {
   return !!pending.file?.startsWith("memory/");
 }
 
-/** What a deletion does, in words: "deleting this reply", "deleting an entry and its 2 replies", "forgetting this fact". */
-function deletionWords(pending: PendingConflict, away = false): string {
-  if (isForgetting(pending)) return away ? "forgetting a fact" : "forgetting this fact";
-  return `deleting ${deletedWords(pending.conflict.kept, away)}`;
-}
-
-/** What a deletion takes: "this reply", "this entry and its 2 replies"; with `away`, "a reply", "an entry and its 2 replies". */
-function deletedWords(kept: string, away = false): string {
-  if (kept.startsWith("<!-- reply ")) return away ? "a reply" : "this reply";
-  const entry = away ? "an entry" : "this entry";
-  const replies = (lf(kept).match(/^<!-- reply /gm) ?? []).length;
-  return replies === 0 ? entry : `${entry} and its ${replies === 1 ? "reply" : `${replies} replies`}`;
+/**
+ * What a deletion `name` suggests does, in words: "Iris suggests deleting this reply", "… deleting this entry and its 2 replies",
+ * "… forgetting this fact"; with `away`, "a reply", "an entry and its 2 replies", "a fact". Each a whole sentence, so another language orders it.
+ */
+function deletionWords(name: string, pending: PendingConflict, away = false): string {
+  if (isForgetting(pending)) return away ? t("{name} suggests forgetting a fact", { name }) : t("{name} suggests forgetting this fact", { name });
+  const kept = pending.conflict.kept;
+  if (kept.startsWith("<!-- reply ")) return away ? t("{name} suggests deleting a reply", { name }) : t("{name} suggests deleting this reply", { name });
+  const n = (lf(kept).match(/^<!-- reply /gm) ?? []).length;
+  if (n === 0) return away ? t("{name} suggests deleting an entry", { name }) : t("{name} suggests deleting this entry", { name });
+  if (n === 1) return away ? t("{name} suggests deleting an entry and its reply", { name }) : t("{name} suggests deleting this entry and its reply", { name });
+  return away ? t("{name} suggests deleting an entry and its {n} replies", { name, n }) : t("{name} suggests deleting this entry and its {n} replies", { name, n });
 }
 
 /** The change "Use this" makes for a conflict placed in the day. */
@@ -198,9 +199,13 @@ export function reject(view: EditorView, pending: PendingConflict) {
 
 function from(pending: PendingConflict): string {
   const time = new Date(pending.at);
-  const at = Number.isNaN(time.getTime()) ? "" : ` at ${clockTime(`${time.getHours()}:${String(time.getMinutes()).padStart(2, "0")}`)}`;
-  if (pending.device === "disk") return `Changed on disk${at}`;
-  return pending.fromHere ? `From this ${isPhone ? "phone" : "computer"}${at}` : `From ${pending.device}${at}`;
+  const at = Number.isNaN(time.getTime()) ? null : clockTime(`${time.getHours()}:${String(time.getMinutes()).padStart(2, "0")}`);
+  if (pending.device === "disk") return at === null ? t("Changed on disk") : t("Changed on disk at {time}", { time: at });
+  if (pending.fromHere) {
+    if (isPhone) return at === null ? t("From this phone") : t("From this phone at {time}", { time: at });
+    return at === null ? t("From this computer") : t("From this computer at {time}", { time: at });
+  }
+  return at === null ? t("From {device}", { device: pending.device }) : t("From {device} at {time}", { device: pending.device, time: at });
 }
 
 /** Each conflict's drawn diff, for "Show" to find and flash. */
@@ -237,16 +242,16 @@ class PointerWidget extends WidgetType {
     const only = this.targets.length === 1 ? this.targets[0].pending : null;
     words.textContent = only
       ? isDeletion(only)
-        ? `${name} suggests ${deletionWords(only, true)}`
-        : `${name} suggests an edit`
-      : `${name} suggests ${this.targets.length} changes`;
+        ? deletionWords(name, only, true)
+        : t("{name} suggests an edit", { name })
+      : t("{name} suggests {n} changes", { name, n: this.targets.length });
     let next = 0;
     const point = () => (arrow.textContent = this.targets[next % this.targets.length].from < this.at ? "↑" : "↓");
     point();
     const b = row.appendChild(document.createElement("button"));
     b.className = "cm-conflict-button";
-    b.textContent = "Show";
-    b.title = this.targets.length > 1 ? "Show each in turn" : "Show it";
+    b.textContent = t("Show");
+    b.title = this.targets.length > 1 ? t("Show each in turn") : t("Show it");
     b.addEventListener("mousedown", (e) => e.preventDefault());
     b.addEventListener("click", () => {
       const target = this.targets[next % this.targets.length];
@@ -324,8 +329,8 @@ class ConflictWidget extends WidgetType {
     if (this.batch < 2) return;
     const b = row.appendChild(document.createElement("button"));
     b.className = "cm-conflict-button cm-conflict-all";
-    b.textContent = `Approve all ${this.batch}`;
-    b.title = "Approve every suggestion from this answer";
+    b.textContent = t("Approve all {n}", { n: this.batch });
+    b.title = t("Approve every suggestion from this answer");
     b.addEventListener("mousedown", (e) => e.preventDefault());
     b.addEventListener("click", () => acceptAll(view, shownConflicts(view.state).filter((p) => p.path === this.pending.path && p.by)));
   }
@@ -363,10 +368,10 @@ class ConflictWidget extends WidgetType {
         ask.className = "cm-conflict-head";
         const words = ask.appendChild(document.createElement("span"));
         words.className = "cm-conflict-by";
-        words.textContent = `${name} suggests ${deletionWords(this.pending)}`;
+        words.textContent = deletionWords(name, this.pending);
         for (const [label, className, run] of [
-          [isForgetting(this.pending) ? "Forget" : "Delete", "cm-conflict-button cm-conflict-confirm", () => accept(view, this.pending)],
-          ["Keep", "cm-conflict-button", () => reject(view, this.pending)],
+          [isForgetting(this.pending) ? t("Forget") : t("Delete"), "cm-conflict-button cm-conflict-confirm", () => accept(view, this.pending)],
+          [t("Keep"), "cm-conflict-button", () => reject(view, this.pending)],
         ] as const) {
           const b = ask.appendChild(document.createElement("button"));
           b.className = className;
@@ -379,23 +384,23 @@ class ConflictWidget extends WidgetType {
       }
       if (this.unplaced) {
         wrap.appendChild(el);
-        head(el, "", `${name}'s suggestion, for lines since changed`, "Dismiss", () => reject(view, this.pending), true);
+        head(el, "", t("{name}'s suggestion, for lines since changed", { name }), t("Dismiss"), () => reject(view, this.pending), true);
       } else {
-        head(wrap, "cm-conflict-kept-head", "Your text", "Reject", () => reject(view, this.pending));
+        head(wrap, "cm-conflict-kept-head", t("Your text"), t("Reject"), () => reject(view, this.pending));
         wrap.appendChild(el);
-        this.approveAll(view, head(el, "", `${name} suggests`, "Approve", () => accept(view, this.pending), true));
+        this.approveAll(view, head(el, "", t("{name} suggests", { name }), t("Approve"), () => accept(view, this.pending), true));
       }
     } else if (this.unplaced) {
       wrap.appendChild(el);
-      head(el, "", `${from(this.pending)}, for lines since changed here`, "Dismiss", () => reject(view, this.pending));
+      head(el, "", t("{from}, for lines since changed here", { from: from(this.pending) }), t("Dismiss"), () => reject(view, this.pending));
     } else {
-      head(wrap, "cm-conflict-kept-head", "In the day now", "Keep this", () => reject(view, this.pending));
+      head(wrap, "cm-conflict-kept-head", t("In the day now"), t("Keep this"), () => reject(view, this.pending));
       wrap.appendChild(el);
-      head(el, "", from(this.pending), "Use this", () => accept(view, this.pending));
+      head(el, "", from(this.pending), t("Use this"), () => accept(view, this.pending));
     }
     const other = el.appendChild(document.createElement("div"));
     other.className = "cm-conflict-other";
-    other.textContent = lf(this.pending.conflict.other).replace(/\n$/, "") || "(no lines)";
+    other.textContent = lf(this.pending.conflict.other).replace(/\n$/, "") || t("(no lines)");
     return wrap;
   }
 
@@ -522,8 +527,8 @@ export const offScreenChanges = ViewPlugin.fromClass(
             const n = found[side].length;
             const b = this[side];
             b.style.display = n ? "" : "none";
-            b.textContent = `${side === "up" ? "↑" : "↓"} ${n} ${n === 1 ? "change" : "changes"} to review`;
-            b.title = n === 1 ? "Show it" : "Show the nearest";
+            b.textContent = `${side === "up" ? "↑" : "↓"} ${n === 1 ? t("1 change to review") : t("{n} changes to review", { n })}`;
+            b.title = n === 1 ? t("Show it") : t("Show the nearest");
           }
         },
       });

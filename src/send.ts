@@ -5,6 +5,7 @@ import { agentId, agentName, asideAt, asked, fileDate, askHere, askingAt, justSp
 /** Whether the entry whose marker starts at `from` has replies: a thread to open. */
 const hasReplies = (state: EditorState, from: number) => (postRange(state, from)?.replies ?? 0) > 0;
 import { type Away, away, subscribe } from "./online";
+import { msg, t } from "./i18n";
 
 /** Lucide's "send-horizontal", at the button's text size. */
 const PLANE =
@@ -43,10 +44,10 @@ export type Unsent = { entry: number; created: string; post: number; asked: bool
  * those instead, with words of its own (`words`; App.tsx opens the offer,
  * `LocalAgentOffer`): it needs no pod.
  */
-const NEEDS_POD = "The AI assistant needs a pod…";
+const NEEDS_POD = msg("The AI assistant needs a pod…");
 let wayToPod: (() => void) | null = null;
 let wayWords = NEEDS_POD;
-export function setWayToPod(open: (() => void) | null, words: string = NEEDS_POD) {
+export function setWayToPod(open: (() => void) | null, words: string = t(NEEDS_POD)) {
   wayToPod = open;
   wayWords = words;
 }
@@ -90,8 +91,8 @@ class SendWidget extends WidgetType {
       row.className = "cm-send-row";
       const note = row.appendChild(document.createElement("button"));
       note.className = "cm-send-note";
-      note.textContent = "Just a log";
-      note.title = "Keep it as a log";
+      note.textContent = t("Just a log");
+      note.title = t("Keep it as a log");
       note.addEventListener("mousedown", (e) => e.preventDefault());
       note.addEventListener("click", () => setAside(view, this.unsent));
       const button = row.appendChild(document.createElement("button"));
@@ -127,16 +128,21 @@ class SendWidget extends WidgetType {
     // answers once the file reaches it (the developer, 2026-11-10: "ask
     // again once back online"), so it says that, muted.
     button.className = this.offline ? "cm-send cm-send-offline" : "cm-send";
-    const who = name ? escapeHtml(name) : "the agent";
+    const who = name ? escapeHtml(name) : null;
     const full = this.offline === "full";
     button.title = full
-      ? `The service is full: ${name ?? "the agent"} answers once your pod starts`
+      ? name !== null ? t("The service is full: {name} answers once your pod starts", { name }) : t("The service is full: the agent answers once your pod starts")
       : this.offline
-        ? `Offline: ${name ?? "the agent"} answers once the pod is back`
+        ? name !== null ? t("Offline: {name} answers once the pod is back", { name }) : t("Offline: the agent answers once the pod is back")
         : name
-          ? `Send to ${name}`
-          : "Send to the agent";
-    button.innerHTML = `${PLANE}<span>${full ? `Ask ${who} once the service has room` : this.offline ? `Ask ${who} once back online` : `Ask ${who}`}</span>`;
+          ? t("Send to {name}", { name })
+          : t("Send to the agent");
+    const ask = full
+      ? who ? t("Ask {who} once the service has room", { who }) : t("Ask the agent once the service has room")
+      : this.offline
+        ? who ? t("Ask {who} once back online", { who }) : t("Ask the agent once back online")
+        : who ? t("Ask {who}", { who }) : t("Ask the agent");
+    button.innerHTML = `${PLANE}<span>${ask}</span>`;
     button.dataset.post = postKey(this.unsent);
     // Keep the cursor where it is.
     button.addEventListener("mousedown", (e) => e.preventDefault());

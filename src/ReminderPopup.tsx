@@ -7,6 +7,7 @@ import { useEffect, useRef } from "react";
 import { BellDot, CalendarClock, X } from "lucide-react";
 import type { JustDue } from "./api";
 import { LAYER } from "./layers";
+import { t } from "./i18n";
 
 /** How long an ignored pop-up stays; the pointer on it holds it. */
 export const POPUP_MS = 20_000;
@@ -58,7 +59,7 @@ function Popup({ reminder, onOpen, onDismiss }: { reminder: JustDue; onOpen: () 
       onMouseEnter={() => window.clearTimeout(timer.current)}
       onMouseLeave={start}
     >
-      <button className="flex min-w-0 flex-1 items-start gap-2 text-left" title={reminder.target ? "Open the answer" : `Open ${reminder.list}`} onClick={onOpen}>
+      <button className="flex min-w-0 flex-1 items-start gap-2 text-left" title={reminder.target ? t("Open the answer") : t("Open {name}", { name: reminder.list })} onClick={onOpen}>
         {/* A job's answer (JOB-5) has the job's icon; a reminder, the bell. */}
         {reminder.target ? <CalendarClock size={14} className="mt-0.5 shrink-0 text-accent" /> : <BellDot size={14} className="mt-0.5 shrink-0 text-accent" />}
         <span className="min-w-0">
@@ -66,7 +67,7 @@ function Popup({ reminder, onOpen, onDismiss }: { reminder: JustDue; onOpen: () 
           <span className="block text-xs text-muted">{reminder.label}</span>
         </span>
       </button>
-      <button title="Dismiss" aria-label="Dismiss" className="shrink-0 rounded p-1 text-muted hover:bg-hover hover:text-fg" onClick={onDismiss}>
+      <button title={t("Dismiss")} aria-label={t("Dismiss")} className="shrink-0 rounded p-1 text-muted hover:bg-hover hover:text-fg" onClick={onDismiss}>
         <X size={14} />
       </button>
     </div>

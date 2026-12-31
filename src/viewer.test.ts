@@ -185,7 +185,7 @@ describe("an image's right-click menu", () => {
     const onError = vi.fn();
     const stop = installImageMenu(onError);
     expect(rightClick(SRC).defaultPrevented).toBe(true);
-    expect(invoke).toHaveBeenCalledWith("show_image_menu", { x: 10, y: 20 });
+    expect(invoke).toHaveBeenCalledWith("show_image_menu", { x: 10, y: 20, language: "en" });
     const chosen = listeners.get("image-menu")!;
     chosen({ payload: "copy" });
     expect(invoke).toHaveBeenCalledWith("copy_image", { path: "attachments/2026-11-04/my photo.jpg" });

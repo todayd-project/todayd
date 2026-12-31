@@ -6,7 +6,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirro
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { search, searchKeymap } from "@codemirror/search";
-import { tags as t } from "@lezer/highlight";
+import { tags } from "@lezer/highlight";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { ArrowUp, Plus } from "lucide-react";
 import { PaneButtons, type Corner } from "./PaneButtons";
@@ -52,6 +52,7 @@ import { fileKey, takesSuggestions, type JournalFile } from "./memory";
 import { planOfFile } from "./plan";
 import { planDrag } from "./plandrag";
 import { planRows } from "./planrows";
+import { msg, t } from "./i18n";
 
 /** Loads the conflicts waiting for the day `date` into its editor (conflicts.ts). */
 export async function loadConflicts(view: EditorView, date: string): Promise<PendingConflict[]> {
@@ -66,13 +67,13 @@ export async function loadConflicts(view: EditorView, date: string): Promise<Pen
 }
 
 /** Shown when an image is dropped or pasted into a template. */
-const NO_IMAGES_IN_TEMPLATE = "Images belong to a day, not to a template.";
+const NO_IMAGES_IN_TEMPLATE = msg("Images belong to a day, not to a template.");
 /** Shown when an image is dropped or pasted into a reminder list. */
-const NO_IMAGES_IN_LIST = "Images belong to a day, not to a reminder list.";
+const NO_IMAGES_IN_LIST = msg("Images belong to a day, not to a reminder list.");
 /** Shown when an image is dropped or pasted into a memory file. */
-const NO_IMAGES_IN_MEMORY = "Images belong to a day, not to the agent's memory.";
+const NO_IMAGES_IN_MEMORY = msg("Images belong to a day, not to the agent's memory.");
 /** Shown when an image is dropped or pasted into a week's plan. */
-const NO_IMAGES_IN_PLAN = "Images belong to a day, not to a plan.";
+const NO_IMAGES_IN_PLAN = msg("Images belong to a day, not to a plan.");
 
 // CodeMirror is configured by composing "extensions" rather than passing
 // options. There is deliberately no `basicSetup` here: that bundle adds line
@@ -937,25 +938,25 @@ const clockSetting = new Compartment();
 // Maps syntax-tree node types to styles. Off the lines being edited the
 // markers are hidden (markup.ts); there the styled text is all that shows.
 const highlight = HighlightStyle.define([
-  { tag: t.heading1, fontSize: "1.7em", fontWeight: "700" },
-  { tag: t.heading2, fontSize: "1.4em", fontWeight: "700" },
-  { tag: t.heading3, fontSize: "1.2em", fontWeight: "600" },
-  { tag: [t.heading4, t.heading5, t.heading6], fontWeight: "600" },
-  { tag: t.strong, fontWeight: "700" },
-  { tag: t.emphasis, fontStyle: "italic" },
-  { tag: t.strikethrough, textDecoration: "line-through" },
-  { tag: [t.link, t.url], color: "var(--color-link)" },
+  { tag: tags.heading1, fontSize: "1.7em", fontWeight: "700" },
+  { tag: tags.heading2, fontSize: "1.4em", fontWeight: "700" },
+  { tag: tags.heading3, fontSize: "1.2em", fontWeight: "600" },
+  { tag: [tags.heading4, tags.heading5, tags.heading6], fontWeight: "600" },
+  { tag: tags.strong, fontWeight: "700" },
+  { tag: tags.emphasis, fontStyle: "italic" },
+  { tag: tags.strikethrough, textDecoration: "line-through" },
+  { tag: [tags.link, tags.url], color: "var(--color-link)" },
   // No ligatures: notes should show `<!--` and `->` as typed, not as arrows.
   {
-    tag: t.monospace,
+    tag: tags.monospace,
     fontFamily: "var(--font-mono)",
     fontSize: "0.9em",
     fontVariantLigatures: "none",
     color: "var(--color-code)",
   },
-  { tag: t.quote, color: "var(--color-muted)" },
+  { tag: tags.quote, color: "var(--color-muted)" },
   // The markup characters themselves: #, *, >, -, ``` and so on.
-  { tag: [t.processingInstruction, t.contentSeparator, t.labelName], color: "var(--color-muted)" },
+  { tag: [tags.processingInstruction, tags.contentSeparator, tags.labelName], color: "var(--color-muted)" },
 ]);
 
 type Props = {
@@ -1264,7 +1265,7 @@ export function Editor({
       const view = viewRef.current;
       if (payload.type !== "drop" || !view) return;
       if (noImages) {
-        onError(noImages);
+        onError(t(noImages));
         return;
       }
       if (view.state.readOnly || frozenAt(view.state, view.state.selection.main.head)) {
@@ -1295,7 +1296,7 @@ export function Editor({
         if (event.clipboardData?.types.includes("text/plain")) return false;
         event.preventDefault();
         if (noImages) {
-          onError(noImages);
+          onError(t(noImages));
           return true;
         }
         if (view.state.readOnly || frozenAt(view.state, view.state.selection.main.head)) {
@@ -1307,7 +1308,7 @@ export function Editor({
           .then((added) => {
             if (added && viewRef.current === view) insertImageLinks(view, [added.markdown]);
           })
-          .catch((e) => onError(`Not pasted: ${isApiError(e) ? e.message : e}`));
+          .catch((e) => onError(t("Not pasted: {error}", { error: isApiError(e) ? e.message : String(e) })));
         return true;
       },
     });
@@ -1353,7 +1354,7 @@ export function Editor({
     // steps, so the question is the safeguard.
     const refreshSection = async (view: EditorView, id: string) => {
       const question = refreshQuestion(view.state, id);
-      if (question && !(await ask({ title: "Replace this section?", message: question, ok: "Replace", cancel: "Keep it" }))) return;
+      if (question && !(await ask({ title: t("Replace this section?"), message: question, ok: t("Replace"), cancel: t("Keep it") }))) return;
       if (viewRef.current !== view) return;
       beginRefresh(view, id);
       try {
@@ -1380,10 +1381,10 @@ export function Editor({
     // Clear completed on a list: asks first, as it deletes them from the file.
     const clearCompleted = async (view: EditorView) => {
       const ok = await ask({
-        title: "Clear completed reminders?",
-        message: keysHere("The ticked reminders are deleted from the list. Ctrl+Z brings them back while the list is open."),
-        ok: "Clear completed",
-        cancel: "Keep them",
+        title: t("Clear completed reminders?"),
+        message: keysHere(t("The ticked reminders are deleted from the list. Ctrl+Z brings them back while the list is open.")),
+        ok: t("Clear completed"),
+        cancel: t("Keep them"),
       });
       if (!ok || viewRef.current !== view) return;
       const changes = await api.clearCompletedList(view.state.sliceDoc());
@@ -1440,7 +1441,7 @@ export function Editor({
               // One quiet word, as Reply… under a post (the developer, 2026-12-01: the line, in the text's size right
               // under an empty note, read as the place to write the note).
               threadsOf !== undefined
-                ? [noteThreads.of(true), placeholder("Comment…"), footEvents.of({ press: (key) => footPressRef.current?.(key), drawn: (drawn) => footDrawnRef.current?.(drawn) })]
+                ? [noteThreads.of(true), placeholder(t("Comment…")), footEvents.of({ press: (key) => footPressRef.current?.(key), drawn: (drawn) => footDrawnRef.current?.(drawn) })]
                 : [],
               // A post's link, to copy (copylink.ts); on a phone, a long press on its header (postmenu.ts).
               // Not a post of a note's thread: no link opens one yet.
@@ -1688,8 +1689,8 @@ export function Editor({
       <div className={`absolute z-10 flex items-center ${isPhone ? "right-4 bottom-4 gap-4" : "right-[max(1.5rem,calc(50%_-_var(--page-width)/2_-_4.5rem))] bottom-6 gap-3"}`}>
         {farDown && !editing && !typingElsewhere && (
           <button
-            title="Back to the top"
-            aria-label="Back to the top"
+            title={t("Back to the top")}
+            aria-label={t("Back to the top")}
             className={`flex items-center justify-center rounded-full border border-accent/30 bg-float/70 text-fg backdrop-blur-md shadow-lg shadow-black/40 hover:brightness-110 ${isPhone ? "size-12" : "size-10"}`}
             onClick={() => viewRef.current?.scrollDOM.scrollTo({ top: 0, behavior: "smooth" })}
           >
@@ -1699,8 +1700,8 @@ export function Editor({
         {/* As in other phone apps: a new entry is one tap away, with the keyboard down too. Focusing in the tap opens the keyboard. The desktop has it too, next to Ctrl+Enter. */}
         {newEntryButton && (
           <button
-            title={`${list !== undefined ? "New reminder" : "New entry"}${isPhone ? "" : ` (${keysHere("Ctrl+Enter")})`}`}
-            aria-label={list !== undefined ? "New reminder" : "New entry"}
+            title={isPhone ? (list !== undefined ? t("New reminder") : t("New entry")) : list !== undefined ? t("New reminder ({keys})", { keys: keysHere("Ctrl+Enter") }) : t("New entry ({keys})", { keys: keysHere("Ctrl+Enter") })}
+            aria-label={list !== undefined ? t("New reminder") : t("New entry")}
             className={`flex items-center justify-center rounded-2xl bg-accent text-bg shadow-lg ${isPhone ? "size-14" : "size-12 hover:brightness-110"}`}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => {

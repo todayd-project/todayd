@@ -9,8 +9,11 @@
 
 import { useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { currentLanguage, locale, t } from "./i18n";
 
 const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"];
+/** The letter over each column, Sunday first: in Korean the weekday's own (일, 월…), read from the locale (2023-01-01 was a Sunday). */
+const weekdays = () => (currentLanguage() === "ko" ? WEEKDAYS.map((_, i) => new Date(2023, 0, 1 + i, 12).toLocaleDateString(locale(), { weekday: "narrow" })) : WEEKDAYS);
 
 const pad = (n: number) => String(n).padStart(2, "0");
 /** A date as `YYYY-MM-DD`. */
@@ -24,7 +27,9 @@ export function parseDay(day: string): Date | null {
 /** A day in the app's words, "Sun 22 Nov", with its year when it isn't this year's. */
 export function dayWords(day: string, now = new Date()): string {
   const d = parseDay(day);
-  if (!d) return "Pick a day";
+  if (!d) return t("Pick a day");
+  // Korean has its own order, "11월 22일 (일)", the year first.
+  if (currentLanguage() === "ko") return d.toLocaleDateString(locale(), { ...(d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }), month: "short", day: "numeric", weekday: "short" });
   const words = `${d.toLocaleDateString("en-GB", { weekday: "short" })} ${d.getDate()} ${d.toLocaleDateString("en-GB", { month: "short" })}`;
   return d.getFullYear() === now.getFullYear() ? words : `${words} ${d.getFullYear()}`;
 }
@@ -48,21 +53,21 @@ export function Calendar({ value, onPick, today = isoDay(new Date()) }: { value:
     const d = new Date(shown.year, shown.month + by, 1, 12);
     setShown({ year: d.getFullYear(), month: d.getMonth() });
   };
-  const title = new Date(shown.year, shown.month, 1, 12).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+  const title = new Date(shown.year, shown.month, 1, 12).toLocaleDateString(locale("en-GB"), { month: "long", year: "numeric" });
   const arrow = "grid size-7 place-items-center rounded text-muted hover:bg-hover hover:text-fg";
   return (
-    <div className="select-none" role="group" aria-label="Pick a day">
+    <div className="select-none" role="group" aria-label={t("Pick a day")}>
       <div className="mb-1 flex items-center">
-        <button className={arrow} title="The month before" aria-label="The month before" onClick={() => move(-1)}>
+        <button className={arrow} title={t("The month before")} aria-label={t("The month before")} onClick={() => move(-1)}>
           <ChevronLeft size={15} />
         </button>
         <span className="flex-1 text-center text-sm font-semibold text-fg">{title}</span>
-        <button className={arrow} title="The month after" aria-label="The month after" onClick={() => move(1)}>
+        <button className={arrow} title={t("The month after")} aria-label={t("The month after")} onClick={() => move(1)}>
           <ChevronRight size={15} />
         </button>
       </div>
       <div className="grid grid-cols-7 text-center text-xs text-muted">
-        {WEEKDAYS.map((w, i) => (
+        {weekdays().map((w, i) => (
           <span key={i} className="py-1">
             {w}
           </span>

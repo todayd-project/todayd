@@ -6,6 +6,7 @@ import { ArrowDown, ArrowLeft, ArrowUp, CalendarDays, ChevronLeft, ChevronRight 
 import type { PlanWeek } from "./api";
 import { Calendar } from "./Calendar";
 import { isPhone } from "./device";
+import { locale, t } from "./i18n";
 
 type Props = {
   plan: PlanWeek;
@@ -42,26 +43,26 @@ export function PlanHeader({ plan, onWeek, onToday }: Props) {
         <h1 data-plan-week className={`shrink-0 font-bold whitespace-nowrap text-fg ${isPhone ? "pr-1 text-xl" : "pr-2 text-3xl"}`} title={plan.title}>
           {weekWord(plan)}
         </h1>
-        <button className={arrow} title="The week before" aria-label="The week before" onClick={() => onWeek(plan.before)}>
+        <button className={arrow} title={t("The week before")} aria-label={t("The week before")} onClick={() => onWeek(plan.before)}>
           <ChevronLeft size={isPhone ? 20 : 16} />
         </button>
-        <button className={arrow} title="The week after" aria-label="The week after" onClick={() => onWeek(plan.after)}>
+        <button className={arrow} title={t("The week after")} aria-label={t("The week after")} onClick={() => onWeek(plan.after)}>
           <ChevronRight size={isPhone ? 20 : 16} />
         </button>
         {/* Any week, from a month: the arrows are slow to one far off (the developer, 2026-12-27). The day list's own icon for going to a date. */}
-        <button data-plan-pick className={`${arrow} ${picking ? "bg-accent/12 text-accent" : ""}`} title="Pick a week" aria-label="Pick a week" aria-expanded={picking} onClick={() => setPicking((p) => !p)}>
+        <button data-plan-pick className={`${arrow} ${picking ? "bg-accent/12 text-accent" : ""}`} title={t("Pick a week")} aria-label={t("Pick a week")} aria-expanded={picking} onClick={() => setPicking((p) => !p)}>
           <CalendarDays size={isPhone ? 19 : 15} />
         </button>
         <span className="flex-1" />
         <button className={word} onClick={onToday}>
-          <ArrowLeft size={14} /> Today
+          <ArrowLeft size={14} /> {t("Today")}
         </button>
         {picking && (
           <div data-plan-picker className="absolute top-full left-0 z-30 mt-1 w-64 rounded-xl border border-line bg-panel p-3 shadow-lg">
             <Calendar value={plan.week} today={plan.today} onPick={(day) => onWeek(day)} />
             {plan.week !== plan.this_week && (
               <button data-plan-this-week className={`mt-2 ${word}`} onClick={() => onWeek()}>
-                This week
+                {t("This week")}
               </button>
             )}
           </div>
@@ -83,7 +84,7 @@ export function PlanJump({ plan, away, onJump }: { plan: PlanWeek; away: "up" | 
       className="absolute bottom-20 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-full border border-line bg-panel px-3.5 py-1.5 font-semibold whitespace-nowrap text-accent shadow-md hover:bg-accent/12"
       onClick={onJump}
     >
-      {away === "up" ? <ArrowUp size={14} /> : <ArrowDown size={14} />} {new Date(`${plan.today}T12:00:00`).toLocaleDateString("en-US", { weekday: "long" })}
+      {away === "up" ? <ArrowUp size={14} /> : <ArrowDown size={14} />} {new Date(`${plan.today}T12:00:00`).toLocaleDateString(locale(), { weekday: "long" })}
     </button>
   );
 }
@@ -91,8 +92,8 @@ export function PlanJump({ plan, away, onJump }: { plan: PlanWeek; away: "up" | 
 /** A week in a word: this one and the ones beside it by name, another by its first day. */
 export function weekWord(plan: PlanWeek): string {
   const days = Math.round((Date.parse(`${plan.week}T12:00:00Z`) - Date.parse(`${plan.this_week}T12:00:00Z`)) / 86400000);
-  if (days === 0) return "This week";
-  if (days === 7) return "Next week";
-  if (days === -7) return "Last week";
-  return `Week of ${new Date(`${plan.week}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
+  if (days === 0) return t("This week");
+  if (days === 7) return t("Next week");
+  if (days === -7) return t("Last week");
+  return t("Week of {date}", { date: new Date(`${plan.week}T12:00:00`).toLocaleDateString(locale(), { month: "short", day: "numeric" }) });
 }

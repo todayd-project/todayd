@@ -2,6 +2,7 @@ import { type EditorState, type Extension, RangeSetBuilder, StateField } from "@
 import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemirror/view";
 import { ask } from "./dialog";
 import { markerLine, parseMarker, sending } from "./entries";
+import { msg, t } from "./i18n";
 
 // A workflow's plan (docs/epics/done/agent-workflows.md, WF-4 to WF-6): the
 // agent's post in the thread I asked in, marked `workflow` and its state
@@ -24,22 +25,22 @@ const STATES: readonly State[] = ["planned", "running", "waiting", "paused", "fi
 /** The buttons each state shows: label, the word it writes, what it says on hover */
 export const BUTTONS: Record<State, [string, string, string][]> = {
   planned: [
-    ["Start", "wf-start", "Carry out the plan"],
-    ["Cancel", "wf-cancel", "Drop the plan: nothing has changed"],
+    [msg("Start"), "wf-start", msg("Carry out the plan")],
+    [msg("Cancel"), "wf-cancel", msg("Drop the plan: nothing has changed")],
   ],
   // Undo all and End here, not Cancel and Keep as is (the developer's second
   // pass, 2026-11-09: they didn't say they roll back or end keeping what's
   // done); not "Stop here", which in a thread pauses (decision 13).
-  running: [["Undo all", "wf-cancel", "Stop it and put back what it did"]],
+  running: [[msg("Undo all"), "wf-cancel", msg("Stop it and put back what it did")]],
   // Not "Done" (the developer, 2026-11-09: read as "the workflow is done").
   waiting: [
-    ["Check now", "wf-check", "I've approved or rejected the changes: look now"],
-    ["Undo all", "wf-cancel", "Stop it and put back what it did"],
+    [msg("Check now"), "wf-check", msg("I've approved or rejected the changes: look now")],
+    [msg("Undo all"), "wf-cancel", msg("Stop it and put back what it did")],
   ],
   paused: [
-    ["Resume", "wf-resume", "Carry on from the next step"],
-    ["End here", "wf-keep", "End it here, keeping what's done"],
-    ["Undo all", "wf-cancel", "Put back what it did"],
+    [msg("Resume"), "wf-resume", msg("Carry on from the next step")],
+    [msg("End here"), "wf-keep", msg("End it here, keeping what's done")],
+    [msg("Undo all"), "wf-cancel", msg("Put back what it did")],
   ],
   finished: [],
 };
@@ -60,7 +61,7 @@ export function planState(rest: string): { state: State; pressed: boolean; large
 }
 
 /** What Start asks before a large plan runs. */
-export const LARGE_QUESTION = { title: "Start this plan?", message: "It changes a lot at once: what it adds is said at the plan's top. Undo all takes it out again.", ok: "Start", cancel: "Not yet" };
+export const LARGE_QUESTION = { title: t("Start this plan?"), message: t("It changes a lot at once: what it adds is said at the plan's top. Undo all takes it out again."), ok: t("Start"), cancel: t("Not yet") };
 
 /** The marker words the header leaves out: the plan's own. */
 export const isPlanWord = (word: string) => word === WORKFLOW || word === LARGE || word === MADE || (STATES as readonly string[]).includes(word) || word.startsWith("wf-");
@@ -89,8 +90,8 @@ class PlanButtons extends WidgetType {
       const button = row.appendChild(document.createElement("button"));
       // The step forward stands out: Start, Resume, and End here once all of it is made (keeping it).
       button.className = label === "Start" || label === "Resume" || (this.made && word === "wf-keep") ? "cm-plan-go" : "cm-plan-button";
-      button.textContent = label;
-      button.title = title;
+      button.textContent = t(label);
+      button.title = t(title);
       // Pressed: the pod hasn't taken it in yet.
       button.disabled = this.pressed;
       button.addEventListener("mousedown", (e) => e.preventDefault());

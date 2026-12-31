@@ -38,7 +38,7 @@ describe("edit stamps", () => {
     const view = open(doc);
     const end = doc.indexOf("hello") + "hello".length;
     insert(view, end, " there");
-    expect(text(view)).toMatch(/^<!-- entry 07:00 edited 2026-\d\d-\d\d \d\d:\d\d -->\nhello there\n/);
+    expect(text(view)).toMatch(/^<!-- entry 07:00 edited 20\d\d-\d\d-\d\d \d\d:\d\d -->\nhello there\n/);
     const at = text(view).indexOf(" there");
     remove(view, at + 3, at + 6);
     remove(view, at, at + 3);
@@ -57,7 +57,7 @@ describe("edit stamps", () => {
     insert(view, text(view).indexOf("world") + 5, "!");
     insert(view, text(view).indexOf("world!") + 6, "?");
     remove(view, text(view).indexOf("?"), text(view).indexOf("?") + 1);
-    expect(text(view)).toMatch(/edited 2026-\d\d-\d\d \d\d:\d\d -->\nworld!\n$/);
+    expect(text(view)).toMatch(/edited 20\d\d-\d\d-\d\d \d\d:\d\d -->\nworld!\n$/);
   });
 });
 
@@ -97,7 +97,7 @@ describe("line breaks", () => {
     const view = open(doc);
     const at = doc.indexOf("there");
     insert(view, at, "\n");
-    expect(text(view)).toMatch(/^<!-- entry 07:00 edited 2026-\d\d-\d\d \d\d:\d\d -->\nhello\n\nthere\n/);
+    expect(text(view)).toMatch(/^<!-- entry 07:00 edited 20\d\d-\d\d-\d\d \d\d:\d\d -->\nhello\n\nthere\n/);
     const blank = text(view).indexOf("\n\nthere");
     remove(view, blank, blank + 1);
     expect(text(view)).toBe(doc);
@@ -278,7 +278,7 @@ describe("merging entries", () => {
     const view = open(doc);
     view.dispatch({ selection: { anchor: doc.indexOf("a"), head: doc.indexOf("b") } });
     expect(mergeEntries(view)).toBe(true);
-    expect(text(view)).toMatch(/^<!-- entry 07:10 edited 2026-\d\d-\d\d \d\d:\d\d -->\na\nb\n<!-- entry 08:00 -->\nc\n$/);
+    expect(text(view)).toMatch(/^<!-- entry 07:10 edited 20\d\d-\d\d-\d\d \d\d:\d\d -->\na\nb\n<!-- entry 08:00 -->\nc\n$/);
   });
 });
 
@@ -397,7 +397,7 @@ describe("edit stamps while an input method composes", () => {
     compose(view, end, "ㅇ");
     expect(text(view)).toBe("<!-- entry 07:00 -->\nhelloㅇ\n");
     vi.advanceTimersByTime(1000);
-    expect(text(view)).toMatch(/^<!-- entry 07:00 edited 2026-\d\d-\d\d \d\d:\d\d -->\nhelloㅇ\n$/);
+    expect(text(view)).toMatch(/^<!-- entry 07:00 edited 20\d\d-\d\d-\d\d \d\d:\d\d -->\nhelloㅇ\n$/);
   });
 
   it("are dropped when the composed text is taken back", () => {

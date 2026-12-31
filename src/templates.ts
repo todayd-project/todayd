@@ -2,6 +2,7 @@ import { type Extension, type Range, StateEffect, StateField, type Text } from "
 import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemirror/view";
 import type { TemplateProblem } from "./api";
 import { parseSectionMarker } from "./sections";
+import { t } from "./i18n";
 
 // A daily template open in the editor (docs/areas/templates.md, "Template
 // files"). Unlike a day, its section markers stay plain text: they are what
@@ -32,16 +33,16 @@ export function templateLabels(doc: Text, tools: Map<string, string>): { labels:
     const fields = parseSectionMarker(text);
     if (!fields) {
       if (text.trimStart().startsWith("<!-- section")) {
-        labels.push({ line: n, text: "not read as a section: <!-- section <id> --> with an id of a-z, 0-9 and -", warning: true });
+        labels.push({ line: n, text: t("not read as a section: <!-- section <id> --> with an id of a-z, 0-9 and -"), warning: true });
       }
       continue;
     }
     firstMarker ||= n;
-    if (!fields.plugin) labels.push({ line: n, text: "written by you", warning: false });
+    if (!fields.plugin) labels.push({ line: n, text: t("written by you"), warning: false });
     else {
       const title = tools.get(fields.plugin);
-      if (title === undefined) labels.push({ line: n, text: `no tool or skill named ${fields.plugin}`, warning: true });
-      else labels.push({ line: n, text: title === fields.plugin ? `filled by ${title}` : `filled by ${title} (${fields.plugin})`, warning: false });
+      if (title === undefined) labels.push({ line: n, text: t("no tool or skill named {name}", { name: fields.plugin }), warning: true });
+      else labels.push({ line: n, text: title === fields.plugin ? t("filled by {title}", { title }) : t("filled by {title} ({plugin})", { title, plugin: fields.plugin }), warning: false });
     }
   }
   // Notes are the text before the first section; with none, there are none.

@@ -2,6 +2,7 @@ import { onBackButtonPress } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import { api, isApiError } from "./api";
 import { isPhone } from "./device";
+import { t } from "./i18n";
 
 // An image of the journal seen whole, and its right-click menu.
 //
@@ -58,7 +59,7 @@ export function viewImage(src: string) {
   // One finger scrolls; the page itself is never pinched (`touch-pan-*`): two fingers are ours, below.
   overlay.className = "image-viewer fixed inset-0 z-50 flex touch-pan-x touch-pan-y overflow-auto bg-black/90";
   overlay.setAttribute("role", "dialog");
-  overlay.setAttribute("aria-label", "Image");
+  overlay.setAttribute("aria-label", t("Image"));
 
   const img = overlay.appendChild(document.createElement("img"));
   img.src = src;
@@ -172,8 +173,8 @@ export function viewImage(src: string) {
 
   const close = overlay.appendChild(document.createElement("button"));
   close.className = "fixed top-3 right-3 flex size-9 items-center justify-center rounded-full bg-black/50 text-xl text-white hover:bg-black/80";
-  close.setAttribute("aria-label", "Close");
-  close.title = "Close (Esc)";
+  close.setAttribute("aria-label", t("Close"));
+  close.title = t("Close (Esc)");
   close.textContent = "×";
 
   // Esc closes it. On the window in the capture phase, as the dialog's
@@ -230,15 +231,15 @@ export function installImageMenu(onError: (message: string) => void): () => void
     e.preventDefault();
     e.stopPropagation();
     menuImage = { path, src };
-    api.showImageMenu(e.clientX, e.clientY).catch(fail("No menu"));
+    api.showImageMenu(e.clientX, e.clientY).catch(fail(t("No menu")));
   };
   window.addEventListener("contextmenu", onMenu, true);
   const unlisten = listen<string>("image-menu", ({ payload }) => {
     const image = menuImage;
     if (!image) return;
     if (payload === "open") viewImage(image.src);
-    else if (payload === "save") api.saveImageCopy(image.path).catch(fail("Not saved"));
-    else if (payload === "copy") api.copyImage(image.path).catch(fail("Not copied"));
+    else if (payload === "save") api.saveImageCopy(image.path).catch(fail(t("Not saved")));
+    else if (payload === "copy") api.copyImage(image.path).catch(fail(t("Not copied")));
   });
   return () => {
     window.removeEventListener("contextmenu", onMenu, true);

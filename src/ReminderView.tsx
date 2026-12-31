@@ -28,6 +28,7 @@ import { isPhone } from "./device";
 import { Calendar, dayWords } from "./Calendar";
 import { Clock, timeWords } from "./ClockFace";
 import { ask } from "./dialog";
+import { t, tr } from "./i18n";
 
 type Props = {
   /** The list's name (its file in `reminders/`), or `JOBS`. */
@@ -47,16 +48,20 @@ type Props = {
 };
 
 const GROUPS: { id: ReminderRow["group"]; title: string }[] = [
-  { id: "overdue", title: "Overdue" },
-  { id: "today", title: "Today" },
-  { id: "tomorrow", title: "Tomorrow" },
-  { id: "later", title: "Later" },
-  { id: "no_time", title: "No time" },
+  { id: "overdue", title: t("Overdue") },
+  { id: "today", title: t("Today") },
+  { id: "tomorrow", title: t("Tomorrow") },
+  { id: "later", title: t("Later") },
+  { id: "no_time", title: t("No time") },
 ];
+
+/** A repeat as the list writes it (`REPEATS`), in the app's words; one the app doesn't offer, as written. */
+const REPEAT_WORDS: Record<string, string> = { "every day": t("every day"), "every weekday": t("every weekday"), "every week": t("every week"), "every month": t("every month") };
+const repeatWords = (repeat: string) => REPEAT_WORDS[repeat] ?? repeat;
 
 export function ReminderView({ name, agentName, version, onChanged, onError, onOpenContext, flash, onFlashed }: Props) {
   const jobs = name === JOBS;
-  const agent = agentName ?? "The agent";
+  const agent = agentName ?? t("The agent");
   const [rows, setRows] = useState<ReminderRow[] | null>(null);
   const [completedOpen, setCompletedOpen] = useState(false);
   /** The row whose source entry shows under it, by its line. */
@@ -94,10 +99,10 @@ export function ReminderView({ name, agentName, version, onChanged, onError, onO
     if (e.kind === "delete") {
       const words = row.text.length > 80 ? `${row.text.slice(0, 80).trimEnd()}…` : row.text;
       const ok = await ask({
-        title: jobs ? "Delete this job?" : "Delete this reminder?",
-        message: jobs ? `“${words}” is deleted from ${agent}'s jobs: it won't run again.` : `“${words}” is deleted from the list.`,
-        ok: "Delete",
-        cancel: "Keep it",
+        title: jobs ? t("Delete this job?") : t("Delete this reminder?"),
+        message: jobs ? t("“{words}” is deleted from {agent}'s jobs: it won't run again.", { words, agent }) : t("“{words}” is deleted from the list.", { words }),
+        ok: t("Delete"),
+        cancel: t("Keep it"),
       });
       if (!ok) return;
     }
@@ -106,8 +111,8 @@ export function ReminderView({ name, agentName, version, onChanged, onError, onO
 
   async function clearCompleted() {
     const ok = jobs
-      ? await ask({ title: "Clear completed jobs?", message: "The ticked jobs are deleted from the list.", ok: "Clear completed", cancel: "Keep them" })
-      : await ask({ title: "Clear completed reminders?", message: "The ticked reminders are deleted from the list.", ok: "Clear completed", cancel: "Keep them" });
+      ? await ask({ title: t("Clear completed jobs?"), message: t("The ticked jobs are deleted from the list."), ok: t("Clear completed"), cancel: t("Keep them") })
+      : await ask({ title: t("Clear completed reminders?"), message: t("The ticked reminders are deleted from the list."), ok: t("Clear completed"), cancel: t("Keep them") });
     if (ok) await change(api.reminderClearCompleted(name));
   }
 
@@ -148,7 +153,7 @@ export function ReminderView({ name, agentName, version, onChanged, onError, onO
     <div ref={list} className="h-full overflow-y-auto">
       <div className={`mx-auto max-w-(--page-width) pb-[30vh] ${isPhone ? "px-[13px]" : "px-(--page-gutter)"}`}>
         <AddBox
-          placeholder={jobs ? `Add a job for ${agent}` : "Add a reminder"}
+          placeholder={jobs ? t("Add a job for {agent}", { agent }) : t("Add a reminder")}
           onAdd={(text, when, repeat) => change(api.reminderAdd(name, text, when, repeat))}
           onError={fail}
         />
@@ -156,17 +161,12 @@ export function ReminderView({ name, agentName, version, onChanged, onError, onO
           <div className="flex flex-col items-center gap-2 py-12 text-center text-muted">
             {/* A job's icon is the calendar clock, as on its answers and their popups. */}
             {jobs ? <CalendarClock size={28} className="opacity-60" /> : <BellDot size={28} className="opacity-60" />}
-            <p>{jobs ? "No jobs yet." : "No reminders yet."}</p>
+            <p>{jobs ? t("No jobs yet.") : t("No reminders yet.")}</p>
             <p className="text-sm">
               {jobs ? (
-                <>
-                  At a job's time {agent} does it and posts what it found on today. Ask from an entry:{" "}
-                  <span className="text-fg">// after the US market opens, check the S&P and tell me</span>.
-                </>
+                tr("At a job's time {agent} does it and posts what it found on today. Ask from an entry: {example}.", { agent, example: <span className="text-fg">{t("// after the US market opens, check the S&P and tell me")}</span> })
               ) : (
-                <>
-                  Add one above, or ask the agent from an entry on today: <span className="text-fg">// remind me about this on Friday</span>.
-                </>
+                tr("Add one above, or ask the agent from an entry on today: {example}.", { example: <span className="text-fg">{t("// remind me about this on Friday")}</span> })
               )}
             </p>
           </div>
@@ -186,10 +186,10 @@ export function ReminderView({ name, agentName, version, onChanged, onError, onO
             <div className="flex items-center gap-2 px-1">
               <button className="flex items-center gap-1 text-xs font-semibold tracking-wide text-muted uppercase hover:text-fg" onClick={() => setCompletedOpen((o) => !o)}>
                 {completedOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                Completed · {done.length}
+                {t("Completed · {n}", { n: done.length })}
               </button>
               <button className="ml-auto rounded px-2 text-xs text-muted hover:bg-hover hover:text-fg" onClick={() => void clearCompleted()}>
-                Clear completed
+                {t("Clear completed")}
               </button>
             </div>
             {completedOpen && done.map(rowOf)}
@@ -243,13 +243,13 @@ function AddBox({
         aria-label={placeholder}
         className="min-w-0 flex-1 bg-transparent text-fg outline-none placeholder:text-muted"
       />
-      <TimeChip label={when?.label.split(" · ")[1] ?? "Tomorrow 9:00"} when={when?.when ?? null} repeat={repeat} onPick={setWhen} onRepeat={setRepeat} onError={onError} />
+      <TimeChip label={when?.label.split(" · ")[1] ?? t("Tomorrow 9:00")} when={when?.when ?? null} repeat={repeat} onPick={setWhen} onRepeat={setRepeat} onError={onError} />
       <button
         className={`rounded-lg px-3 py-1 text-sm font-semibold ${text.trim() ? "bg-accent text-bg hover:brightness-110" : "bg-hover text-muted"}`}
         disabled={!text.trim()}
         onClick={() => void add()}
       >
-        Add
+        {t("Add")}
       </button>
     </div>
   );
@@ -276,16 +276,16 @@ function Row({
   ) : (
     <button
       className={`block w-full min-w-0 flex-1 py-2 text-left break-words whitespace-normal ${row.done ? "text-muted line-through decoration-muted/50" : "text-fg"}`}
-      title="Change the words"
+      title={t("Change the words")}
       onClick={() => setEditing(true)}
     >
-      {row.text || <span className="text-muted italic">no words</span>}
+      {row.text || <span className="text-muted italic">{t("no words")}</span>}
     </button>
   );
   const link = row.context && (
     <button
-      title="Where it came from"
-      aria-label="Where it came from"
+      title={t("Where it came from")}
+      aria-label={t("Where it came from")}
       className={`block shrink-0 rounded p-1 ${showContext ? "text-link" : "text-muted hover:text-fg"}`}
       onClick={onContext}
     >
@@ -294,7 +294,7 @@ function Row({
   );
   const chip = (
     <TimeChip
-      label={row.label || "Set a time"}
+      label={row.label || t("Set a time")}
       when={row.when}
       repeat={row.repeat}
       tone={row.done ? "muted" : due ? "danger" : row.group === "no_time" ? "warning" : "normal"}
@@ -305,8 +305,8 @@ function Row({
   );
   const trash = (
     <button
-      title="Delete"
-      aria-label="Delete"
+      title={t("Delete")}
+      aria-label={t("Delete")}
       className={`block shrink-0 rounded p-1 text-muted hover:text-danger ${isPhone ? "opacity-40" : "opacity-0 group-hover:opacity-70 focus-visible:opacity-100"}`}
       onClick={() => onEdit({ kind: "delete" })}
     >
@@ -320,7 +320,7 @@ function Row({
         <button
           role="checkbox"
           aria-checked={row.done}
-          aria-label={row.done ? "Mark not done" : "Mark done"}
+          aria-label={row.done ? t("Mark not done") : t("Mark done")}
           className={`mt-2.5 flex size-5 shrink-0 items-center justify-center rounded-full border-2 ${
             row.done ? "border-accent bg-accent text-bg" : due ? "border-danger hover:bg-hover" : "border-muted hover:border-accent"
           }`}
@@ -497,15 +497,15 @@ function TimeChip({
     <div ref={box} className="relative shrink-0">
       <button
         className={`flex items-center gap-1 rounded-full border border-line px-2.5 py-0.5 text-sm whitespace-nowrap tabular-nums hover:bg-hover ${colors}`}
-        title={repeat ? `Change the time (repeats ${repeat})` : "Change the time"}
+        title={repeat ? t("Change the time (repeats {repeat})", { repeat: repeatWords(repeat) }) : t("Change the time")}
         onClick={() => setOpen((o) => !o)}
       >
         {label}
         {/* The repeat: its icon, and its words where there is room (the phone has the icon only). */}
         {repeat && (
-          <span className="flex items-center gap-1 text-muted" aria-label={`repeats ${repeat}`}>
+          <span className="flex items-center gap-1 text-muted" aria-label={t("repeats {repeat}", { repeat: repeatWords(repeat) })}>
             <Repeat size={12} />
-            {!isPhone && <span>{repeat.replace(/^every /, "")}</span>}
+            {!isPhone && <span>{repeatWords(repeat).replace(/^every /, "")}</span>}
           </span>
         )}
       </button>
@@ -521,12 +521,12 @@ function TimeChip({
             );
           })}
           <div className="mt-1 border-t border-line px-2 pt-2 pb-1">
-            <div className="mb-1 text-xs text-muted">Pick a date and time</div>
+            <div className="mb-1 text-xs text-muted">{t("Pick a date and time")}</div>
             <div className="flex items-center gap-1">
               {isPhone ? (
               <input
                 type="date"
-                aria-label="Date"
+                aria-label={t("Date")}
                 value={date}
                 onChange={(e) => {
                   setDate(e.target.value);
@@ -538,7 +538,7 @@ function TimeChip({
               ) : (
                 // The desktop: the day in the app's words, opening a calendar of the app's (Calendar.tsx).
                 <button
-                  aria-label="Date"
+                  aria-label={t("Date")}
                   aria-expanded={calendar}
                   className={`h-9 min-w-0 flex-1 rounded border bg-bg px-2 text-left text-sm text-fg hover:bg-hover ${calendar ? "border-accent" : "border-line"}`}
                   onClick={() => {
@@ -552,7 +552,7 @@ function TimeChip({
 {isPhone ? (
                             <input
                 type="time"
-                aria-label="Time"
+                aria-label={t("Time")}
                 value={time}
                 onChange={(e) => {
                   setTime(e.target.value);
@@ -563,7 +563,7 @@ function TimeChip({
               ) : (
                 // The desktop: the time in the app's words, opening a clock as the phone's (ClockFace.tsx).
                 <button
-                  aria-label="Time"
+                  aria-label={t("Time")}
                   aria-expanded={clock}
                   className={`h-9 w-24 rounded border bg-bg px-2 text-left text-sm text-fg tabular-nums hover:bg-hover ${clock ? "border-accent" : "border-line"}`}
                   onClick={() => {
@@ -597,7 +597,7 @@ function TimeChip({
                 disabled={!date || !time}
                 onClick={() => set(date, time, true)}
               >
-                Set
+                {t("Set")}
               </button>
             )}
           </div>
@@ -608,8 +608,8 @@ function TimeChip({
               onClick={() => setRepeats((o) => !o)}
             >
               {repeats ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-              Repeat
-              <span className={repeat ? "text-fg" : ""}>· {repeat ? repeat.replace(/^every /, "") : "never"}</span>
+              {t("Repeat")}
+              <span className={repeat ? "text-fg" : ""}>· {repeat ? repeatWords(repeat).replace(/^every /, "") : t("never")}</span>
             </button>
             {repeats && (
             <div className="mt-1 flex flex-wrap gap-1">
@@ -625,7 +625,7 @@ function TimeChip({
                     onRepeat(r);
                   }}
                 >
-                  {r ? r.replace(/^every /, "") : "never"}
+                  {r ? repeatWords(r).replace(/^every /, "") : t("never")}
                 </button>
               ))}
             </div>
@@ -655,16 +655,16 @@ function ContextPreview({ target, onOpen }: { target: string; onOpen: () => void
   return (
     <div className="mb-2 ml-9 rounded-r-md border-l-2 border-link/50 bg-link/5 px-3 py-2">
       <div className="flex items-baseline gap-2 text-xs text-muted">
-        <span>{preview === undefined ? "…" : preview ? `${preview.title}${time ? ` · ${time}` : ""}` : "Couldn't read that day"}</span>
+        <span>{preview === undefined ? "…" : preview ? `${preview.title}${time ? ` · ${time}` : ""}` : t("Couldn't read that day")}</span>
         {/* An icon, not words (the developer, 2026-11-06): a day's, as the Days tab's and a link to a day's, since it
             opens the log in the app; the "open outside" square read as opening the URL in the log (the developer, 2026-12-05). */}
-        <button className="ml-auto rounded p-1 text-link hover:bg-hover" title="Open in the day" aria-label="Open in the day" onClick={onOpen}>
+        <button className="ml-auto rounded p-1 text-link hover:bg-hover" title={t("Open in the day")} aria-label={t("Open in the day")} onClick={onOpen}>
           <NotebookPen size={isPhone ? 18 : 15} />
         </button>
       </div>
       {preview !== undefined && (
         <div className={`mt-1 max-h-64 overflow-y-auto text-sm whitespace-pre-wrap ${preview?.text == null ? "text-muted italic" : ""}`}>
-          {preview?.text ?? "This entry isn't in its day any more."}
+          {preview?.text ?? t("This entry isn't in its day any more.")}
         </div>
       )}
     </div>

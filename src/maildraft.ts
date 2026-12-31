@@ -1,6 +1,7 @@
 import { type EditorState, type Extension, RangeSetBuilder, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemirror/view";
 import { ask } from "./dialog";
+import { t } from "./i18n";
 import { markerLine, parseMarker } from "./entries";
 
 // A mail the agent wrote for me to send (docs/epics/gmail.md, MAIL-7): its
@@ -41,7 +42,7 @@ export function recipients(lines: string[]): string {
 }
 
 /** What Send asks before a mail goes. */
-export const sendQuestion = (to: string) => ({ title: "Send this mail?", message: `It goes to ${to || "no one yet"} from your Gmail, as the draft says now. A sent mail can't be taken back.`, ok: "Send", cancel: "Not yet" });
+export const sendQuestion = (to: string) => ({ title: t("Send this mail?"), message: to ? t("It goes to {to} from your Gmail, as the draft says now. A sent mail can't be taken back.", { to }) : t("It goes to no one yet from your Gmail, as the draft says now. A sent mail can't be taken back."), ok: t("Send"), cancel: t("Not yet") });
 
 class DraftRow extends WidgetType {
   constructor(
@@ -67,9 +68,9 @@ class DraftRow extends WidgetType {
       note.className = cls;
       note.textContent = text;
     };
-    if (this.state === "sent") say(this.at ? `Sent at ${this.at}` : "Sent");
-    else if (this.state === "dropped") say("Discarded: not sent");
-    else if (this.state === "sending" || (this.pressed && this.state !== "failed")) say("Sending…");
+    if (this.state === "sent") say(this.at ? t("Sent at {at}", { at: this.at }) : t("Sent"));
+    else if (this.state === "dropped") say(t("Discarded: not sent"));
+    else if (this.state === "sending" || (this.pressed && this.state !== "failed")) say(t("Sending…"));
     else {
       const button = (label: string, cls: string, title: string, press: () => void) => {
         const b = row.appendChild(document.createElement("button"));
@@ -80,11 +81,11 @@ class DraftRow extends WidgetType {
         b.addEventListener("mousedown", (e) => e.preventDefault());
         b.addEventListener("click", press);
       };
-      button(this.state === "failed" ? "Send again" : "Send", "cm-plan-go", "Send it from your Gmail as the draft says now", () => void ask(sendQuestion(this.to)).then((yes) => yes && press(view, this.marker, SEND)));
-      button("Discard", "cm-plan-button", "Drop the draft: nothing is sent", () => press(view, this.marker, DROP));
+      button(this.state === "failed" ? t("Send again") : t("Send"), "cm-plan-go", t("Send it from your Gmail as the draft says now"), () => void ask(sendQuestion(this.to)).then((yes) => yes && press(view, this.marker, SEND)));
+      button(t("Discard"), "cm-plan-button", t("Drop the draft: nothing is sent"), () => press(view, this.marker, DROP));
       // An address that is neither in my words nor on the message answered.
-      if (this.strangers) say(`New address: ${this.strangers}`, "cm-mail-stranger");
-      else if (this.state === "draft") say("Nothing is sent until you press Send.");
+      if (this.strangers) say(t("New address: {addresses}", { addresses: this.strangers }), "cm-mail-stranger");
+      else if (this.state === "draft") say(t("Nothing is sent until you press Send."));
     }
     return row;
   }

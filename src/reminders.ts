@@ -24,6 +24,7 @@ import { Prec, RangeSetBuilder, StateEffect, StateField, Transaction, type Edito
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import type { LinkPreview, TextChange } from "./api";
 import { NOTEBOOK_PEN } from "./markup";
+import { t } from "./i18n";
 
 /** A reminder's bullet: `- [ ]`, `- [x]` (or `*`), then a space or the line's end. */
 const BULLET = /^[-*] \[([ xX])\](?= |$)/;
@@ -133,14 +134,14 @@ class CompletedRow extends WidgetType {
     row.className = "cm-rem-completed";
     const toggle = document.createElement("button");
     toggle.className = "cm-rem-completed-toggle";
-    toggle.textContent = `${this.open ? "▾" : "▸"} Completed · ${this.count}`;
+    toggle.textContent = t("{mark} Completed · {n}", { mark: this.open ? "▾" : "▸", n: this.count });
     toggle.addEventListener("mousedown", (e) => e.preventDefault());
     toggle.addEventListener("click", () => view.dispatch({ effects: setCompletedOpen.of(!this.open) }));
     row.append(toggle);
     if (!view.state.readOnly) {
       const clear = document.createElement("button");
       clear.className = "cm-rem-clear";
-      clear.textContent = "Clear completed";
+      clear.textContent = t("Clear completed");
       clear.addEventListener("mousedown", (e) => e.preventDefault());
       clear.addEventListener("click", () => this.onClear());
       row.append(clear);
@@ -188,7 +189,7 @@ class ContextPreview extends WidgetType {
     title.textContent = "…";
     const go = document.createElement("button");
     go.className = "cm-rem-context-open";
-    go.title = "Open in the day";
+    go.title = t("Open in the day");
     go.setAttribute("aria-label", go.title);
     go.innerHTML = OPEN_ICON;
     go.addEventListener("mousedown", (e) => e.preventDefault());
@@ -200,12 +201,12 @@ class ContextPreview extends WidgetType {
     this.load(this.target).then(
       (preview) => {
         const time = this.target.split("#")[1]?.replace(/^.*T/, "");
-        title.textContent = preview ? `${preview.title}${time ? ` · ${time}` : ""}` : "Not a day of this journal";
-        body.textContent = preview?.text ?? "This entry isn't in its day any more.";
+        title.textContent = preview ? `${preview.title}${time ? ` · ${time}` : ""}` : t("Not a day of this journal");
+        body.textContent = preview?.text ?? t("This entry isn't in its day any more.");
         if (preview?.text == null) body.classList.add("cm-rem-context-gone");
       },
       () => {
-        title.textContent = "Couldn't read that day";
+        title.textContent = t("Couldn't read that day");
       },
     );
     return box;
@@ -224,9 +225,9 @@ class EmptyListHint extends WidgetType {
     const box = document.createElement("div");
     box.className = "cm-rem-empty";
     const lines = [
-      "No reminders yet.",
-      "Type what to remember and press Enter: it's set for tomorrow at 09:00, and you can change the date and time in its line.",
-      "Or ask the agent from an entry on today: // remind me about this on Friday.",
+      t("No reminders yet."),
+      t("Type what to remember and press Enter: it's set for tomorrow at 09:00, and you can change the date and time in its line."),
+      t("Or ask the agent from an entry on today: // remind me about this on Friday."),
     ];
     for (const text of lines) {
       const p = document.createElement("p");
@@ -236,7 +237,7 @@ class EmptyListHint extends WidgetType {
     if (!view.state.readOnly) {
       const add = document.createElement("button");
       add.className = "cm-rem-empty-add";
-      add.textContent = "Add a reminder";
+      add.textContent = t("Add a reminder");
       add.addEventListener("mousedown", (e) => e.preventDefault());
       add.addEventListener("click", () => addReminder(view));
       box.append(add);
@@ -279,7 +280,7 @@ function decorate(state: EditorState, onClear: () => void): DecorationSet {
     if (!r) continue;
     const due = !r.done && r.when !== null && r.when.getTime() <= time;
     const cls = ["cm-rem-line", r.done ? "cm-rem-done" : "", due ? "cm-rem-due" : "", r.when ? "" : "cm-rem-notime"].filter(Boolean).join(" ");
-    builder.add(line.from, line.from, Decoration.line({ class: cls, attributes: r.when ? {} : { title: "No time the app can read: write it as YYYY-MM-DD HH:MM" } }));
+    builder.add(line.from, line.from, Decoration.line({ class: cls, attributes: r.when ? {} : { title: t("No time the app can read: write it as YYYY-MM-DD HH:MM") } }));
     if (r.when) builder.add(line.from + r.timeFrom, line.from + r.timeTo, Decoration.mark({ class: "cm-rem-time" }));
   }
   return builder.finish();

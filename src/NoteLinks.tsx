@@ -16,6 +16,7 @@ import { readableAt, readHere } from "./articles";
 import type { LinkFrom, NoteLink, NoteLinks as Links } from "./api";
 import { isPhone } from "./device";
 import { footButton, type FootPart } from "./entries";
+import { t } from "./i18n";
 
 /**
  * The delete box's words for a note (LINK-9): what a deletion would break
@@ -23,8 +24,8 @@ import { footButton, type FootPart } from "./entries";
  * from Rust's `linked_from_words`), then where it goes.
  */
 export function deleteMessage(said: string | null | undefined): string {
-  const where = "Its document and comments go to the journal's trash folder (.todayd/trash/notes), on every device. Its logs stay in their days.";
-  return said ? `${said}: those links will lead nowhere. ${where}` : where;
+  const where = t("Its document and comments go to the journal's trash folder (.todayd/trash/notes), on every device. Its logs stay in their days.");
+  return said ? `${t("{said}: those links will lead nowhere.", { said })} ${where}` : where;
 }
 
 export type FootList = "sources" | "linked_from";
@@ -34,8 +35,8 @@ export function footParts(links: Links | null, open: FootList | null): FootPart[
   if (!links) return [];
   const parts: FootPart[] = [];
   const n = links.sources.length;
-  if (n > 0) parts.push({ key: "sources", label: `${n} ${n === 1 ? "source" : "sources"}`, open: open === "sources" });
-  if (links.linked_from.length > 0) parts.push({ key: "linked_from", label: `linked from ${links.linked_from.length}`, open: open === "linked_from" });
+  if (n > 0) parts.push({ key: "sources", label: n === 1 ? t("1 source") : t("{n} sources", { n }), open: open === "sources" });
+  if (links.linked_from.length > 0) parts.push({ key: "linked_from", label: t("linked from {n}", { n: links.linked_from.length }), open: open === "linked_from" });
   return parts;
 }
 
@@ -71,7 +72,7 @@ export function NoteFootLine({ parts, onPress }: { parts: FootPart[]; onPress: (
 function KindIcon({ kind, article = false }: { kind: NoteLink["kind"]; article?: boolean }) {
   // A page with a kept article opens in the reader: its icon is the article's, not the web's (one icon a thing).
   const Icon = kind === "note" ? FileText : kind === "web" ? (article ? BookOpen : Globe) : NotebookPen;
-  const title = kind === "note" ? "A note" : kind === "web" ? (article ? "An article, read here" : "A web page") : kind === "log" ? "A log" : "A day";
+  const title = kind === "note" ? t("A note") : kind === "web" ? (article ? t("An article, read here") : t("A web page")) : kind === "log" ? t("A log") : t("A day");
   return (
     <span className="grid w-4 shrink-0 place-items-center text-muted" title={title} aria-label={title}>
       <Icon size={13} aria-hidden />
@@ -109,8 +110,8 @@ export function NoteLinkList({ which, links, onOpenLink, onOpenFrom, onTakeOut }
               <button
                 data-take-out
                 className={`grid shrink-0 place-items-center rounded-full text-muted/60 hover:bg-hover hover:text-fg h-(--row) ${isPhone ? "w-10" : "w-7"}`}
-                title="Take this log out of the note"
-                aria-label="Take this log out of the note"
+                title={t("Take this log out of the note")}
+                aria-label={t("Take this log out of the note")}
                 onClick={() => onTakeOut(l.target)}
               >
                 <X size={14} aria-hidden />

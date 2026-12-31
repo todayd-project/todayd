@@ -15,6 +15,7 @@ import { EditorView } from "@codemirror/view";
 import { api } from "./api";
 import { postAt } from "./entries";
 import { imageDir } from "./images";
+import { t } from "./i18n";
 
 /** What the editor holds, for a link to it: a day's file, or a note's document. */
 export type LinkHome = { day: string } | { note: string; title: string };
@@ -56,8 +57,8 @@ export function headingAt(state: EditorState, pos = state.selection.main.head): 
 export function copyLabel(state: EditorState): string | null {
   const home = state.facet(linkHome);
   if (!home) return null;
-  if ("day" in home) return postAt(state) ? "Copy link to this post" : null;
-  return headingAt(state) ? "Copy link to this section" : "Copy link to this note";
+  if ("day" in home) return postAt(state) ? t("Copy link to this post") : null;
+  return headingAt(state) ? t("Copy link to this section") : t("Copy link to this note");
 }
 
 /** The markdown link to what the cursor is in (`copyLabel`), or `null`. */
@@ -90,7 +91,7 @@ export async function copyText(text: string): Promise<void> {
   field.select();
   const done = document.execCommand("copy");
   field.remove();
-  if (!done) throw new Error("The clipboard isn't reachable");
+  if (!done) throw new Error(t("The clipboard isn't reachable"));
 }
 
 /**
@@ -104,7 +105,7 @@ export async function copyLinkAt(view: EditorView, pos: number, onError: (messag
     await copyText(link);
     flashCopied(view, pos);
   } catch (e) {
-    onError(`Link not copied: ${e instanceof Error ? e.message : String(e)}`);
+    onError(t("Link not copied: {error}", { error: e instanceof Error ? e.message : String(e) }));
   }
 }
 
@@ -121,7 +122,7 @@ function flashCopied(view: EditorView, pos: number) {
   const time = span ? (el?.closest(".cm-line")?.querySelector<HTMLElement>(".cm-entry-time") ?? el?.querySelector<HTMLElement>(".cm-entry-time")) : null;
   if (time) {
     const was = time.textContent;
-    time.textContent = "Link copied";
+    time.textContent = t("Link copied");
     time.classList.add("cm-link-copied");
     setTimeout(() => {
       time.textContent = was;

@@ -31,26 +31,33 @@ import {
   type UpdateStatus,
 } from "./api";
 import { UpdateRow, type UpdateActions } from "./Update";
+import { locale, msg, t, tc } from "./i18n";
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 
 /** Text sizes offered for the note, in pixels (prefs.rs accepts 14 to 20). */
 const TEXT_SIZES = [14, 15, 16, 17, 18, 19, 20];
+/** The languages the app's words are in, each named in itself. */
+const LANGUAGES: [Prefs["language"], string][] = [
+  ["en", "English"],
+  ["ko", "한국어"],
+  ["system", isPhone ? msg("Same as the phone") : msg("Same as the desktop")],
+];
 const THEMES: [Prefs["theme"], string][] = [
-  ["light", "Light"],
-  ["dark", "Dark"],
-  ["system", isPhone ? "Same as the phone" : "Same as the desktop"],
+  ["light", msg("Light")],
+  ["dark", msg("Dark")],
+  ["system", isPhone ? msg("Same as the phone") : msg("Same as the desktop")],
 ];
 /** The colour sets (colors.css; `PALETTES` in prefs.rs), each with a dark and a light look. */
 const PALETTES: [value: Prefs["palette"], name: string, said: string][] = [
-  ["paper", "Paper", "Plain, blue ink"],
-  ["sunrise", "Sunrise", "Warm, apricot"],
-  ["dusk", "Dusk", "Purple, orchid"],
-  ["slate", "Slate", "Cool, teal"],
-  ["sky", "Sky", "Blue"],
+  ["paper", "Paper", msg("Plain, blue ink")],
+  ["sunrise", "Sunrise", msg("Warm, apricot")],
+  ["dusk", "Dusk", msg("Purple, orchid")],
+  ["slate", "Slate", msg("Cool, teal")],
+  ["sky", "Sky", msg("Blue")],
 ];
 
-const hourText = (h: number) => `${String(h).padStart(2, "0")}:00${h === 0 ? " (midnight)" : ""}`;
+const hourText = (h: number) => (h === 0 ? t("{time} (midnight)", { time: "00:00" }) : `${String(h).padStart(2, "0")}:00`);
 
 /** Where settings opens: `join` at Pod with Join with an invitation… open (a device with no pod). */
 export type SettingsSection = "general" | "join" | "tools";
@@ -69,10 +76,10 @@ type Group = [title: string, panes: [id: Pane, title: string][]];
  */
 export function paneGroups(local: boolean, pod: boolean | "joining"): Group[] {
   const groups: Group[] = [];
-  if (local) groups.push(["This computer", [["journals", "Journals"], ["day", "Day"], ["agent", "Agent"], ["tools", "Tools"]]]);
-  if (pod === "joining") groups.push(["The pod", [["pod", "Pod"]]]);
-  else if (pod) groups.push(["The pod", [["pod", "Pod"], ["pod-journals", "Journals"], ["pod-day", "Day"], ["pod-agent", "Agent"], ["pod-tools", "Tools"]]]);
-  groups.push(["", [["appearance", "Appearance"]]]);
+  if (local) groups.push([msg("This computer"), [["journals", msg("Journals")], ["day", msg("Day")], ["agent", msg("Agent")], ["tools", msg("Tools")]]]);
+  if (pod === "joining") groups.push([msg("The pod"), [["pod", "Pod"]]]);
+  else if (pod) groups.push([msg("The pod"), [["pod", "Pod"], ["pod-journals", msg("Journals")], ["pod-day", msg("Day")], ["pod-agent", msg("Agent")], ["pod-tools", msg("Tools")]]]);
+  groups.push(["", [["appearance", msg("Appearance")]]]);
   return groups;
 }
 /**
@@ -81,12 +88,12 @@ export function paneGroups(local: boolean, pod: boolean | "joining"): Group[] {
  * has only what is the pod's (the developer, 2026-12-25: journals in two places, and no telling which was which).
  */
 const PAGES: Partial<Record<Pane, { title: string; up: Pane | null }>> = {
-  journals: { title: "Journals", up: null },
-  journal: { title: "Journal", up: "journals" },
-  appearance: { title: "Appearance", up: null },
+  journals: { title: msg("Journals"), up: null },
+  journal: { title: msg("Journal"), up: "journals" },
+  appearance: { title: msg("Appearance"), up: null },
   pod: { title: "Pod", up: null },
-  "pod-agent": { title: "Agent", up: "pod" },
-  "pod-tools": { title: "Tools", up: "pod" },
+  "pod-agent": { title: msg("Agent"), up: "pod" },
+  "pod-tools": { title: msg("Tools"), up: "pod" },
 };
 /**
  * What leaving a pod came to, said over the settings. Kept here for a moment too: with the pod's journal open,
@@ -98,6 +105,8 @@ let outcomeNow: (Outcome & { at: number }) | null = null;
 let lastPane: Pane | null = null;
 
 const WEEKDAYS: JournalSettings["week_start"][] = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+/** Each as it is said. */
+const WEEKDAY_NAMES: Record<JournalSettings["week_start"], string> = { sunday: msg("Sunday"), monday: msg("Monday"), tuesday: msg("Tuesday"), wednesday: msg("Wednesday"), thursday: msg("Thursday"), friday: msg("Friday"), saturday: msg("Saturday") };
 const capitalized = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 /** The starter template's name; it is created when picked (template.rs). */
@@ -261,13 +270,13 @@ export function Settings({
   // The open journal comes first, the others and a new one under it (the developer, 2026-12-25: New journal…
   // and Connect to a pod… stood over the journal in use).
   const others = locals.filter((k) => !k.open);
-  const othersTitle = !openOnPod && others.length > 0 ? "Other journals" : "Journals";
+  const othersTitle = !openOnPod && others.length > 0 ? t("Other journals") : t("Journals");
   const connect = () => {
     setInviteAsked((n) => n + 1);
     setPane("pod");
   };
   /** A phone's page by its row's words: a journal's is under its name, and with no pod the pod's is the way to one. */
-  const pageTitle = (id: Pane): string => (id === "pod" && !device ? "Connect to a pod" : id === "journal" && at ? nameOf(at) : (PAGES[id]?.title ?? ""));
+  const pageTitle = (id: Pane): string => (id === "pod" && !device ? t("Connect to a pod") : id === "journal" && at ? nameOf(at) : t(PAGES[id]?.title ?? ""));
   /** A phone's step back. */
   const up = () => setPane((shown && PAGES[shown]?.up) ?? null);
   const rowTo = (id: Pane, open = () => setPane(id)) => (
@@ -329,7 +338,7 @@ export function Settings({
   const opened = (
     <div data-open-journal>
       <Section
-        title="Open"
+        title={tc("Open", "the journal that is open")}
         heading={!isPhone &&
           <span className="flex min-w-0 flex-1 items-center gap-3">
             {/* Its folder, for whoever wants to find it on disk; not a thing to manage here. */}
@@ -338,7 +347,7 @@ export function Settings({
             </span>
             {pod && (
               <span className="ml-auto shrink-0 text-xs font-normal tracking-normal text-muted normal-case" data-journal-kind>
-                {pod.connected ? "on the pod" : "this computer only"}
+                {pod.connected ? t("on the pod") : t("this computer only")}
               </span>
             )}
           </span>
@@ -363,7 +372,7 @@ export function Settings({
         {!(pod && device !== undefined) && !renaming && (
           <div className={actionLine}>
             <button className={rowAction} onClick={() => setRenaming(true)}>
-              Rename…
+              {t("Rename…")}
             </button>
           </div>
         )}
@@ -380,12 +389,12 @@ export function Settings({
   return (
     // Clicking the dimmed area around the panel closes it, asking first
     // when a form in it holds words not yet saved (`useUnsaved`).
-    <Modal discard="Close settings and discard what you typed?" className="items-start p-6 pt-16 max-sm:p-0" onCancel={onClose}>
+    <Modal discard={t("Close settings and discard what you typed?")} className="items-start p-6 pt-16 max-sm:p-0" onCancel={onClose}>
       <div
         ref={panel}
         tabIndex={-1}
         role="dialog"
-        aria-label="Settings"
+        aria-label={t("Settings")}
         className={`flex max-h-full w-full flex-col rounded-lg border border-line bg-panel outline-none max-sm:h-full max-sm:max-w-none max-sm:rounded-none max-sm:border-0 ${
           // The panel keeps one size whichever section shows, so it doesn't jump between them.
           isPhone ? "h-[40rem] max-w-lg" : "h-[40rem] max-w-3xl"
@@ -395,13 +404,13 @@ export function Settings({
             colour, set apart from the body (the developer, 2026-11-21). In a page, its name and the way back. */}
         <div className={`flex shrink-0 items-center border-b border-line px-4 ${isPhone ? "h-14 bg-bg" : "h-11"}`}>
           {inPage && (
-            <button aria-label="Back" className="-ml-2 rounded p-2 text-muted" onClick={up}>
+            <button aria-label={t("Back")} className="-ml-2 rounded p-2 text-muted" onClick={up}>
               <ChevronLeft size={22} />
             </button>
           )}
-          <h2 className={`min-w-0 flex-1 truncate font-semibold ${isPhone ? "text-lg" : ""}`}>{inPage && shown ? pageTitle(shown) : "Settings"}</h2>
+          <h2 className={`min-w-0 flex-1 truncate font-semibold ${isPhone ? "text-lg" : ""}`}>{inPage && shown ? pageTitle(shown) : t("Settings")}</h2>
           {!inPage && (
-            <button aria-label="Close" className={`rounded text-muted hover:bg-hover hover:text-fg ${isPhone ? "p-2" : "p-1"}`} onClick={onClose}>
+            <button aria-label={t("Close")} className={`rounded text-muted hover:bg-hover hover:text-fg ${isPhone ? "p-2" : "p-1"}`} onClick={onClose}>
               <X size={isPhone ? 22 : 16} />
             </button>
           )}
@@ -409,7 +418,7 @@ export function Settings({
 
         <div className="flex min-h-0 flex-1">
         {!isPhone && (
-          <nav className="w-44 shrink-0 overflow-y-auto border-r border-line p-2" aria-label="Sections">
+          <nav className="w-44 shrink-0 overflow-y-auto border-r border-line p-2" aria-label={t("Sections")}>
             {groups.map(([group, panes], i) => (
               // With both kinds of journal, a group is a level of its own (the developer, 2026-12-24: the two
               // headings read as two more rows of the list; then, of a name in the text's colour and bold, that it
@@ -424,7 +433,7 @@ export function Settings({
                     onClick={() => setPane(panes[0][0])}
                   >
                     <ChevronRight size={12} className={`shrink-0 transition-transform ${i === openGroup ? "rotate-90" : ""}`} />
-                    {group}
+                    {t(group)}
                   </button>
                 )}
                 {(!both || !group || i === openGroup) && panes.map(([id, title]) => (
@@ -436,7 +445,7 @@ export function Settings({
                     }`}
                     onClick={() => setPane(id)}
                   >
-                    {title}
+                    {t(title)}
                   </button>
                 ))}
               </div>
@@ -452,7 +461,7 @@ export function Settings({
           )}
           {/* On a phone, a list of the pages (the developer, 2026-12-25: two rows of tabs, "Pod" in both, looked poor). */}
           {isPhone && loaded && shown === null && (
-            <nav aria-label="Sections">
+            <nav aria-label={t("Sections")}>
               {rowTo("journals")}
               {rowTo("appearance")}
               {rowTo("pod", device ? undefined : connect)}
@@ -462,11 +471,11 @@ export function Settings({
               (DevicePodSection), a new one last. */}
           {isPhone && (
             <div data-pane="journals" className={paneClass("journals")}>
-              {fresh && device && <p className="pt-4 text-base font-semibold">Connected. Which journals do you want on this phone?</p>}
+              {fresh && device && <p className="pt-4 text-base font-semibold">{t("Connected. Which journals do you want on this phone?")}</p>}
               {locals.length > 0 && (
-                <Section title="Journals" heading="On this phone only">
+                <Section title={t("Journals")} heading={t("On this phone only")}>
                   {locals.map((k) => (
-                    <JournalLine key={k.path} name={nameOf(k)} open={k.open} trouble={k.found ? null : "folder not found"} onPage={() => toJournal(k.path)} onOpen={k.found ? () => goTo(k.path) : undefined} />
+                    <JournalLine key={k.path} name={nameOf(k)} open={k.open} trouble={k.found ? null : t("folder not found")} onPage={() => toJournal(k.path)} onOpen={k.found ? () => goTo(k.path) : undefined} />
                   ))}
                 </Section>
               )}
@@ -481,12 +490,12 @@ export function Settings({
                 <div className={actionLine}>
                   {at.found && (
                     <button className={rowAction} onClick={() => goTo(at.path)}>
-                      Open
+                      {t("Open")}
                     </button>
                   )}
                   {at.pod === null && (
                     <button className={rowAction} onClick={() => void onRemoveJournal(at.path).then(loadKnown)}>
-                      Remove from this phone…
+                      {t("Remove from {here}…", { here: t("this phone") })}
                     </button>
                   )}
                 </div>
@@ -502,11 +511,11 @@ export function Settings({
             <div className={actionLine}>
               {!adding && (
                 <button className={rowAction} onClick={() => setAdding(true)}>
-                  New journal…
+                  {t("New journal…")}
                 </button>
               )}
               <button className={rowAction} onClick={onImportFolder}>
-                Import a folder…
+                {t("Import a folder…")}
               </button>
               {/* The way to the other kind, quiet, only while this device has no pod: the pod's group shows with it. */}
               {device === null && (
@@ -514,7 +523,7 @@ export function Settings({
                   className="text-xs text-muted hover:text-fg"
                   onClick={connect}
                 >
-                  Connect to a pod…
+                  {t("Connect to a pod…")}
                 </button>
               )}
             </div>
@@ -589,7 +598,7 @@ export function Settings({
           </div>
           {/* On a phone the pod's other pages are under its own. */}
           {isPhone && device != null && shown === "pod" && (
-            <nav aria-label="The pod's sections" className="mt-4 border-t border-line">
+            <nav aria-label={t("The pod's sections")} className="mt-4 border-t border-line">
               {(["pod-agent", "pod-tools"] as const).map((id) => rowTo(id))}
             </nav>
           )}
@@ -598,7 +607,7 @@ export function Settings({
               <div className={actionLine}>
                 {!adding && (
                   <button className={rowAction} onClick={() => setAdding(true)}>
-                    New journal…
+                    {t("New journal…")}
                   </button>
                 )}
               </div>
@@ -608,7 +617,7 @@ export function Settings({
           )}
           {isPhone && at && (
             <div className={paneClass("journal")}>
-              <h3 className="mt-6 border-t border-line pt-4 text-xs font-semibold tracking-wide text-muted uppercase">Day</h3>
+              <h3 className="mt-6 border-t border-line pt-4 text-xs font-semibold tracking-wide text-muted uppercase">{t("Day")}</h3>
               {dayRules([at])}
             </div>
           )}
@@ -619,7 +628,7 @@ export function Settings({
               <div className={actionLine}>
                 {!adding && (
                   <button className="text-xs text-muted hover:text-fg" onClick={() => setAdding(true)}>
-                    New journal on this computer…
+                    {t("New journal on this computer…")}
                   </button>
                 )}
               </div>
@@ -637,13 +646,13 @@ export function Settings({
           </div>
 
           <div data-pane="appearance" className={paneClass("appearance")}>
-          <Section title="Appearance">
+          <Section title={t("Appearance")}>
             {/* Of every row here, so over them: it stood under the last, as if said of that one (2026-12-25). */}
             <p className="mb-3 text-xs text-muted">
-              Applied at once, and saved on {isPhone ? "this phone" : "this computer"} rather than in the journal folder.
+              {t("Applied at once, and saved on {here} rather than in the journal folder.", { here: isPhone ? t("this phone") : t("this computer") })}
             </p>
             <label className="flex items-center gap-3">
-              <span className="flex-1">Text size</span>
+              <span className="flex-1">{t("Text size")}</span>
               <select
                 className="rounded border border-line bg-bg px-2 py-1"
                 value={prefs.text_size}
@@ -652,7 +661,7 @@ export function Settings({
                 {(TEXT_SIZES.includes(prefs.text_size) ? TEXT_SIZES : [...TEXT_SIZES, prefs.text_size].sort((a, b) => a - b)).map(
                   (size) => (
                     <option key={size} value={size}>
-                      {size === 17 ? "17 (default)" : size}
+                      {size === 17 ? t("17 (default)") : size}
                     </option>
                   ),
                 )}
@@ -661,12 +670,16 @@ export function Settings({
             {/* A few choices, all in view: pills, as the agent's names are, and each colour set drawn in its own
                 colours. They were the system's dropdowns, grey slabs of three widths (2026-12-25). */}
             <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              <span className="flex-1">Theme</span>
-              <Pills label="Theme" value={prefs.theme} options={THEMES} onChange={(theme) => onPref("theme", theme)} />
+              <span className="flex-1">{t("Theme")}</span>
+              <Pills label={t("Theme")} value={prefs.theme} options={THEMES.map(([value, name]) => [value, t(name)] as const)} onChange={(theme) => onPref("theme", theme)} />
             </div>
             <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              <span className="flex-1">Colours</span>
-              <div role="radiogroup" aria-label="Colours" className={isPhone ? "grid w-full grid-cols-5 gap-1.5" : "flex flex-wrap gap-1.5"}>
+              <span className="flex-1">{t("Language")}</span>
+              <Pills label={t("Language")} value={prefs.language} options={LANGUAGES.map(([value, name]) => [value, t(name)] as const)} onChange={(language) => onPref("language", language)} />
+            </div>
+            <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <span className="flex-1">{t("Colours")}</span>
+              <div role="radiogroup" aria-label={t("Colours")} className={isPhone ? "grid w-full grid-cols-5 gap-1.5" : "flex flex-wrap gap-1.5"}>
                 {PALETTES.map(([value, name, said]) => (
                   <button
                     key={value}
@@ -674,7 +687,7 @@ export function Settings({
                     role="radio"
                     aria-checked={prefs.palette === value}
                     data-palette={value}
-                    title={`${name}: ${said.toLowerCase()}`}
+                    title={`${name}: ${t(said).toLowerCase()}`}
                     className={`flex ${isPhone ? "min-w-0" : "w-16"} flex-col items-center gap-1 rounded-lg border bg-bg px-1 pt-2 pb-1 text-xs text-fg ${
                       prefs.palette === value ? "border-accent ring-1 ring-accent" : "border-line hover:border-muted"
                     }`}
@@ -690,9 +703,9 @@ export function Settings({
               </div>
             </div>
             <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              <span className="flex-1">Clock</span>
+              <span className="flex-1">{t("Clock")}</span>
               <Pills
-                label="Clock"
+                label={t("Clock")}
                 value={prefs.clock_12 ? "12" : "24"}
                 options={[
                   ["24", "17:00"],
@@ -702,19 +715,19 @@ export function Settings({
               />
             </div>
             <label className="mt-4 flex items-center gap-3">
-              <span className="flex-1">Days listed before "Earlier"</span>
+              <span className="flex-1">{t(`Days listed before "Earlier"`)}</span>
               <DaysShown value={prefs.days_shown} onChange={(n) => onPref("days_shown", n)} />
             </label>
             <label className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1.5">
               <span className="flex-1">
-                City
-                <span className="block text-xs text-muted">Today's icon shows its weather, from Open-Meteo.com</span>
+                {t("City")}
+                <span className="block text-xs text-muted">{t("Today's icon shows its weather, from Open-Meteo.com")}</span>
               </span>
               <City value={prefs.city} onChange={onCity} />
             </label>
             {/* What a day's first start shows while the pod wakes (Starting.tsx), to look at without waiting for a morning. */}
             <div className="mt-4 flex items-center gap-3">
-              <span className="flex-1">The drawings shown while a day starts</span>
+              <span className="flex-1">{t("The drawings shown while a day starts")}</span>
               <span className="text-xs">
                 <StartingPreview />
               </span>
@@ -724,14 +737,14 @@ export function Settings({
               store or by hand, and "Check for updates" there did nothing (the developer, 2026-12-25). */}
           {!isPhone && update && updateActions && (
             <div className="mt-6">
-              <Section title="This app">
+              <Section title={t("This app")}>
                 <UpdateRow status={update} actions={updateActions} />
               </Section>
             </div>
           )}
           {/* Apart from Appearance's rows: its heading sat right under their last line (seen in the window). */}
           <div className="mt-6">
-            <Section title="A problem?">
+            <Section title={t("A problem?")}>
               <CopyReport />
             </Section>
           </div>
@@ -787,22 +800,22 @@ function DayRules(props: {
   // missing still shows, so the list matches the setting.
   const templateChoices = [...new Set([...templates, STARTER, ...(settings?.template ? [settings.template] : [])])].sort();
   return (
-          <Section title="Day">
+          <Section title={t("Day")}>
       {/* Whose rules these are, with several journals in the group; the open one first. */}
       {listed.length > 1 && (
         <label className="mb-4 flex items-center gap-3">
-          <span className="flex-1">Journal</span>
-          <select aria-label="Journal" className="rounded border border-line bg-bg px-2 py-1" value={path} onChange={(e) => setPicked(e.target.value)}>
+          <span className="flex-1">{t("Journal")}</span>
+          <select aria-label={t("Journal")} className="rounded border border-line bg-bg px-2 py-1" value={path} onChange={(e) => setPicked(e.target.value)}>
             {listed.map((k) => (
               <option key={k.path} value={k.path}>
-                {k.path === open ? `${k.name} (in use)` : k.name}
+                {k.path === open ? t("{name} (in use)", { name: k.name }) : k.name}
               </option>
             ))}
           </select>
         </label>
       )}
       <label className="flex items-center gap-3">
-        <span className="flex-1">A new day starts at</span>
+        <span className="flex-1">{t("A new day starts at")}</span>
         <select
           className="rounded border border-line bg-bg px-2 py-1 disabled:opacity-50"
           value={isOpen ? dayStart : (settings?.day_start ?? 0)}
@@ -817,7 +830,9 @@ function DayRules(props: {
         </select>
       </label>
       <p className="mt-1.5 text-xs text-muted">
-        Anything written before this hour goes into the previous day. {isOpen ? "Applied when you close settings; existing" : "Existing"} days are not changed.
+        {isOpen
+          ? t("Anything written before this hour goes into the previous day. Applied when you close settings; existing days are not changed.")
+          : t("Anything written before this hour goes into the previous day. Existing days are not changed.")}
       </p>
       {settings?.warnings.map((w) => (
         <p key={w} className="mt-1.5 text-xs text-danger">
@@ -825,7 +840,7 @@ function DayRules(props: {
         </p>
       ))}
       <label className="mt-4 flex items-center gap-3">
-        <span className="flex-1">The week starts on</span>
+        <span className="flex-1">{t("The week starts on")}</span>
         <select
           className="rounded border border-line bg-bg px-2 py-1 disabled:opacity-50"
           value={settings?.week_start ?? "sunday"}
@@ -834,38 +849,38 @@ function DayRules(props: {
         >
           {WEEKDAYS.map((day) => (
             <option key={day} value={day}>
-              {capitalized(day)}
+              {t(WEEKDAY_NAMES[day])}
             </option>
           ))}
         </select>
       </label>
-      <p className="mt-1.5 text-xs text-muted">For the day list's weeks and the week's plan.</p>
+      <p className="mt-1.5 text-xs text-muted">{t("For the day list's weeks and the week's plan.")}</p>
       {/* The daily template, once a section of its own: with the day's start and the week's, it is how a day is set up (the developer, 2026-11-12). */}
       <label className="mt-4 flex items-center gap-3">
-        <span className="flex-1 shrink-0">New days start with</span>
+        <span className="flex-1 shrink-0">{t("New days start with")}</span>
         <select
           className="min-w-0 max-w-[55%] rounded border border-line bg-bg px-2 py-1 disabled:opacity-50"
           value={settings?.template ?? ""}
           disabled={!settings}
           onChange={(e) => (isOpen ? onTemplate(e.target.value || null) : change("template", e.target.value || null))}
         >
-          <option value="">No template</option>
+          <option value="">{t("No template")}</option>
           {templateChoices.map((name) => (
             <option key={name} value={name}>
-              {name === STARTER && !templates.includes(STARTER) ? `${name} (a starter, created when picked)` : name}
+              {name === STARTER && !templates.includes(STARTER) ? t("{name} (a starter, created when picked)", { name }) : name}
             </option>
           ))}
         </select>
       </label>
       <p className="mt-1.5 text-xs text-muted">
-        The sections each new day opens with. A change applies from the next new day; earlier days keep theirs.
+        {t("The sections each new day opens with. A change applies from the next new day; earlier days keep theirs.")}
         {isPhone
-          ? ` To edit a template, use the desktop app${agentName ? `, or ask ${agentName} to change it` : ""}.`
-          : isOpen && agentName && ` Edit it here, or ask ${agentName} to change it.`}
+          ? " " + (agentName ? t("To edit a template, use the desktop app, or ask {name} to change it.", { name: agentName }) : t("To edit a template, use the desktop app."))
+          : isOpen && agentName && " " + t("Edit it here, or ask {name} to change it.", { name: agentName })}
       </p>
       {settings?.template_problem && (
         <p className="mt-1.5 text-xs text-danger select-text">
-          New days get no sections. {settings.template_problem}
+          {t("New days get no sections.")} {settings.template_problem}
         </p>
       )}
       {/* A phone reads the template picked above and doesn't edit it (the developer, 2026-12-09: view only
@@ -873,12 +888,12 @@ function DayRules(props: {
       {isPhone && isOpen && settings?.template && (
         <div className="mt-3">
           <button className={`${rowAction} text-xs`} onClick={() => settings.template && onEditTemplate(settings.template)}>
-            View template
+            {t("View template")}
           </button>
         </div>
       )}
       {/* A template is edited in the page, which is the open journal's. */}
-      {!isPhone && !isOpen && <p className="mt-3 text-xs text-muted">To edit its templates, open {listed.find((k) => k.path === path)?.name ?? "this journal"}.</p>}
+      {!isPhone && !isOpen && <p className="mt-3 text-xs text-muted">{listed.some((k) => k.path === path) ? t("To edit its templates, open {name}.", { name: listed.find((k) => k.path === path)!.name }) : t("To edit its templates, open this journal.")}</p>}
       {error && <p className="mt-1.5 text-xs text-danger select-text">{error}</p>}
       {!isPhone && isOpen && (
         <TemplateFiles
@@ -905,9 +920,9 @@ function Coming({ words }: { words: string }) {
           <div className="h-full bg-accent transition-[width]" style={{ width: `${(100 * Number(count[1])) / Math.max(1, Number(count[2]))}%` }} />
         </div>
       )}
-      <p className="text-fg">{count ? `${count[1]} of ${count[2]} files` : "Asking the pod for it…"}</p>
+      <p className="text-fg">{count ? t("{n} of {total} files", { n: count[1], total: count[2] }) : t("Asking the pod for it…")}</p>
       <p className="mt-1">
-        It opens when it is ready. You don't have to wait: go back and write, and you are told. Keep Todayd open.
+        {t("It opens when it is ready. You don't have to wait: go back and write, and you are told. Keep Todayd open.")}
       </p>
     </div>
   );
@@ -946,16 +961,16 @@ function JournalLine(props: { name: string; open: boolean; doing?: string; troub
       ) : props.open ? (
         <span className="flex shrink-0 items-center gap-1 text-sm text-accent">
           <Check size={16} />
-          In use
+          {t("In use")}
         </span>
       ) : props.onAdd ? (
         <button className={button} onClick={props.onAdd}>
-          Add to phone
+          {t("Add to phone")}
         </button>
       ) : (
         props.onOpen && (
           <button className={button} onClick={props.onOpen}>
-            Open
+            {t("Open")}
           </button>
         )
       )}
@@ -973,17 +988,17 @@ function JournalRows({ journals, onOpen, onRemove }: { journals: KnownJournal[];
             {k.name}
           </span>
           {k.open ? (
-            <span className="shrink-0 text-xs text-muted">in use</span>
+            <span className="shrink-0 text-xs text-muted">{t("in use")}</span>
           ) : (
             <>
-              {!k.found && <span className="shrink-0 text-xs text-danger">folder not found</span>}
+              {!k.found && <span className="shrink-0 text-xs text-danger">{t("folder not found")}</span>}
               {k.found && (
                 <button className={`${rowAction} text-xs`} onClick={() => onOpen(k.path)}>
-                  Open
+                  {t("Open")}
                 </button>
               )}
               <button className={`${rowAction} text-xs`} onClick={() => onRemove(k.path)}>
-                Remove…
+                {t("Remove…")}
               </button>
             </>
           )}
@@ -1037,13 +1052,13 @@ function TemplateFiles(props: {
     <>
       <div className="mt-3 flex flex-wrap gap-2">
         <button className={button} disabled={props.disabled || !props.active} onClick={() => props.active && props.onEdit(props.active)}>
-          Edit template
+          {t("Edit template")}
         </button>
         <button className={button} disabled={props.disabled} onClick={() => (setForm(startFrom(props.active)), setError(null))}>
-          New template…
+          {t("New template…")}
         </button>
         <button className={button} disabled={props.disabled} onClick={() => void openFolder()}>
-          Open templates folder
+          {t("Open templates folder")}
         </button>
       </div>
       {form && (
@@ -1055,7 +1070,7 @@ function TemplateFiles(props: {
           }}
         >
           <label className="flex items-center gap-3">
-            <span className="w-16 text-muted">Copy of</span>
+            <span className="w-16 text-muted">{t("Copy of")}</span>
             <select
               className="min-w-0 flex-1 rounded border border-line bg-bg px-2 py-1"
               value={form.from}
@@ -1066,11 +1081,11 @@ function TemplateFiles(props: {
                   {name}
                 </option>
               ))}
-              <option value="">the starter template</option>
+              <option value="">{t("the starter template")}</option>
             </select>
           </label>
           <label className="flex items-center gap-3">
-            <span className="w-16 text-muted">Name</span>
+            <span className="w-16 text-muted">{t("Name")}</span>
             <input
               autoFocus
               className="min-w-0 flex-1 rounded border border-line bg-bg px-2 py-1"
@@ -1088,12 +1103,12 @@ function TemplateFiles(props: {
             />
           </label>
           <div className="flex items-center gap-2">
-            <span className="flex-1 text-xs text-muted">Lowercase letters, digits and hyphens. The copy opens for editing.</span>
+            <span className="flex-1 text-xs text-muted">{t("Lowercase letters, digits and hyphens. The copy opens for editing.")}</span>
             <button type="submit" className={button} disabled={!form.name.trim()}>
-              Create
+              {t("Create")}
             </button>
             <button type="button" className={button} onClick={() => setForm(null)}>
-              Cancel
+              {t("Cancel")}
             </button>
           </div>
         </form>
@@ -1125,7 +1140,7 @@ export function RenameField({ name, onName, onClose }: { name: string; onName: (
     >
       <input
         autoFocus
-        aria-label="The journal's name"
+        aria-label={t("The journal's name")}
         className="min-w-0 flex-1 rounded border border-line bg-bg px-2 py-1"
         maxLength={60}
         value={draft}
@@ -1139,10 +1154,10 @@ export function RenameField({ name, onName, onClose }: { name: string; onName: (
         }}
       />
       <button type="submit" className={buttonClass} disabled={!changed}>
-        Save
+        {t("Save")}
       </button>
       <button type="button" className="text-xs text-muted hover:text-fg" onClick={onClose}>
-        Cancel
+        {t("Cancel")}
       </button>
     </form>
   );
@@ -1174,7 +1189,7 @@ function NewJournal({ onSwitchJournal, onCancel }: { onSwitchJournal: Props["onS
         <input
           autoFocus
           className="min-w-0 flex-1 rounded border border-line bg-bg px-2 py-1 max-sm:basis-full"
-          placeholder="The new journal's name"
+          placeholder={t("The new journal's name")}
           maxLength={60}
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -1183,13 +1198,13 @@ function NewJournal({ onSwitchJournal, onCancel }: { onSwitchJournal: Props["onS
           }}
         />
         <button className={buttonClass} disabled={!named} onClick={() => void make()}>
-          Make
+          {t("Make")}
         </button>
         <button className="text-xs text-muted hover:text-fg" onClick={onCancel}>
-          Cancel
+          {t("Cancel")}
         </button>
       </div>
-      <p className="text-xs text-muted">On {isPhone ? "this phone" : "this computer"} only until you put it on a pod.</p>
+      <p className="text-xs text-muted">{t("On {here} only until you put it on a pod.", { here: isPhone ? t("this phone") : t("this computer") })}</p>
       {error && <p className="text-xs text-danger select-text">{error}</p>}
     </div>
   );
@@ -1229,18 +1244,18 @@ export function CopyReport() {
   async function copy() {
     try {
       await navigator.clipboard.writeText(await api.report());
-      setSaid("Copied: paste it in a message to the person who invited you.");
+      setSaid(t("Copied: paste it in a message to the person who invited you."));
     } catch (e) {
-      setSaid(`Couldn't copy it: ${errorText(e)}`);
+      setSaid(t("Couldn't copy it: {why}", { why: errorText(e) }));
     }
   }
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex flex-wrap items-center gap-3">
         <button className={rowAction} onClick={() => void copy()}>
-          Copy a report
+          {t("Copy a report")}
         </button>
-        <span className="text-xs text-muted">{said ?? "The app's version, this device, your pod's name and its sync. Nothing of your journal."}</span>
+        <span className="text-xs text-muted">{said ?? t("The app's version, this device, your pod's name and its sync. Nothing of your journal.")}</span>
       </div>
     </div>
   );
@@ -1260,7 +1275,7 @@ function DaysShown({ value, onChange }: { value: number; onChange: (n: number) =
       type="number"
       min={7}
       max={365}
-      title="7 to 365"
+      title={t("7 to 365")}
       className="w-20 rounded border border-line bg-bg px-2 py-1 text-right tabular-nums"
       value={text}
       onChange={(e) => setText(e.target.value)}
@@ -1300,8 +1315,8 @@ export function City({ value, onChange }: { value: string; onChange: (city: stri
     <span className="flex flex-col items-end gap-1">
       <input
         type="text"
-        aria-label="City"
-        placeholder="None"
+        aria-label={t("City")}
+        placeholder={t("None")}
         maxLength={80}
         autoCapitalize="words"
         autoCorrect="off"
@@ -1405,7 +1420,7 @@ export function DevicePodSection({
   const leaving = useRef<PodJournal[] | null>(null);
   /** This device's journals, for a ticked one's trouble with its sync (offline, couldn't sync). */
   const [known, setKnown] = useState<KnownJournal[]>([]);
-  const here = isPhone ? "this phone" : "this computer";
+  const here = isPhone ? t("this phone") : t("this computer");
 
   const list = () => {
     void api.knownJournals().then(setKnown, () => {});
@@ -1504,7 +1519,7 @@ export function DevicePodSection({
       else if (done.open) onJournalClosed();
       return true;
     } catch (e) {
-      refusal.current = `${journal.name} is still on ${here}: ${errorText(e)}.${isApiError(e) && e.kind === "not_on_pod" && isPhone ? " Remove it from its page in Journals first." : ""}`;
+      refusal.current = t("{name} is still on {here}: {why}.", { name: journal.name, here, why: errorText(e) }) + (isApiError(e) && e.kind === "not_on_pod" && isPhone ? " " + t("Remove it from its page in Journals first.") : "");
       if (isApiError(e) && e.kind === "not_on_pod" && !leftovers) {
         setLeftover((l) => ({ ...l, [journal.id]: e.message }));
       } else fail(journal.id, errorText(e));
@@ -1518,12 +1533,12 @@ export function DevicePodSection({
   /** A tick asks first: it brings the whole journal here, with how much that is when the pod says. */
   async function askTick(journal: PodJournal) {
     const size = await api.podJournalSize(journal.id).catch(() => null);
-    const much = size ? `${size.files === 1 ? "1 file" : `${size.files.toLocaleString()} files`}, ${sizeText(size.bytes)}. ` : "";
+    const much = size ? `${size.files === 1 ? t("1 file") : t("{n} files", { n: size.files.toLocaleString(locale()) })}, ${sizeText(size.bytes)}. ` : "";
     const yes = await ask({
-      title: `Bring ${journal.name} to ${here}?`,
-      message: `${much}Its text comes first, and it is ready then; its photos follow while you use it. It keeps syncing after.`,
-      ok: "Bring it here",
-      cancel: "Cancel",
+      title: t("Bring {name} to {here}?", { name: journal.name, here }),
+      message: `${much}${t("Its text comes first, and it is ready then; its photos follow while you use it. It keeps syncing after.")}`,
+      ok: t("Bring it here"),
+      cancel: t("Cancel"),
     });
     if (yes) await tick(journal);
   }
@@ -1531,10 +1546,12 @@ export function DevicePodSection({
   /** An untick asks first: the folder here is deleted. */
   async function askUntick(journal: PodJournal) {
     const yes = await ask({
-      title: `Remove ${journal.name} from ${here}?`,
-      message: `Its folder here is deleted once the pod has all of it. The pod keeps it, and ${isPhone ? "adding" : "ticking"} it again brings it back.`,
-      ok: "Remove",
-      cancel: "Cancel",
+      title: t("Remove {name} from {here}?", { name: journal.name, here }),
+      message: isPhone
+        ? t("Its folder here is deleted once the pod has all of it. The pod keeps it, and adding it again brings it back.")
+        : t("Its folder here is deleted once the pod has all of it. The pod keeps it, and ticking it again brings it back."),
+      ok: t("Remove"),
+      cancel: t("Cancel"),
     });
     if (yes) await untick(journal);
   }
@@ -1547,7 +1564,7 @@ export function DevicePodSection({
     const all = await list();
     // Unreached, its journals here aren't known, nor whether the pod has all of them.
     if (!all && device && device.journals > 0) {
-      setError(`The pod can't be reached just now, and its journals can leave ${here} only once it has all of them. Try again when it can.`);
+      setError(t("The pod can't be reached just now, and its journals can leave {here} only once it has all of them. Try again when it can.", { here }));
       return null;
     }
     const ticked = (all ?? []).filter((j) => j.ticked);
@@ -1558,11 +1575,11 @@ export function DevicePodSection({
         title: why,
         // What happens, that nothing is lost, and the way to keep a journal here or take it along (the
         // developer, 2026-11-25: "Your local copies stay" said nothing to someone with no copy yet).
-        message:
-          `${one ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`} ${one ? "leaves" : "leave"} ${here} and ${one ? "stays" : "stay"} on the pod. ` +
-          `To keep ${one ? "it" : "them"} here or move ${one ? "it" : "them"} to another pod, cancel and use Journal → Make a local copy… first.`,
-        ok: "Go on",
-        cancel: "Cancel",
+        message: one
+          ? t("{names} leaves {here} and stays on the pod. To keep it here or move it to another pod, cancel and use Journal → Make a local copy… first.", { names: names[0], here })
+          : t("{names} leave {here} and stay on the pod. To keep them here or move them to another pod, cancel and use Journal → Make a local copy… first.", { names: t("{first} and {last}", { first: names.slice(0, -1).join(", "), last: names.at(-1)! }), here }),
+        ok: t("Go on"),
+        cancel: t("Cancel"),
       });
       if (!yes) return null;
     }
@@ -1617,17 +1634,17 @@ export function DevicePodSection({
     const name = device?.name;
     holding.current = { closed: false };
     try {
-      if (!(await untickAll(thenFile ? "Switch pod?" : "Disconnect from this pod?"))) {
-        if (refusal.current) onOutcome?.({ text: `Not disconnected. ${refusal.current}`, bad: true });
+      if (!(await untickAll(thenFile ? t("Switch pod?") : t("Disconnect from this pod?")))) {
+        if (refusal.current) onOutcome?.({ text: `${t("Not disconnected.")} ${refusal.current}`, bad: true });
         return;
       }
       await api.podLeave();
       setPairing(false);
       onDevice(null);
       if (thenFile) await loadFile();
-      else onOutcome?.({ text: `Disconnected from ${name}. Its journals are still on the pod.`, bad: false });
+      else onOutcome?.({ text: t("Disconnected from {name}. Its journals are still on the pod.", { name: String(name) }), bad: false });
     } catch (e) {
-      onOutcome?.({ text: `Not disconnected. ${errorText(e)}`, bad: true });
+      onOutcome?.({ text: `${t("Not disconnected.")} ${errorText(e)}`, bad: true });
     } finally {
       release();
     }
@@ -1636,10 +1653,10 @@ export function DevicePodSection({
   /** A phone's camera on a pod's code: this pod's own again (a new image to trust), or another's to switch to. */
   const scan = (another: boolean) => (
     <ScanButton
-      label="Scan a code"
+      label={t("Scan a code")}
       className={`${rowAction} text-xs`}
       first={async () => {
-        leaving.current = another ? await askUntickAll("Switch pod?") : [];
+        leaving.current = another ? await askUntickAll(t("Switch pod?")) : [];
         return leaving.current !== null;
       }}
       before={async (code) => {
@@ -1674,7 +1691,7 @@ export function DevicePodSection({
         run={async (form) => {
           holding.current = { closed: false };
           try {
-            if (another && !(await untickAll("Switch pod?"))) return;
+            if (another && !(await untickAll(t("Switch pod?")))) return;
             onDevice(await api.podPair(form.address, form.code, form.device));
             setPairing(false);
           } finally {
@@ -1688,19 +1705,19 @@ export function DevicePodSection({
             changes nothing), then it is taken. Why not is said under the form's buttons. */}
         {isPhone && scan(another)}
         <button type="button" className="text-xs text-muted hover:text-fg in-data-connect:hidden" onClick={() => setPairing(false)}>
-          Cancel
+          {t("Cancel")}
         </button>
         {/* The form's rarer ways out, quiet at the line's end. */}
         <span className="ml-auto flex gap-3 text-xs text-muted">
           {!isPhone && (
             // A pod defined by a JSON file, ordinary or private (the developer, 2026-11-20): a quick way in.
             <button type="button" className="hover:text-fg" disabled={loading} onClick={() => void (another ? leave(true) : loadFile())}>
-              {loading ? "Reaching the pod…" : "Load from a file…"}
+              {loading ? t("Reaching the pod…") : t("Load from a file…")}
             </button>
           )}
           {another && (
             <button type="button" className="hover:text-fg" onClick={() => void leave()}>
-              Disconnect…
+              {t("Disconnect…")}
             </button>
           )}
         </span>
@@ -1777,18 +1794,18 @@ export function DevicePodSection({
           {way === "pod" && (
             <EnterForm
               still
-              heading="Or its name and password:"
+              heading={t("Or its name and password:")}
               onEntered={() => {
                 setEntering(false);
                 refreshDevice();
               }}
             />
           )}
-          {way === "address" && pairForm("Connect", <>{codeHint} Then pick the pod's journals you want here, or put one of yours on it.</>, false)}
+          {way === "address" && pairForm(t("Connect"), <>{codeHint} {t("Then pick the pod's journals you want here, or put one of yours on it.")}</>, false)}
           <div className="mt-4">
-            {way !== "pod" && other("I already have a pod", "pod")}
-            {way === "pod" && other("A pod at its own address", "address")}
-            {way !== "code" && other("Join with an invitation", "code")}
+            {way !== "pod" && other(t("I already have a pod"), "pod")}
+            {way === "pod" && other(t("A pod at its own address"), "address")}
+            {way !== "code" && other(t("Join with an invitation"), "code")}
           </div>
         </div>
       );
@@ -1801,10 +1818,10 @@ export function DevicePodSection({
           joining ? (
             <>
               <span className="truncate text-sm font-semibold text-fg">{waiting}</span>
-              <span className="text-xs text-muted">not joined yet</span>
+              <span className="text-xs text-muted">{t("not joined yet")}</span>
             </>
           ) : (
-            <span className="text-sm text-muted">none</span>
+            <span className="text-sm text-muted">{t("none")}</span>
           ),
           joining ? (
             // Gives the pod up: its description goes, and the section is "none" again.
@@ -1821,7 +1838,7 @@ export function DevicePodSection({
                 );
               }}
             >
-              Cancel
+              {t("Cancel")}
             </button>
           ) : (
             !pairing &&
@@ -1838,7 +1855,7 @@ export function DevicePodSection({
                     setInviting(true);
                   }}
                 >
-                  Join with an invitation…
+                  {t("Join with an invitation…")}
                 </button>
                 {/* A pod in use on another device: its name and password, typed (beta-first-start.md, START-3). */}
                 <button
@@ -1849,11 +1866,11 @@ export function DevicePodSection({
                     setEntering(true);
                   }}
                 >
-                  I have a pod…
+                  {t("I have a pod…")}
                 </button>
                 {/* A pod I run myself: rare, so quiet, in the welcome screen's words (START-5). */}
                 <button className="text-xs text-muted hover:text-fg" onClick={() => setPairing(true)}>
-                  A pod at its own address…
+                  {t("A pod at its own address…")}
                 </button>
               </>
             )
@@ -1884,11 +1901,11 @@ export function DevicePodSection({
               }}
             />
             <button className="self-end text-xs text-muted hover:text-fg" onClick={() => setEntering(false)}>
-              Cancel
+              {t("Cancel")}
             </button>
           </div>
         )}
-        {pairing && pairForm("Connect", <>{codeHint} Then pick the pod's journals you want here, or put one of yours on it.</>, false)}
+        {pairing && pairForm(t("Connect"), <>{codeHint} {t("Then pick the pod's journals you want here, or put one of yours on it.")}</>, false)}
         {/* Not beside the form's own Scan a code. */}
         {!pairing && !inviting && !entering && password(false)}
       </Section>
@@ -1904,10 +1921,10 @@ export function DevicePodSection({
         onMove={() => void untick(journal, "move")}
         onDelete={async () => {
           const yes = await ask({
-            title: `Delete them with ${journal.name}?`,
-            message: `${leftover[journal.id]}. Those files are on ${here} only: they are deleted with the folder, for good.`,
-            ok: "Delete",
-            cancel: "Cancel",
+            title: t("Delete them with {name}?", { name: journal.name }),
+            message: `${leftover[journal.id]}. ${t("Those files are on {here} only: they are deleted with the folder, for good.", { here })}`,
+            ok: t("Delete"),
+            cancel: t("Cancel"),
           });
           if (yes) await untick(journal, "delete");
         }}
@@ -1920,14 +1937,14 @@ export function DevicePodSection({
   // The pod's journals, in view: a tick keeps one here (2026-11-20, late: a count with Choose… and Done hid them).
   const ticks = (
     <>
-      {unreached && <p className="mb-1 text-xs text-muted select-text">The pod can't be reached: {unreached}</p>}
-      {journals?.length === 0 && <p className="text-muted">No journals on the pod yet.</p>}
+      {unreached && <p className="mb-1 text-xs text-muted select-text">{t("The pod can't be reached: {why}", { why: unreached })}</p>}
+      {journals?.length === 0 && <p className="text-muted">{t("No journals on the pod yet.")}</p>}
       <div data-pod-journals>
         {journals?.map((journal) => {
           const doing = work[journal.id];
           // Said only when something is wrong: in step is the tick alone.
           const mine = known.find((k) => k.path === journal.path);
-          const trouble = mine?.pod && mine.sync && mine.sync !== "in_step" ? journalWhere(mine).replace(/^On (the|your) pod · /, "") : null;
+          const trouble = mine?.pod && mine.sync && mine.sync !== "in_step" ? journalWhere(mine).replace(/^[^·]* · /, "") : null;
           // Its text is here: it can be opened while its photos follow.
           const photos = doing?.startsWith("photos");
           const coming = doing?.startsWith("bringing");
@@ -1937,13 +1954,13 @@ export function DevicePodSection({
                 <JournalLine
                   name={journal.name}
                   open={journal.path === open}
-                  doing={photos ? undefined : coming ? "adding…" : doing}
+                  doing={photos ? undefined : coming ? t("adding…") : doing}
                   trouble={doing ? null : trouble}
                   onPage={journal.ticked && journal.path ? () => onPage?.(journal.path!) : undefined}
                   onOpen={journal.ticked && journal.path ? () => onOpen(journal.path!) : undefined}
                   onAdd={journal.ticked ? undefined : () => void askTick(journal)}
                 />
-                {photos && <p className="py-1.5 text-xs text-muted">{doing}, coming while you use it</p>}
+                {photos && <p className="py-1.5 text-xs text-muted">{t("{doing}, coming while you use it", { doing: doing ?? "" })}</p>}
                 {coming && <Coming words={doing!} />}
                 {failed[journal.id] && <p className="text-xs text-danger select-text">{failed[journal.id]}</p>}
               </div>
@@ -1965,12 +1982,12 @@ export function DevicePodSection({
                   <span className="truncate">{journal.name}</span>
                   {doing && <span className="shrink-0 text-xs text-muted">{doing}</span>}
                   {!doing && trouble && <span className="shrink-0 text-xs text-danger">{trouble}</span>}
-                  {!doing && journal.path === open && <span className="shrink-0 text-xs text-muted">in use</span>}
+                  {!doing && journal.path === open && <span className="shrink-0 text-xs text-muted">{t("in use")}</span>}
                 </label>
                 {/* The way to it from here too, as a local journal's row has. */}
                 {!doing && journal.ticked && journal.path && journal.path !== open && (
                   <button className={`${rowAction} shrink-0 text-xs`} onClick={() => onOpen(journal.path!)}>
-                    Open
+                    {t("Open")}
                   </button>
                 )}
               </div>
@@ -1982,10 +1999,10 @@ export function DevicePodSection({
       </div>
       {movedTo && (
         <p className="mt-1 text-xs text-muted select-text">
-          The files the pod hadn't got are in {movedTo}.{" "}
+          {t("The files the pod hadn't got are in {where}.", { where: movedTo })}{" "}
           {!isPhone && (
             <button className="underline hover:text-fg" onClick={() => void api.podShowFolder(movedTo)}>
-              Show them
+              {t("Show them")}
             </button>
           )}
         </p>
@@ -1999,16 +2016,15 @@ export function DevicePodSection({
     <Section
       title="Pod"
       heading={heading(
-        <span className="truncate text-sm font-semibold text-fg select-text" title={`${device.address}${device.private ? ", a private pod" : ""}, where ${here} is ${device.device}`}>
+        <span className="truncate text-sm font-semibold text-fg select-text" title={device.private ? t("{address}, a private pod, where {here} is {device}", { address: device.address, here, device: device.device }) : t("{address}, where {here} is {device}", { address: device.address, here, device: device.device })}>
           {device.name}
         </span>,
       )}
     >
-      {isPhone && <p className="mb-3 text-sm text-muted">Keeps your journals the same on all your devices, and runs the agent.</p>}
+      {isPhone && <p className="mb-3 text-sm text-muted">{t("Keeps your journals the same on all your devices, and runs the agent.")}</p>}
       {device.insecure && (
         <p className="mb-2 text-xs text-danger">
-          This address is plain HTTP on a private network: safe inside Tailscale or WireGuard; on a shared Wi-Fi others
-          could read the token. An https:// address avoids it.
+          {t("This address is plain HTTP on a private network: safe inside Tailscale or WireGuard; on a shared Wi-Fi others could read the token. An https:// address avoids it.")}
         </p>
       )}
       {joined && <JoinedNote joined={joined} putUp={putUp} />}
@@ -2016,13 +2032,13 @@ export function DevicePodSection({
           the first things on the page, and their panels stacked over the open list). One panel at a time: a
           code or the pod's form shuts the password's form, and its forms shut them. The folded row's words are
           kept to what fits a phone's width, and go while it is open. */}
-      <Fold id="manage-pod" title="Manage pod" summary={managing ? "" : device.hosted ? "Add a device" : device.private ? "Add a device · Password" : "Add a device · Switch pod"} open={managing} onToggle={() => setManaging(!managing)}>
+      <Fold id="manage-pod" title={t("Manage pod")} summary={managing ? "" : device.hosted ? t("Add a device") : device.private ? t("Add a device · Password") : t("Add a device · Switch pod")} open={managing} onToggle={() => setManaging(!managing)}>
         {/* One line of buttons, the password's among them, and under it the one thing open (the developer's
             screenshot, 2026-11-20 22:12, "needs ui clean up": the folded row's words repeated the buttons under
             it, and the password had a row of its own, its name wrapped onto a second line). */}
         <div className="mt-1 flex flex-wrap items-start gap-2">
           <button className={`${rowAction} text-xs`} onClick={addDevice}>
-            Add a device…
+            {t("Add a device…")}
           </button>
           {/* A hosted pod has no Switch pod… form, where a phone's camera was: its code is scanned again from here
               when the pod has a new image (the developer, 2026-12-01: the button was gone from the phone). */}
@@ -2030,7 +2046,7 @@ export function DevicePodSection({
           {device.hosted ? (
             // A hosted pod isn't switched for one at an address and a code (beta-first-start.md, START-5): only left.
             <button className={`${rowAction} text-xs`} onClick={() => void leave()}>
-              Disconnect…
+              {t("Disconnect…")}
             </button>
           ) : (
             <button
@@ -2041,7 +2057,7 @@ export function DevicePodSection({
                 setPairing(true);
               }}
             >
-              Switch pod…
+              {t("Switch pod…")}
             </button>
           )}
           {device.private ? password(true) : device.journals === 0 && password(true)}
@@ -2056,8 +2072,10 @@ export function DevicePodSection({
         )}
         {pairing &&
           pairForm(
-            "Switch",
-            `${isPhone ? "Scan the new pod's code on a device that has it, or get a code there to enter" : "Get a code on a device that has the new pod"} (settings, Manage pod, Add a device…). The journals of ${device.name} leave ${here} first: make a local copy of any to take along.`,
+            t("Switch"),
+            isPhone
+              ? t("Scan the new pod's code on a device that has it, or get a code there to enter (settings, Manage pod, Add a device…). The journals of {name} leave {here} first: make a local copy of any to take along.", { name: device.name, here })
+              : t("Get a code on a device that has the new pod (settings, Manage pod, Add a device…). The journals of {name} leave {here} first: make a local copy of any to take along.", { name: device.name, here }),
             true,
           )}
       </Fold>
@@ -2067,7 +2085,7 @@ export function DevicePodSection({
     </Section>
     </div>
     <div data-pane="pod-journals" className={!show ? "mt-6" : show === "journals" ? "" : "hidden"}>
-      <Section title="Journals" heading={isPhone && "On your pod"}>
+      <Section title={t("Journals")} heading={isPhone && t("On your pod")}>
         {ticks}
       </Section>
     </div>
@@ -2075,7 +2093,7 @@ export function DevicePodSection({
     {paged && show === "journal" && (
       <div className="text-xs" data-pod-journal-remove>
         <button className={`${rowAction} mt-2`} disabled={!!work[paged.id]} onClick={() => void askUntick(paged)}>
-          {work[paged.id] ?? `Remove from ${here}…`}
+          {work[paged.id] ?? t("Remove from {here}…", { here })}
         </button>
         {failed[paged.id] && <p className="mt-1 text-danger select-text">{failed[paged.id]}</p>}
         {leftoversOf(paged)}
@@ -2101,12 +2119,13 @@ export function LeftoverFolders() {
     if (!found) return;
     const n = found.folders.length;
     const yes = await ask({
-      title: `Delete ${n === 1 ? "1 folder" : `${n} folders`} no journal uses?`,
+      title: n === 1 ? t("Delete 1 folder no journal uses?") : t("Delete {n} folders no journal uses?", { n }),
       message:
-        `${found.folders.join(", ")}. ${n === 1 ? "It is" : "They are"} on this phone only, where nothing else can reach ${n === 1 ? "it" : "them"}: ` +
-        `${sizeText(found.bytes)}, deleted for good.`,
-      ok: "Delete",
-      cancel: "Cancel",
+        n === 1
+          ? t("{folders}. It is on this phone only, where nothing else can reach it: {size}, deleted for good.", { folders: found.folders.join(", "), size: sizeText(found.bytes) })
+          : t("{folders}. They are on this phone only, where nothing else can reach them: {size}, deleted for good.", { folders: found.folders.join(", "), size: sizeText(found.bytes) }),
+      ok: t("Delete"),
+      cancel: t("Cancel"),
     });
     if (!yes) return;
     setError(null);
@@ -2122,9 +2141,9 @@ export function LeftoverFolders() {
   const n = found.folders.length;
   return (
     <p className="mt-2 text-xs text-muted" data-leftover-folders>
-      {n === 1 ? "1 folder" : `${n} folders`} no journal uses, {sizeText(found.bytes)} ·{" "}
+      {n === 1 ? t("1 folder no journal uses, {size}", { size: sizeText(found.bytes) }) : t("{n} folders no journal uses, {size}", { n, size: sizeText(found.bytes) })} ·{" "}
       <button className="hover:text-fg" onClick={() => void remove()}>
-        Delete…
+        {t("Delete…")}
       </button>
       {error && <span className="block text-danger select-text">{error}</span>}
     </p>
@@ -2155,19 +2174,19 @@ function Leftovers({ said, onMove, onDelete, onShow, onCancel }: { said: string;
       <p className="text-fg select-text">{said}.</p>
       <div className="mt-1 flex flex-wrap gap-3 text-muted">
         <button className="hover:text-fg" onClick={onMove}>
-          Move them out and remove
+          {t("Move them out and remove")}
         </button>
         <button className="hover:text-fg" onClick={onDelete}>
-          Delete them too
+          {t("Delete them too")}
         </button>
         {!isPhone && (
           <button className="hover:text-fg" onClick={onShow}>
-            Show them…
+            {t("Show them…")}
           </button>
         )}
         {/* Keeps the journal here as it is. */}
         <button className="hover:text-fg" onClick={onCancel}>
-          Cancel
+          {t("Cancel")}
         </button>
       </div>
     </div>
@@ -2228,7 +2247,7 @@ export function JournalSync({
   const [pairing, setPairing] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const here = isPhone ? "this phone" : "this computer";
+  const here = isPhone ? t("this phone") : t("this computer");
 
   async function put() {
     setBusy("put");
@@ -2248,10 +2267,10 @@ export function JournalSync({
   /** Make a local copy…, asked first, then said plainly with a way to open it (the developer, 2026-11-20: it ran with no word). */
   async function copy() {
     const yes = await ask({
-      title: `Make a local copy of ${name}?`,
-      message: `A new journal on ${here} only, "${name} - copy", beside the one on the pod. This one stays on the pod and keeps syncing.`,
-      ok: "Make a copy",
-      cancel: "Cancel",
+      title: t("Make a local copy of {name}?", { name }),
+      message: t(`A new journal on {here} only, "{name} - copy", beside the one on the pod. This one stays on the pod and keeps syncing.`, { here, name }),
+      ok: t("Make a copy"),
+      cancel: t("Cancel"),
     });
     if (!yes) return;
     setBusy("copy");
@@ -2284,7 +2303,7 @@ export function JournalSync({
   // copied (the developer, 2026-11-20: Remove from this computer… could be pressed while it was put on the pod).
   const rename = onRename && (
     <button className={rowAction} disabled={busy !== null} onClick={onRename}>
-      Rename…
+      {t("Rename…")}
     </button>
   );
 
@@ -2297,19 +2316,19 @@ export function JournalSync({
             {rename}
             {device && (
               <button className={rowAction} disabled={busy !== null} onClick={() => void put()}>
-                {busy === "put" ? "Putting it on the pod…" : "Put on the pod"}
+                {busy === "put" ? t("Putting it on the pod…") : t("Put on the pod")}
               </button>
             )}
             {/* Counted beside the button: a whole journal goes up, and may take minutes. */}
             {sending && (
               <span className="text-muted" data-sending>
-                {sending}. If the app is closed it stops, and goes on from there when it is open again.
+                {sending}. {t("If the app is closed it stops, and goes on from there when it is open again.")}
               </span>
             )}
             {/* Only a local journal, whose folder is its only copy (PJ-9): a pod journal is unticked under Pod. */}
             {onRemove && (
               <button className={rowAction} disabled={busy !== null} onClick={onRemove}>
-                Remove from {here}…
+                {t("Remove from {here}…", { here })}
               </button>
             )}
           </div>
@@ -2325,16 +2344,22 @@ export function JournalSync({
   // Said only when something is wrong (the developer, 2026-11-20: "synced 22:01" told nothing, a journal on
   // the pod is expected to be in step). A press on it syncs now.
   // No room to start a private pod just now (`full`, pod.rs) isn't a pod out of reach: the app keeps asking.
-  const since = status.reached ? `, last synced ${shortTime(status.reached)}` : "";
-  const trouble = status.refused ? "its access was removed" : offline ? (status.full ? `the service is full just now${since}` : `can't be reached${since}`) : null;
+  const reached = status.reached ? shortTime(status.reached) : null;
+  const trouble = status.refused
+    ? t("its access was removed")
+    : !offline
+      ? null
+      : status.full
+        ? reached ? t("the service is full just now, last synced {time}", { time: reached }) : t("the service is full just now")
+        : reached ? t("can't be reached, last synced {time}", { time: reached }) : t("can't be reached");
   return (
     <>
       {trouble && (
         <Row
-          label="Sync"
+          label={t("Sync")}
           value={
-            <button className="text-left text-danger hover:text-fg" title="Sync now" disabled={syncing || status.refused} onClick={() => void sync()}>
-              {syncing ? "syncing…" : trouble}
+            <button className="text-left text-danger hover:text-fg" title={t("Sync now")} disabled={syncing || status.refused} onClick={() => void sync()}>
+              {syncing ? t("syncing…") : trouble}
             </button>
           }
         />
@@ -2342,19 +2367,20 @@ export function JournalSync({
       <div className="mt-1 flex flex-col gap-1 first:mt-0 empty:hidden">
         {copied && (
           <p className="text-xs text-fg select-text" data-copied>
-            <span title={copied.path}>Made a copy: {copied.name}, on {here} only.</span>{" "}
+            <span title={copied.path}>{t("Made a copy: {name}, on {here} only.", { name: copied.name, here })}</span>{" "}
             <button className="text-accent hover:underline" onClick={() => onOpen(copied.path)}>
-              Open it
+              {t("Open it")}
             </button>
           </p>
         )}
         {stayHere.length > 0 && (
           <p className="text-xs text-muted" title={stayHere.slice(0, 20).join("\n")}>
-            {stayHere.length === 1 ? "1 file here doesn't" : `${stayHere.length} files here don't`} sync: only days, notes and
-            attachments do, so {stayHere.length === 1 ? "it stays" : "they stay"} on {here} only.{" "}
+            {stayHere.length === 1
+              ? t("1 file here doesn't sync: only days, notes and attachments do, so it stays on {here} only.", { here })
+              : t("{n} files here don't sync: only days, notes and attachments do, so they stay on {here} only.", { n: stayHere.length, here })}{" "}
             {!isPhone && (
               <button className="underline hover:text-fg" onClick={() => void api.podShowFolder(root)}>
-                Show them
+                {t("Show them")}
               </button>
             )}
           </p>
@@ -2363,13 +2389,12 @@ export function JournalSync({
         {status.refused && !status.private && (
           <div className="mt-1 flex flex-col gap-2 rounded border border-line p-3">
             <p className="text-danger">
-              {capitalized(here)}'s access to the pod was removed, so this journal doesn't sync. Its files here are as
-              they were. A code from a device that has the journal brings it back.
+              {t("{here}'s access to the pod was removed, so this journal doesn't sync. Its files here are as they were. A code from a device that has the journal brings it back.", { here: capitalized(here) })}
             </p>
             {pairing ? (
               <PairForm
                 address={status.address}
-                action="Connect"
+                action={t("Connect")}
                 run={async (form) => {
                   onStatus(await onSync(() => api.podConnect(form)));
                   setPairing(false);
@@ -2378,7 +2403,7 @@ export function JournalSync({
             ) : (
               <div>
                 <button className={buttonClass} onClick={() => setPairing(true)}>
-                  Enter a code…
+                  {t("Enter a code…")}
                 </button>
               </div>
             )}
@@ -2391,7 +2416,7 @@ export function JournalSync({
       <div className={actionLine}>
         {rename}
         <button className={rowAction} disabled={busy !== null} onClick={() => void copy()}>
-          {busy === "copy" ? "Copying…" : "Make a local copy…"}
+          {busy === "copy" ? t("Copying…") : t("Make a local copy…")}
         </button>
       </div>
     </>
@@ -2407,14 +2432,14 @@ export function JournalSync({
 function SyncProblems({ status }: { status: PodStatus }) {
   const last = status.last;
   const lines: { text: string; danger?: boolean }[] = [];
-  if (last?.error && !status.refused) lines.push({ text: `The last sync stopped: ${last.error}`, danger: true });
+  if (last?.error && !status.refused) lines.push({ text: t("The last sync stopped: {error}", { error: last.error }), danger: true });
   if (last && last.overwritten.length > 0)
     lines.push({
-      text: `Changed here and on the pod, so the pod's copy was taken: ${last.overwritten.join(", ")}. The copies from here are in ${last.backup}.`,
+      text: t("Changed here and on the pod, so the pod's copy was taken: {files}. The copies from here are in {backup}.", { files: last.overwritten.join(", "), backup: String(last.backup) }),
     });
-  for (const h of last?.held ?? []) lines.push({ text: `Not synced: ${h.path}. ${h.reason}.` });
+  for (const h of last?.held ?? []) lines.push({ text: t("Not synced: {path}. {reason}.", { path: h.path, reason: h.reason }) });
   for (const r of status.secrets_replaced)
-    lines.push({ text: `${r.label}: this device now has the value saved on ${r.by}, which the pod kept. Save it again in Tools to use another.` });
+    lines.push({ text: t("{label}: this device now has the value saved on {by}, which the pod kept. Save it again in Tools to use another.", { label: r.label, by: r.by }) });
   if (lines.length === 0) return null;
   return (
     <ul className="flex flex-col gap-1 text-xs select-text">

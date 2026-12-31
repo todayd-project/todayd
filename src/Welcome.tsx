@@ -15,6 +15,7 @@ import { ArrowLeft, BookOpen, Cloud } from "lucide-react";
 import type { Joined, KnownJournal, PodJournal } from "./api";
 import { GetJournal, journalWhere } from "./Pairing";
 import { JoinForm, JoinedNote } from "./PrivatePassword";
+import { t } from "./i18n";
 
 /**
  * `known`: the journals this device knows, to open one; `choose`: the ways
@@ -67,10 +68,10 @@ export function Welcome({
               void onJoined(joined).finally(() => setOpening(false));
             }}
           >
-            {opening ? "Opening…" : `Open ${FIRST_JOURNAL}`}
+            {opening ? t("Opening…") : t("Open {name}", { name: FIRST_JOURNAL })}
           </button>
           {/* A new pod's first start takes up to a minute (55 s on a phone): said while it does. */}
-          {opening && <p className="self-center text-xs text-muted">Your pod is starting: the first time takes up to a minute.</p>}
+          {opening && <p className="self-center text-xs text-muted">{t("Your pod is starting: the first time takes up to a minute.")}</p>}
         </div>
       ) : step === "join" ? (
         <div className="w-full max-w-md">
@@ -80,7 +81,7 @@ export function Welcome({
         <GetJournal onOpen={onPodJournal} onBack={() => onStep("choose")} />
       ) : step === "known" ? (
         <>
-          <p className="text-muted">Which journal do you want to open?</p>
+          <p className="text-muted">{t("Which journal do you want to open?")}</p>
           <div className="flex w-80 max-w-full flex-col gap-1 rounded border border-line bg-panel p-1">
             {known.map((k) => (
               <button key={k.path} title={k.path} className="flex flex-col rounded px-3 py-1.5 text-left hover:bg-hover" onClick={() => onKnown(k)}>
@@ -90,31 +91,31 @@ export function Welcome({
             ))}
           </div>
           <button className="text-xs text-muted hover:text-fg" onClick={() => onStep("choose")}>
-            Another journal…
+            {t("Another journal…")}
           </button>
         </>
       ) : (
         <>
           {/* Two ways to start, as important as each other (the developer, 2026-11-30): the same size, one line each. */}
           <div className="flex w-64 max-w-full flex-col gap-4">
-            <Way label="Start writing" icon={<BookOpen size={16} />} line="Your journal, on this device." onClick={onStart} />
+            <Way label={t("Start writing")} icon={<BookOpen size={16} />} line={t("Your journal, on this device.")} onClick={onStart} />
             <Way
               accent
-              label="I have an invitation"
+              label={t("I have an invitation")}
               icon={<Cloud size={16} />}
-              line="Adds sync between your devices and an AI assistant."
+              line={t("Adds sync between your devices and an AI assistant.")}
               onClick={() => onStep("join")}
             />
           </div>
           {/* A step down: it follows one of the two above, done on another device. A button, not text, which read as a statement (2026-11-21). */}
           <button className="mt-2 rounded bg-hover px-3 py-1 text-xs text-muted hover:bg-line hover:text-fg" onClick={() => onStep("pod")}>
-            I use Todayd on another device
+            {t("I use Todayd on another device")}
           </button>
           {/* No "Import a folder…" here (the developer, 2026-11-30: four choices were too many): it is in settings' Journal menu. */}
           {known.length > 0 && (
             <button className="text-xs text-muted hover:text-fg" onClick={() => onStep("known")}>
               <ArrowLeft size={12} className="mr-1 inline" />
-              Back to my journals
+              {t("Back to my journals")}
             </button>
           )}
         </>

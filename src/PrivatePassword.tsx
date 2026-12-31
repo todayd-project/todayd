@@ -25,10 +25,9 @@ import { Row, rowAction } from "./SettingsRow";
 import { api, isApiError, type CodeFor, type DeviceCode as DeviceCodeInfo, type Joined, type PrivatePodStatus } from "./api";
 import { isPhone } from "./device";
 import { buttonClass, errorText, fieldInPage } from "./Pairing";
+import { msg, t, tc, tr } from "./i18n";
 
 type Mode = "setup" | "convert" | "replace" | "join";
-
-const thisDevice = isPhone ? "this phone" : "this computer";
 
 /**
  * A field the password manager reads but nobody sees: the entry's name, and
@@ -97,7 +96,7 @@ export function PrivatePassword({
     void load();
     onChanged?.();
   };
-  const scanned = () => finished("The code was taken: this phone is in.");
+  const scanned = () => finished(t("The code was taken: this phone is in."));
 
   if (!status) {
     if (!isPhone || !loaded) return null;
@@ -106,52 +105,53 @@ export function PrivatePassword({
     if (!compact)
       return (
         <div className="flex flex-col gap-2">
-          <ScanButton label="Scan its code" onDone={scanned} />
-          <p className="text-xs text-muted">The code is on your other device: Settings, Manage pod, Add a device.</p>
+          <ScanButton label={t("Scan its code")} onDone={scanned} />
+          <p className="text-xs text-muted">{t("The code is on your other device: Settings, Manage pod, Add a device.")}</p>
         </div>
       );
     // A phone on another kind of pod: the way to a private one, a button beside Manage pod's others.
-    return <ScanButton label="Scan a pod's code" className={`${rowAction} text-xs`} onDone={scanned} />;
+    return <ScanButton label={t("Scan a pod's code")} className={`${rowAction} text-xs`} onDone={scanned} />;
   }
   const name = `todayd: ${status.pod}`;
   const row = (value: ReactNode, actions?: ReactNode, under?: ReactNode) => {
     const whole = (
-      <Row label="Password" value={value} actions={actions}>
+      <Row label={t("Password")} value={value} actions={actions}>
         {under}
       </Row>
     );
     return compact ? <div className="basis-full">{whole}</div> : whole;
   };
 
-  if (mode === "type") return row(null, null, <TypeForm name={name} onCancel={() => setMode(null)} onDone={() => finished("The password opened the private pod.")} />);
+  if (mode === "type") return row(null, null, <TypeForm name={name} onCancel={() => setMode(null)} onDone={() => finished(t("The password opened the private pod."))} />);
   if (mode) return row(null, null, <SetForm mode={mode} name={name} onCancel={() => setMode(null)} onDone={(generation) => finished(doneText(mode, name, generation))} />);
 
   if (status.password && status.refused) {
     // Replacing it on another device removed this one: the new password is
     // all it takes to come back.
     return row(
-      <span className="text-danger">replaced on another device</span>,
+      <span className="text-danger">{t("replaced on another device")}</span>,
       <>
         <button className={rowAction} onClick={() => setMode("type")}>
-          Enter the new password
+          {t("Enter the new password")}
         </button>
-        {isPhone && <ScanButton label="Scan the new code" className={rowAction} onDone={scanned} />}
+        {isPhone && <ScanButton label={t("Scan the new code")} className={rowAction} onDone={scanned} />}
       </>,
       <p className="text-xs text-muted">
-        The password on {thisDevice} no longer opens the private pod: it was replaced on another device. Enter the new
-        one, and {thisDevice} is back.
+        {isPhone
+          ? t("The password on this phone no longer opens the private pod: it was replaced on another device. Enter the new one, and this phone is back.")
+          : t("The password on this computer no longer opens the private pod: it was replaced on another device. Enter the new one, and this computer is back.")}
       </p>,
     );
   }
   if (status.password) {
     if (needed) return null;
     // A hosted pod's password can't be replaced yet (beta-accounts.md, Q2).
-    if (status.hosted) return compact ? null : row(<span className="block text-muted select-text [overflow-wrap:anywhere]">saved as <span className="font-mono">{name}</span></span>);
+    if (status.hosted) return compact ? null : row(<span className="block text-muted select-text [overflow-wrap:anywhere]">{tr("saved as {name}", { name: <span className="font-mono">{name}</span> })}</span>);
     if (compact)
       return (
         <>
-          <button className={`${rowAction} text-xs`} title={`Saved as ${name}`} onClick={() => setMode("replace")}>
-            Replace password…
+          <button className={`${rowAction} text-xs`} title={t("Saved as {name}", { name })} onClick={() => setMode("replace")}>
+            {t("Replace password…")}
           </button>
           {done && <p className="basis-full text-xs text-muted select-text">{done}</p>}
         </>
@@ -159,21 +159,21 @@ export function PrivatePassword({
     return row(
       // Wrapped, not cut: in Manage pod on a phone the pod's name was the part cut off.
       <span className="block text-muted select-text [overflow-wrap:anywhere]">
-        saved as <span className="font-mono">{name}</span>
+        {tr("saved as {name}", { name: <span className="font-mono">{name}</span> })}
       </span>,
       <button className={rowAction} onClick={() => setMode("replace")}>
-        Replace…
+        {t("Replace…")}
       </button>,
       done && <p className="text-xs text-muted select-text">{done}</p>,
     );
   }
   if (status.key) {
     return row(
-      <span className="text-muted">none yet</span>,
+      <span className="text-muted">{t("none yet")}</span>,
       <button className={rowAction} onClick={() => setMode("convert")}>
-        Make a password…
+        {t("Make a password…")}
       </button>,
-      <p className="text-xs text-muted">Make a password for the private pod: one secret for all your devices. Its journals stay as they are.</p>,
+      <p className="text-xs text-muted">{t("Make a password for the private pod: one secret for all your devices. Its journals stay as they are.")}</p>,
     );
   }
   return <Needed onMake={() => setMode("setup")} onEnter={() => setMode("type")} onScanned={scanned} row={row} />;
@@ -194,41 +194,41 @@ function Needed({ onMake, onEnter, onScanned, row }: { onMake: () => void; onEnt
   };
   useEffect(ask, []);
 
-  if (has === null) return row(<span className="text-muted">asking the pod…</span>);
+  if (has === null) return row(<span className="text-muted">{t("asking the pod…")}</span>);
   if (typeof has === "string")
     return row(
-      <span className="text-danger">needed</span>,
+      <span className="text-danger">{t("needed")}</span>,
       <button className={rowAction} onClick={ask}>
-        Try again
+        {t("Try again")}
       </button>,
-      <p className="text-xs text-danger select-text">The pod couldn't be asked whether it has a password: {has}</p>,
+      <p className="text-xs text-danger select-text">{t("The pod couldn't be asked whether it has a password: {why}", { why: has })}</p>,
     );
   return row(
-    <span className="text-danger">needed</span>,
+    <span className="text-danger">{t("needed")}</span>,
     has ? (
       <>
         <button className={rowAction} onClick={onEnter}>
-          Enter its password…
+          {t("Enter its password…")}
         </button>
-        {isPhone && <ScanButton label="Scan its code" className={rowAction} onDone={onScanned} />}
+        {isPhone && <ScanButton label={t("Scan its code")} className={rowAction} onDone={onScanned} />}
       </>
     ) : (
       <button className={rowAction} onClick={onMake}>
-        Make a password…
+        {t("Make a password…")}
       </button>
     ),
     <p className="text-xs text-muted">
       {has
-        ? "This pod has a password: enter it to join. It is where you saved it when the pod was set up."
-        : "A new pod: make its password to join, and keep a copy of it."}
+        ? t("This pod has a password: enter it to join. It is where you saved it when the pod was set up.")
+        : t("A new pod: make its password to join, and keep a copy of it.")}
     </p>,
   );
 }
 
 function doneText(mode: Mode, name: string, generation: number) {
   if (mode === "replace")
-    return `The password is replaced (the pod's keyring ${generation}). Every other device needs the new password now, and the old one opens nothing. Now delete the old entry ${name}, and rename ${name} (new) to it.`;
-  return `The private pod opens with your password now, saved as ${name}.`;
+    return t("The password is replaced (the pod's keyring {generation}). Every other device needs the new password now, and the old one opens nothing. Now delete the old entry {name}, and rename {name} (new) to it.", { generation, name });
+  return t("The private pod opens with your password now, saved as {name}.", { name });
 }
 
 /**
@@ -247,7 +247,7 @@ export function JoinForm({ onCancel, onJoined }: { onCancel: () => void; onJoine
  * name and its password, as they were saved when the pod was made. It
  * becomes this device's pod, or says why not and keeps nothing.
  */
-export function EnterForm({ onEntered, heading = "Your pod's name and its password:", still }: { onEntered: () => void; heading?: string; /** Not the screen's first way in: the focus (and a phone's keyboard) isn't taken. */ still?: boolean }) {
+export function EnterForm({ onEntered, heading = t("Your pod's name and its password:"), still }: { onEntered: () => void; heading?: string; /** Not the screen's first way in: the focus (and a phone's keyboard) isn't taken. */ still?: boolean }) {
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -290,11 +290,11 @@ export function EnterForm({ onEntered, heading = "Your pod's name and its passwo
       />
       {/* What a password manager files the entry under, so it offers the pod's. */}
       <input type="text" name="username" autoComplete="username" value={`todayd: ${name.trim().toLowerCase()}`} readOnly tabIndex={-1} className={unseen} />
-      <PasswordField name="current-password" value={password} onChange={setPassword} placeholder="Its password" still />
-      <p className="text-xs text-muted">Both are where you saved them when you joined.</p>
+      <PasswordField name="current-password" value={password} onChange={setPassword} placeholder={t("Its password")} still />
+      <p className="text-xs text-muted">{t("Both are where you saved them when you joined.")}</p>
       {error && <p className="text-xs text-danger select-text">{error}</p>}
       <button type="submit" className={`self-start ${buttonClass}`} disabled={busy || !name.trim() || !password}>
-        {busy ? "Opening…" : "Open"}
+        {busy ? t("Opening…") : t("Open")}
       </button>
     </form>
   );
@@ -308,17 +308,17 @@ export type PutUp = { name: string; run: () => Promise<void> };
  * (beta-first-start.md, START-8): short points only, the rest on the page.
  */
 export const PROMISE = [
-  "Only your password opens your journal. Todayd can't read it, and can't reset it.",
-  "What you ask the AI assistant goes to its provider, which may keep it for a while.",
+  msg("Only your password opens your journal. Todayd can't read it, and can't reset it."),
+  msg("What you ask the AI assistant goes to its provider, which may keep it for a while."),
 ];
 /**
  * The details, folded under the points until asked for (the developer's first-start try, 2026-12-01: the page
  * they were to link to isn't there). The same facts as Ada's tour's last step (core/guides/tour.md).
  */
 export const PROMISE_DETAILS = [
-  "Your journal is encrypted with a key made from your password. The password never leaves your devices.",
-  "Your pod is sealed: no one at Todayd can look inside. Your devices check this before sending it anything.",
-  "To answer you, the AI assistant sends your question, and the parts of your journal it reads, to its provider.",
+  msg("Your journal is encrypted with a key made from your password. The password never leaves your devices."),
+  msg("Your pod is sealed: no one at Todayd can look inside. Your devices check this before sending it anything."),
+  msg("To answer you, the AI assistant sends your question, and the parts of your journal it reads, to its provider."),
 ];
 
 /**
@@ -355,7 +355,7 @@ export function CopyText({ text }: { text: string }) {
         )
       }
     >
-      {copied === null ? "Copy" : copied ? "Copied" : "Select it to copy"}
+      {copied === null ? t("Copy") : copied ? t("Copied") : t("Select it to copy")}
     </button>
   );
 }
@@ -366,15 +366,15 @@ export function JoinedNote({ joined, first, putUp }: { joined: Joined; first?: b
   return (
     <div className="mt-2 flex flex-col gap-1.5 rounded border border-line p-3">
       <p className="flex flex-wrap items-baseline gap-x-3">
-        <span>
-          Your pod is <span className="font-mono text-accent select-all">{joined.pod}</span>.
-        </span>
+        <span>{tr("Your pod is {pod}.", { pod: <span className="font-mono text-accent select-all">{joined.pod}</span> })}</span>
         <CopyText text={joined.pod} />
       </p>
       <p className="text-xs text-muted">
-        Rename the entry <span className="font-mono">{JOIN_ENTRY}</span> in your password manager to{" "}
-        <span className="font-mono select-all">todayd: {joined.pod}</span> <CopyText text={`todayd: ${joined.pod}`} />. The name
-        and the password are what open it on another device.
+        {tr("Rename the entry {entry} in your password manager to {name} {copy}. The name and the password are what open it on another device.", {
+          entry: <span className="font-mono">{JOIN_ENTRY}</span>,
+          name: <span className="font-mono select-all">todayd: {joined.pod}</span>,
+          copy: <CopyText text={`todayd: ${joined.pod}`} />,
+        })}
       </p>
       {joined.opened ? (
         // At the first start its first journal is made on it by the button under this note (Welcome.tsx).
@@ -390,16 +390,16 @@ export function JoinedNote({ joined, first, putUp }: { joined: Joined; first?: b
                 putUp.run().catch((e) => setError(errorText(e))).finally(() => setPutting(false));
               }}
             >
-              {putting ? "Putting it on the pod…" : `Put ${putUp.name} on it`}
+              {putting ? t("Putting it on the pod…") : t("Put {name} on it", { name: putUp.name })}
             </button>
             {error && <span className="text-xs text-danger select-text">{error}</span>}
           </div>
         ) : (
-          !first && <p className="text-xs text-muted">Put a journal on it from the Journal menu, or make a new one there.</p>
+          !first && <p className="text-xs text-muted">{t("Put a journal on it from the Journal menu, or make a new one there.")}</p>
         )
       ) : (
         <p className="text-xs text-danger select-text">
-          It didn't open yet: {joined.why}. The account is made and the password kept here: it opens by itself once it can.
+          {t("It didn't open yet: {why}. The account is made and the password kept here: it opens by itself once it can.", { why: joined.why ?? "" })}
         </p>
       )}
     </div>
@@ -461,7 +461,7 @@ function SetForm({
     setError(null);
     try {
       if (await api.privatePodIsCurrent(current)) setStep("choose");
-      else setError("That isn't the current password.");
+      else setError(t("That isn't the current password."));
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -472,7 +472,7 @@ function SetForm({
   async function chosen() {
     setError(null);
     if (mode === "replace" && password.normalize("NFC") === current.normalize("NFC")) {
-      setProblems(["That's the current password: choose another"]);
+      setProblems([t("That's the current password: choose another")]);
       return;
     }
     if (own) {
@@ -490,7 +490,7 @@ function SetForm({
       await navigator.clipboard.writeText(password);
       setCopied(true);
     } catch {
-      setError("Couldn't copy it: select it and copy it by hand.");
+      setError(t("Couldn't copy it: select it and copy it by hand."));
     }
   }
 
@@ -537,15 +537,19 @@ function SetForm({
       // Not answered: it may have been taken, and the core says so. Else
       // nothing changed, and nothing is left pending.
       const unanswered = isApiError(e) && e.kind === "private_pod_unanswered";
-      const old = mode === "replace" ? "the old password" : mode === "convert" ? "this computer's key" : null;
-      const forget = mode === "replace" ? ` Delete the new entry ${entry}, or try again.` : ` Delete the entry ${entry}, or try again.`;
-      setError(unanswered || !old ? errorText(e) : `${errorText(e)}. Nothing changed: ${old} still opens the pod.${forget}`);
+      setError(
+        unanswered || (mode !== "replace" && mode !== "convert")
+          ? errorText(e)
+          : mode === "replace"
+            ? t("{error}. Nothing changed: the old password still opens the pod. Delete the new entry {entry}, or try again.", { error: errorText(e), entry })
+            : t("{error}. Nothing changed: this computer's key still opens the pod. Delete the entry {entry}, or try again.", { error: errorText(e), entry }),
+      );
     } finally {
       setBusy(false);
     }
   }
 
-  const title = mode === "replace" ? "Replace the private pod's password" : mode === "join" ? "Join with an invitation" : "Make the private pod's password";
+  const title = mode === "replace" ? t("Replace the private pod's password") : mode === "join" ? t("Join with an invitation") : t("Make the private pod's password");
   return (
     <form className="flex flex-col gap-2 rounded border border-line p-3 in-data-connect:border-0 in-data-connect:p-0" onSubmit={(e) => e.preventDefault()}>
       <p className="font-semibold">{title}</p>
@@ -553,30 +557,30 @@ function SetForm({
       {mode === "join" && step === "promise" && (
         // A few short points, the details on a page (the developer, 2026-11-30: the app says little).
         <>
-          <p className="mt-1 font-semibold">Before you make your pod</p>
+          <p className="mt-1 font-semibold">{t("Before you make your pod")}</p>
           <ul className="flex list-disc flex-col gap-1.5 pl-5">
             {PROMISE.map((point) => (
-              <li key={point}>{point}</li>
+              <li key={point}>{t(point)}</li>
             ))}
           </ul>
           {details && (
             <ul className="flex list-disc flex-col gap-1 pl-5 text-xs text-muted" data-promise="details">
               {PROMISE_DETAILS.map((point) => (
-                <li key={point}>{point}</li>
+                <li key={point}>{t(point)}</li>
               ))}
             </ul>
           )}
           <div className={formLine}>
             <button className={buttonClass} onClick={() => setStep("choose")} autoFocus>
-              Continue
+              {t("Continue")}
             </button>
             {!details && (
               <button type="button" className="text-xs text-muted underline hover:text-fg" onClick={() => setDetails(true)}>
-                The details
+                {t("The details")}
               </button>
             )}
             <button className={cancelClass} onClick={onCancel}>
-              Cancel
+              {t("Cancel")}
             </button>
           </div>
         </>
@@ -584,29 +588,29 @@ function SetForm({
       {mode === "join" && step !== "code" && step !== "promise" && (
         <>
           <p className="text-sm">
-            Invitation <span className="font-mono">{code.trim()}</span>
-            {checked ? <span className="text-muted">: good for one pod</span> : <span className="text-muted">: checked when your pod is made</span>}
+            {tr("Invitation {code}", { code: <span className="font-mono">{code.trim()}</span> })}
+            {checked ? <span className="text-muted">{t(": good for one pod")}</span> : <span className="text-muted">{t(": checked when your pod is made")}</span>}
             <button className="ml-3 text-xs text-muted hover:text-fg" onClick={() => setStep("code")}>
-              Change
+              {t("Change")}
             </button>
           </p>
-          <p className="mt-1 font-semibold">Your pod's password</p>
+          <p className="mt-1 font-semibold">{t("Your pod's password")}</p>
         </>
       )}
       {/* What a password manager files the entry under: the old one while it is asked for. */}
       <input type="text" name="username" autoComplete="username" value={step === "current" ? name : entry} readOnly tabIndex={-1} className={unseen} />
-      {reached === null && <p className="text-xs text-muted">Reaching the pod…</p>}
+      {reached === null && <p className="text-xs text-muted">{t("Reaching the pod…")}</p>}
       {typeof reached === "string" && (
         <>
-          <p className="text-xs text-danger select-text">The pod can't be reached now: try again when it can. ({reached})</p>
+          <p className="text-xs text-danger select-text">{t("The pod can't be reached now: try again when it can. ({why})", { why: reached })}</p>
           <button className="self-end text-xs text-muted hover:text-fg" onClick={onCancel}>
-            Cancel
+            {t("Cancel")}
           </button>
         </>
       )}
       {step === "code" && (
         <>
-          <p>The invitation code you were sent:</p>
+          <p>{t("The invitation code you were sent:")}</p>
           <input
             type="text"
             name="invitation"
@@ -623,28 +627,28 @@ function SetForm({
             autoFocus
           />
           {/* The one place "pod" is explained (beta-first-start.md, The plan): the welcome screen doesn't say the word. */}
-          <p className="text-xs text-muted">It makes your pod: a private server for your journal. Only you can open it.</p>
+          <p className="text-xs text-muted">{t("It makes your pod: a private server for your journal. Only you can open it.")}</p>
           <div className={formLine}>
             <button className={buttonClass} disabled={busy || code.trim().length === 0} onClick={() => void checkCode()}>
-              {busy ? "Checking…" : "Next"}
+              {busy ? t("Checking…") : t("Next")}
             </button>
             <button className={cancelClass} onClick={onCancel}>
-              Cancel
+              {t("Cancel")}
             </button>
           </div>
         </>
       )}
       {reached === true && step === "current" && (
         <>
-          <p>First, the current password:</p>
-          <p className="text-xs text-muted">Saved as {name}.</p>
+          <p>{t("First, the current password:")}</p>
+          <p className="text-xs text-muted">{t("Saved as {name}.", { name })}</p>
           <PasswordField name="current-password" value={current} onChange={setCurrent} />
           <div className={formLine}>
             <button className={buttonClass} disabled={busy || current.length === 0} onClick={() => void checkCurrent()}>
-              {busy ? "Checking…" : "Next"}
+              {busy ? t("Checking…") : t("Next")}
             </button>
             <button className={cancelClass} onClick={onCancel}>
-              Cancel
+              {t("Cancel")}
             </button>
           </div>
         </>
@@ -655,7 +659,7 @@ function SetForm({
             <>
               <PasswordField
                 name="new-password"
-                placeholder="15 characters or more, with upper and lower case and digits"
+                placeholder={t("15 characters or more, with upper and lower case and digits")}
                 value={password}
                 onChange={(value) => {
                   setPassword(value);
@@ -670,14 +674,14 @@ function SetForm({
                 </ul>
               )}
               <p className="text-xs text-muted">
-                Checked here for patterns and known breaches. The password itself never leaves this device.
+                {t("Checked here for patterns and known breaches. The password itself never leaves this device.")}
               </p>
             </>
           ) : (
             <div className="flex items-baseline gap-3">
               <span className="font-mono text-lg tracking-wide text-accent select-all">{password}</span>
               <button className="text-xs text-muted hover:text-fg" onClick={() => void make()}>
-                Another
+                {t("Another")}
               </button>
             </div>
           )}
@@ -685,12 +689,12 @@ function SetForm({
               Argon2id: at a billion guesses a second, half the space takes about 2.5 billion years. */}
           {!own && (
             <p className="text-xs text-muted">
-              Very strong: guessing it would take billions of years. 15 letters and digits, easy to type on a phone.
+              {t("Very strong: guessing it would take billions of years. 15 letters and digits, easy to type on a phone.")}
             </p>
           )}
           <div className={formLine}>
             <button className={buttonClass} disabled={busy || password.length === 0} onClick={() => void chosen()}>
-              {busy ? "Checking…" : "Use it"}
+              {busy ? t("Checking…") : t("Use it")}
             </button>
             <button
               className="text-xs text-muted hover:text-fg"
@@ -701,10 +705,10 @@ function SetForm({
                 else setPassword("");
               }}
             >
-              {own ? "Make one for me" : "Use one of my own"}
+              {own ? t("Make one for me") : t("Use one of my own")}
             </button>
             <button className={cancelClass} onClick={onCancel}>
-              Cancel
+              {t("Cancel")}
             </button>
           </div>
         </>
@@ -713,14 +717,9 @@ function SetForm({
         <>
           <p>
             {mode === "replace" ? (
-              <>
-                Save it as a new entry, <span className="font-mono">{entry}</span>, and keep the old one until this is
-                done:
-              </>
+              tr("Save it as a new entry, {entry}, and keep the old one until this is done:", { entry: <span className="font-mono">{entry}</span> })
             ) : (
-              <>
-                Save it as <span className="font-mono">{entry}</span>, best in a password manager:
-              </>
+              tr("Save it as {entry}, best in a password manager:", { entry: <span className="font-mono">{entry}</span> })
             )}
           </p>
           {/* For a password manager that offers to save what a form sends (Android's, in the webview): the
@@ -733,52 +732,50 @@ function SetForm({
             </span>
             {own && (
               <button className="text-xs text-muted hover:text-fg" onClick={() => setRevealed(!revealed)}>
-                {revealed ? "Hide" : "Show"}
+                {revealed ? t("Hide") : t("Show")}
               </button>
             )}
             <button className="text-xs text-muted hover:text-fg" onClick={() => void copy()}>
-              {copied ? "Copied" : "Copy"}
+              {copied ? t("Copied") : t("Copy")}
             </button>
           </div>
           <p className="rounded border border-danger/40 px-2 py-1.5">
-            <span className="font-semibold">There is no reset.</span> If you lose this password and every device,
-            your journals on the pod are gone for good: nobody can recover it.
+            {tr("{strong} If you lose this password and every device, your journals on the pod are gone for good: nobody can recover it.", { strong: <span className="font-semibold">{t("There is no reset.")}</span> })}
           </p>
           <p className="text-xs text-muted">
-            Best in a password manager.
+            {t("Best in a password manager.")}
           </p>
           <div className={formLine}>
             <button className={buttonClass} onClick={() => void saved()}>
-              I saved it
+              {t("I saved it")}
             </button>
             <button className={cancelClass} onClick={onCancel}>
-              Cancel
+              {t("Cancel")}
             </button>
           </div>
         </>
       )}
       {reached === true && step === "confirm" && (
         <>
-          <p>Now fill it back from where you saved it: let your password manager fill it, or type it.</p>
+          <p>{t("Now fill it back from where you saved it: let your password manager fill it, or type it.")}</p>
           <PasswordField name="current-password" value={confirm} onChange={setConfirm} />
           {confirm.length > 0 && confirm !== password && (
-            <p className="text-xs text-danger">That isn't the password: check what you saved as {entry}.</p>
+            <p className="text-xs text-danger">{t("That isn't the password: check what you saved as {entry}.", { entry })}</p>
           )}
           {mode === "replace" && (
             <p className="text-xs text-muted">
-              Every other device will need the new password: until it is entered there, it can't reach the pod. The
-              old password opens nothing.
+              {t("Every other device will need the new password: until it is entered there, it can't reach the pod. The old password opens nothing.")}
             </p>
           )}
           <div className={formLine}>
             <button className={buttonClass} disabled={busy || confirm !== password} onClick={() => void set()}>
-              {busy ? (mode === "join" ? "Making your pod…" : "Setting…") : mode === "replace" ? "Replace" : mode === "join" ? "Make my pod" : "Set it"}
+              {busy ? (mode === "join" ? t("Making your pod…") : t("Setting…")) : mode === "replace" ? tc("Replace", "the password") : mode === "join" ? t("Make my pod") : t("Set it")}
             </button>
             <button className="text-xs text-muted hover:text-fg" onClick={() => setStep("save")}>
-              Back
+              {t("Back")}
             </button>
             <button className={cancelClass} onClick={onCancel}>
-              Cancel
+              {t("Cancel")}
             </button>
           </div>
         </>
@@ -815,16 +812,16 @@ function TypeForm({ name, onCancel, onDone }: { name: string; onCancel: () => vo
         void open();
       }}
     >
-      <p>The private pod's password:</p>
-      <p className="text-xs text-muted">Saved as {name}.</p>
+      <p>{t("The private pod's password:")}</p>
+      <p className="text-xs text-muted">{t("Saved as {name}.", { name })}</p>
       <input type="text" name="username" autoComplete="username" value={name} readOnly tabIndex={-1} className={unseen} />
       <PasswordField name="current-password" value={password} onChange={setPassword} />
       <div className="flex items-center gap-3">
         <button type="submit" className={buttonClass} disabled={busy || password.length === 0}>
-          {busy ? "Opening…" : "Open"}
+          {busy ? t("Opening…") : t("Open")}
         </button>
         <button type="button" className="ml-auto text-xs text-muted hover:text-fg" onClick={onCancel}>
-          Cancel
+          {t("Cancel")}
         </button>
       </div>
       {error && <p className="text-xs text-danger select-text">{error}</p>}
@@ -881,40 +878,42 @@ export function DeviceCode({ onClose, hosted }: { onClose: () => void; /** A hos
 
   return (
     <div className="flex flex-col gap-2 rounded border border-line p-3">
-      <p className="font-semibold">A code for another device</p>
+      <p className="font-semibold">{t("A code for another device")}</p>
       {/* Black on white whatever the theme: a scanner reads it best so. Drawn by Rust (qrcode). */}
       {made && <div className="w-64 self-center bg-white" data-device-code dangerouslySetInnerHTML={{ __html: made.svg }} />}
       {made?.private && (
         <p className="text-xs text-muted">
-          On a phone: "I use Todayd on another device", then scan this.
+          {t(`On a phone: "I use Todayd on another device", then scan this.`)}
           {hosted && (
             <>
               {" "}
-              On a computer: the same, then type <span className="font-mono text-accent select-all">{hosted}</span> and your password.
+              {tr("On a computer: the same, then type {pod} and your password.", { pod: <span className="font-mono text-accent select-all">{hosted}</span> })}
             </>
           )}{" "}
-          The code holds the password: don't photograph or share it. Hides in {`${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`}.
+          {t("The code holds the password: don't photograph or share it. Hides in {time}.", { time: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` })}
         </p>
       )}
       {hidden && (
         <p className="text-xs text-muted">
-          Hidden, as it holds the password.{" "}
+          {t("Hidden, as it holds the password.")}{" "}
           <button className="text-accent hover:underline" onClick={show}>
-            Show again
+            {t("Show again")}
           </button>
         </p>
       )}
       {made && !made.private && (
         <p className="text-xs text-muted select-text">
-          On a phone: "I use Todayd on another device", then scan this. On a computer: the same, then "A pod at its own
-          address…", with <span className="font-mono text-accent">{made.code}</span> and the address {made.address}. Good
-          for {made.minutes} minutes, once.
+          {tr(`On a phone: "I use Todayd on another device", then scan this. On a computer: the same, then "A pod at its own address…", with {code} and the address {address}. Good for {minutes} minutes, once.`, {
+            code: <span className="font-mono text-accent">{made.code}</span>,
+            address: made.address,
+            minutes: made.minutes,
+          })}
         </p>
       )}
       {error && <p className="text-xs text-danger select-text">{error}</p>}
       <div>
         <button className={buttonClass} onClick={onClose}>
-          Done
+          {t("Done")}
         </button>
       </div>
     </div>
@@ -960,7 +959,7 @@ export function ScanButton({
       const what = await api.podCheckCode(code);
       // A code for my own pod that changes which sandbox images this device trusts: after a new image is
       // deployed that is the update, but from anyone else it would have the device trust their image.
-      if (what.trusts && !(await ask({ title: `Trust a new image for ${what.name}?`, message: "This code changes which sandbox images this device trusts for your pod. Take it only if it is from your own pod's settings, or from whoever runs your pod.", ok: "Trust it", cancel: "Cancel" }))) return;
+      if (what.trusts && !(await ask({ title: t("Trust a new image for {name}?", { name: what.name }), message: t("This code changes which sandbox images this device trusts for your pod. Take it only if it is from your own pod's settings, or from whoever runs your pod."), ok: t("Trust it"), cancel: t("Cancel") }))) return;
       if (before && !(await before(what))) return;
       await api.podTakeCode(code);
       onDone();
@@ -974,7 +973,7 @@ export function ScanButton({
   return (
     <span className="flex flex-col gap-1">
       <button type="button" className={className ?? buttonClass} disabled={busy} onClick={() => void scan()}>
-        {busy ? "Opening…" : label}
+        {busy ? t("Opening…") : label}
       </button>
       {error && <span className="text-xs text-danger select-text">{error}</span>}
     </span>
@@ -1003,7 +1002,7 @@ function PasswordField(props: { name: "new-password" | "current-password"; value
         autoFocus={!props.still}
       />
       <button type="button" className="w-10 text-xs text-muted hover:text-fg" onClick={() => setShown(!shown)}>
-        {shown ? "Hide" : "Show"}
+        {shown ? t("Hide") : t("Show")}
       </button>
     </div>
   );

@@ -13,6 +13,7 @@ pub mod edits;
 pub mod fetch;
 pub mod journal;
 pub mod links;
+pub mod locale;
 pub mod local;
 pub mod mcp_tools;
 pub mod memory;

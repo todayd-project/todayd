@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { CircleArrowUp, LoaderCircle, RotateCw } from "lucide-react";
 import { api, onUpdate, type UpdateStatus } from "./api";
+import { t } from "./i18n";
 
 export type UpdateActions = {
   check: () => void;
@@ -46,17 +47,17 @@ export function UpdateLine({ status, actions }: { status: UpdateStatus | null; a
       {waits(status) ? (
         <button className={lit} onClick={actions.install}>
           <CircleArrowUp size={13} className="shrink-0" />
-          New version ({status.version}) is available
+          {t("New version ({version}) is available", { version: status.version ?? "" })}
         </button>
       ) : status.step === "updating" ? (
         <span className="flex items-center gap-1 text-accent">
           <LoaderCircle size={13} className="shrink-0 animate-spin" />
-          Updating…
+          {t("Updating…")}
         </span>
       ) : (
         <button className={lit} onClick={actions.restart}>
           <RotateCw size={13} className="shrink-0" />
-          Restart to finish
+          {t("Restart to finish")}
         </button>
       )}
     </div>
@@ -76,19 +77,19 @@ export function UpdateRow({ status, actions }: { status: UpdateStatus | null; ac
     <div data-update-row className="flex items-center gap-3">
       <span className="flex-1">Todayd {status.current}</span>
       <span role="status" className="flex items-center gap-3 text-xs text-muted">
-        {step === "idle" && link("Check for updates", actions.check)}
-        {step === "checking" && "Checking…"}
-        {step === "up_to_date" && "Up to date"}
+        {step === "idle" && link(t("Check for updates"), actions.check)}
+        {step === "checking" && t("Checking…")}
+        {step === "up_to_date" && t("Up to date")}
         {step === "available" && (
           <>
-            {version} is available
-            {link("Update", actions.install)}
-            {link("What's new", actions.notes)}
+            {t("{version} is available", { version: version ?? "" })}
+            {link(t("Update"), actions.install)}
+            {link(t("What's new"), actions.notes)}
           </>
         )}
-        {step === "updating" && "Updating…"}
-        {step === "ready" && link("Restart to finish", actions.restart)}
-        {step === "failed" && (version ? <>Couldn't update{link("Update", actions.install)}</> : <>Couldn't check{link("Check for updates", actions.check)}</>)}
+        {step === "updating" && t("Updating…")}
+        {step === "ready" && link(t("Restart to finish"), actions.restart)}
+        {step === "failed" && (version ? <>{t("Couldn't update")}{link(t("Update"), actions.install)}</> : <>{t("Couldn't check")}{link(t("Check for updates"), actions.check)}</>)}
       </span>
     </div>
   );

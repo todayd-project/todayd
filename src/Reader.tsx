@@ -8,6 +8,7 @@ import { copyText } from "./copylink";
 import { ask } from "./dialog";
 import { isPhone } from "./device";
 import { Editor } from "./Editor";
+import { t } from "./i18n";
 import { FLOW } from "./flow";
 import type { JournalFile } from "./memory";
 import { landingLine, type Passage, withPassage } from "./passage";
@@ -91,7 +92,7 @@ interface LayerProps {
 /** The reader, over the page. */
 export function ReaderLayer(props: LayerProps) {
   const top = props.stack[props.stack.length - 1];
-  const back = props.stack.length > 1 ? "Back" : "Close";
+  const back = props.stack.length > 1 ? t("Back") : t("Close");
   return (
     <div className={`absolute inset-0 ${LAYER.page} flex flex-col bg-bg`} data-reader>
       {"article" in top ? (
@@ -106,7 +107,7 @@ export function ReaderLayer(props: LayerProps) {
 }
 
 /** Asks before an article is deleted: the copy goes for good, and its page may be gone from the web by now. */
-const askDelete = (title: string) => ask({ title: "Delete this article?", message: `“${title}” is deleted from the journal. Its page stays on the web, and the links to it open there.`, ok: "Delete", cancel: "Keep it" });
+const askDelete = (title: string) => ask({ title: t("Delete this article?"), message: t("“{title}” is deleted from the journal. Its page stays on the web, and the links to it open there.", { title }), ok: t("Delete"), cancel: t("Keep it") });
 
 function Back({ word, onBack }: { word: string; onBack: () => void }) {
   return (
@@ -125,7 +126,7 @@ function Fetching({ url, back, onBack, onReplace, onError }: LayerProps & { url:
       .keepArticle(url)
       .then(async (kept) => {
         if (gone) return;
-        if (!kept.name) return setWhy(kept.why ?? "This page can't be read here");
+        if (!kept.name) return setWhy(kept.why ?? t("This page can't be read here"));
         await refreshKept();
         if (!gone) onReplace({ article: kept.name });
       })
@@ -151,8 +152,8 @@ function Fetching({ url, back, onBack, onReplace, onError }: LayerProps & { url:
           <div data-fetching role="status" className="flex items-start gap-3">
             <LoaderCircle size={18} className="mt-0.5 shrink-0 animate-spin text-accent" aria-hidden />
             <div className="min-w-0">
-              <p className="text-fg">Fetching the page from {host}…</p>
-              <p className="mt-1 text-sm text-muted">Its text and pictures are being kept in your journal as an article. It opens here in a few seconds.</p>
+              <p className="text-fg">{t("Fetching the page from {host}…", { host })}</p>
+              <p className="mt-1 text-sm text-muted">{t("Its text and pictures are being kept in your journal as an article. It opens here in a few seconds.")}</p>
             </div>
           </div>
         ) : (
@@ -161,7 +162,7 @@ function Fetching({ url, back, onBack, onReplace, onError }: LayerProps & { url:
               {why}.
             </p>
             <button className="mt-4 flex items-center gap-2 rounded bg-hover px-3 py-1 text-fg hover:bg-line" onClick={() => void api.openLink(url).then(onBack, (e) => onError(isApiError(e) ? e.message : String(e)))}>
-              <SquareArrowOutUpRight size={14} /> Open in browser
+              <SquareArrowOutUpRight size={14} /> {t("Open in browser")}
             </button>
           </>
         )}
@@ -176,20 +177,20 @@ function Source({ page, onError }: { page: ArticlePage; onError: (message: strin
   const parts = [meta.author && meta.author !== meta.site ? meta.author : "", meta.published ?? "", minutes(page.minutes)].filter(Boolean);
   return (
     <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
-      <button data-source-page className="flex items-center gap-1 font-medium text-fg hover:text-accent" title={`Open in browser: ${meta.url}`} onClick={() => void api.openLink(meta.url).catch((e) => onError(isApiError(e) ? e.message : String(e)))}>
-        {meta.site || meta.url} <SquareArrowOutUpRight size={12} aria-label="Open in browser" />
+      <button data-source-page className="flex items-center gap-1 font-medium text-fg hover:text-accent" title={t("Open in browser: {url}", { url: meta.url })} onClick={() => void api.openLink(meta.url).catch((e) => onError(isApiError(e) ? e.message : String(e)))}>
+        {meta.site || meta.url} <SquareArrowOutUpRight size={12} aria-label={t("Open in browser")} />
       </button>
       {parts.map((part) => (
         <span key={part}>· {part}</span>
       ))}
       {meta.lost > 0 && (
-        <span data-figures-lost title="Charts the page draws itself, or pictures that couldn't be fetched: they are on the page, in the browser">
-          · {meta.lost} {meta.lost === 1 ? "figure" : "figures"} not kept
+        <span data-figures-lost title={t("Charts the page draws itself, or pictures that couldn't be fetched: they are on the page, in the browser")}>
+          · {meta.lost === 1 ? t("1 figure not kept") : t("{n} figures not kept", { n: meta.lost })}
         </span>
       )}
       {meta.paid && (
-        <span data-may-be-cut title="The page says it isn't free to read: what was fetched may be its opening only">
-          · may be cut short
+        <span data-may-be-cut title={t("The page says it isn't free to read: what was fetched may be its opening only")}>
+          · {t("may be cut short")}
         </span>
       )}
     </p>
@@ -351,7 +352,7 @@ function ArticleReader({ name, section, passage, back, underList, onBack, onOpen
         setCopied(true);
         window.setTimeout(() => setCopied(false), 1500);
       },
-      (e) => onError(`Link not copied: ${e instanceof Error ? e.message : String(e)}`),
+      (e) => onError(t("Link not copied: {error}", { error: e instanceof Error ? e.message : String(e) })),
     );
   };
 
@@ -370,18 +371,18 @@ function ArticleReader({ name, section, passage, back, underList, onBack, onOpen
         {/* The way up: the list of articles, unless that is what Back goes to. */}
         {!underList && (
           <button data-reader-up className={QUIET} onClick={() => onOpen({ list: true })}>
-            <BookOpen size={14} /> Articles
+            <BookOpen size={14} /> {t("Articles")}
           </button>
         )}
         {page && (
-          <button data-copy-link className={QUIET} title="Copy a link to this article, to paste in a day or a note" onClick={copy}>
-            <Link2 size={14} /> {copied ? "Link copied" : "Copy link"}
+          <button data-copy-link className={QUIET} title={t("Copy a link to this article, to paste in a day or a note")} onClick={copy}>
+            <Link2 size={14} /> {copied ? t("Link copied") : t("Copy link")}
           </button>
         )}
         {/* Apart from the rest, at the row's end: not pressed by a slip beside Copy link. */}
         {page && (
-          <button data-delete-article className={`${QUIET} ml-auto`} title="Delete this article from the journal" onClick={() => void remove()}>
-            <Trash2 size={14} /> Delete
+          <button data-delete-article className={`${QUIET} ml-auto`} title={t("Delete this article from the journal")} onClick={() => void remove()}>
+            <Trash2 size={14} /> {t("Delete")}
           </button>
         )}
       </header>
@@ -399,7 +400,7 @@ function ArticleReader({ name, section, passage, back, underList, onBack, onOpen
         }}
       >
         {gone ? (
-          <p className={`${COLUMN} pt-10 text-muted`}>This article isn't in the journal.</p>
+          <p className={`${COLUMN} pt-10 text-muted`}>{t("This article isn't in the journal.")}</p>
         ) : page ? (
           <>
             <div className={`${COLUMN} pt-6 pb-2`}>
@@ -447,13 +448,13 @@ function ArticleReader({ name, section, passage, back, underList, onBack, onOpen
                   if (at) quote(at.quote, at.heading, { x: (box.left + box.right) / 2, y: box.top });
                 }}
               >
-                <MessageSquareQuote size={14} /> Post to today
+                <MessageSquareQuote size={14} /> {t("Post to today")}
               </button>
             )}
             <footer data-article-end className={`${COLUMN} mt-6 mb-24 border-t border-line pt-4 text-sm`}>
               {from.length > 0 && (
                 <div data-linked-from className="mb-4">
-                  <p className="mb-1 text-muted">Linked from</p>
+                  <p className="mb-1 text-muted">{t("Linked from")}</p>
                   <ul>
                     {from.map((f) => (
                       <li key={f.path}>
@@ -468,19 +469,19 @@ function ArticleReader({ name, section, passage, back, underList, onBack, onOpen
               )}
               {next && (
                 <button data-next className="flex max-w-full items-baseline gap-2 rounded px-2 py-1 text-left hover:bg-hover" onClick={() => onOpen({ article: next.name })}>
-                  <span className="shrink-0 text-muted">Next</span>
+                  <span className="shrink-0 text-muted">{t("Next")}</span>
                   <span className="truncate font-medium text-fg">{next.title || next.name}</span>
                   <span className="shrink-0 text-muted">· {minutes(next.minutes)}</span>
                 </button>
               )}
               {waiting.length > 1 && (
                 <button data-more className={`${QUIET} mt-1`} onClick={() => onOpen({ list: true })}>
-                  {waiting.length} to read
+                  {t("{n} to read", { n: waiting.length })}
                 </button>
               )}
               {!next && (
                 <button data-all className={QUIET} onClick={() => onOpen({ list: true })}>
-                  <BookOpen size={14} /> All articles
+                  <BookOpen size={14} /> {t("All articles")}
                 </button>
               )}
             </footer>
@@ -513,31 +514,31 @@ function ArticleList({ back, onBack, onOpen, onOpenFrom, onSearch, onError }: La
       {/* One whose figures couldn't be kept reads better on its page: the row opens the browser, and "saved text" the copy. */}
       <button
         className="min-w-0 flex-1 rounded px-2 py-1 text-left hover:bg-hover"
-        title={a.web ? `Open in browser: ${a.url}` : undefined}
+        title={a.web ? t("Open in browser: {url}", { url: a.url }) : undefined}
         onClick={() => (a.web ? void api.openLink(a.url).catch(fail) : onOpen({ article: a.name }))}
       >
         <span className="flex min-w-0 items-center gap-1.5 font-medium text-fg">
           <span className="truncate">{a.title || a.name}</span>
-          {a.web && <SquareArrowOutUpRight size={12} className="shrink-0 text-muted" aria-label="Opens in the browser" />}
+          {a.web && <SquareArrowOutUpRight size={12} className="shrink-0 text-muted" aria-label={t("Opens in the browser")} />}
         </span>
         <span className="block truncate text-sm text-muted">
-          {[a.site, minutes(a.minutes), a.read ? `read ${a.read}` : a.kept ? `kept ${a.kept}` : ""].filter(Boolean).join(" · ")}
+          {[a.site, minutes(a.minutes), a.read ? t("read {when}", { when: a.read }) : a.kept ? t("kept {when}", { when: a.kept }) : ""].filter(Boolean).join(" · ")}
         </span>
       </button>
       {a.web && (
-        <button data-saved-text className={`${QUIET} shrink-0 text-xs`} title="Read the text kept in the journal" onClick={() => onOpen({ article: a.name })}>
-          saved text
+        <button data-saved-text className={`${QUIET} shrink-0 text-xs`} title={t("Read the text kept in the journal")} onClick={() => onOpen({ article: a.name })}>
+          {t("saved text")}
         </button>
       )}
       {a.from && (
-        <button className={`${QUIET} ${isPhone ? "" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100"}`} title="The post it came from" aria-label="The post it came from" onClick={() => onOpenFrom(a.from!)}>
+        <button className={`${QUIET} ${isPhone ? "" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100"}`} title={t("The post it came from")} aria-label={t("The post it came from")} onClick={() => onOpenFrom(a.from!)}>
           <NotebookPen size={14} />
         </button>
       )}
-      <button className={`${QUIET} ${isPhone ? "" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100"}`} title={a.read ? "Put back to read" : "Mark as read"} aria-label={a.read ? "Put back to read" : "Mark as read"} onClick={() => mark(a, !a.read)}>
+      <button className={`${QUIET} ${isPhone ? "" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100"}`} title={a.read ? t("Put back to read") : t("Mark as read")} aria-label={a.read ? t("Put back to read") : t("Mark as read")} onClick={() => mark(a, !a.read)}>
         {a.read ? <Undo2 size={14} /> : <Check size={14} />}
       </button>
-      <button className={`${QUIET} ${isPhone ? "" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100"}`} title="Delete this article" aria-label="Delete this article" onClick={() => void remove(a)}>
+      <button className={`${QUIET} ${isPhone ? "" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100"}`} title={t("Delete this article")} aria-label={t("Delete this article")} onClick={() => void remove(a)}>
         <Trash2 size={14} />
       </button>
     </li>
@@ -552,17 +553,17 @@ function ArticleList({ back, onBack, onOpen, onOpenFrom, onSearch, onError }: La
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto" data-article-list>
         <div className={`${COLUMN} pt-6 pb-24`}>
-          <h1 className="flex items-center gap-2 text-[1.7em] leading-tight font-semibold text-fg">Articles</h1>
-          {all !== null && all.length === 0 && <p className="mt-4 text-muted">No articles yet. A link to a long read posted on a day is kept here to read; “Read here” in a link's menu keeps any other page.</p>}
+          <h1 className="flex items-center gap-2 text-[1.7em] leading-tight font-semibold text-fg">{t("Articles")}</h1>
+          {all !== null && all.length === 0 && <p className="mt-4 text-muted">{t("No articles yet. A link to a long read posted on a day is kept here to read; “Read here” in a link's menu keeps any other page.")}</p>}
           {waiting.length > 0 && (
             <>
-              <h2 className="mt-6 text-sm font-semibold text-muted">To read</h2>
+              <h2 className="mt-6 text-sm font-semibold text-muted">{t("To read")}</h2>
               <ul data-to-read>{waiting.map(row)}</ul>
             </>
           )}
           {done.length > 0 && (
             <>
-              <h2 className="mt-8 text-sm font-semibold text-muted">Read</h2>
+              <h2 className="mt-8 text-sm font-semibold text-muted">{t("Read")}</h2>
               <ul data-read>{done.map(row)}</ul>
             </>
           )}

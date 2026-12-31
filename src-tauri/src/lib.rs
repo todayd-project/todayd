@@ -1399,8 +1399,8 @@ fn paste_image(date: &str) -> Option<attachments::Attachment> {
 /// refuses a popup that comes after the click has ended.
 #[cfg(desktop)]
 #[tauri::command]
-fn show_image_menu(window: tauri::Window, x: f64, y: f64) -> Result<()> {
-    menu::show_image(&window, x, y).map_err(|e| Error::new("menu", e.to_string()))
+fn show_image_menu(window: tauri::Window, x: f64, y: f64, language: &str) -> Result<()> {
+    menu::show_image(&window, x, y, language).map_err(|e| Error::new("menu", e.to_string()))
 }
 
 /// Asks where, then writes a copy of the journal's image at `path` (as in

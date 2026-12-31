@@ -20,6 +20,7 @@ import { type Command, Decoration, type DecorationSet, EditorView, ViewPlugin, t
 import { isPhone } from "./device";
 import { keysHere } from "./keys";
 import { ask } from "./dialog";
+import { locale, t, tc } from "./i18n";
 import { answerSources, sourcesEnding, sourcesOpen, toggleSources } from "./answersources";
 import { clockFacet, clockTime } from "./clock";
 import { isMailWord } from "./maildraft";
@@ -142,7 +143,7 @@ function stampText(stamp: string): string {
   const [date, time] = stamp.split(" ");
   if (!time) return clockTime(stamp);
   const [y, m, d] = date.split("-").map(Number);
-  const day = new Date(y, m - 1, d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const day = new Date(y, m - 1, d).toLocaleDateString(locale(), { month: "short", day: "numeric" });
   return `${clockTime(time)}, ${day}`;
 }
 
@@ -266,10 +267,11 @@ class ResearchWidget extends WidgetType {
     const el = document.createElement("span");
     if (list !== null) el.setAttribute("role", "button");
     el.className = list === null ? "cm-research-note" : `cm-research-note cm-research-list${this.open ? " cm-research-list-open" : ""}`;
-    const count = `${this.sources} ${this.sources === 1 ? "source" : "sources"}`;
-    el.textContent = this.seconds === null ? count : `${count} · ${this.seconds} s`;
-    const read = `Read ${this.sources} ${this.sources === 1 ? "page" : "pages"} on the web`;
-    el.title = `${this.seconds === null ? read : `${read}; answered in ${this.seconds} seconds`}${list === null ? "" : this.open ? ". Hide them" : ". Show them"}`;
+    const count = this.sources === 1 ? t("1 source") : t("{n} sources", { n: this.sources });
+    el.textContent = this.seconds === null ? count : t("{count} · {seconds} s", { count, seconds: this.seconds });
+    const read = this.sources === 1 ? t("Read 1 page on the web") : t("Read {n} pages on the web", { n: this.sources });
+    const what = this.seconds === null ? read : t("{read}; answered in {seconds} seconds", { read, seconds: this.seconds });
+    el.title = list === null ? what : this.open ? t("{what}. Hide them", { what }) : t("{what}. Show them", { what });
     if (list !== null) {
       // The cursor stays where it is; the click alone acts.
       el.onmousedown = (e) => e.preventDefault();
@@ -407,8 +409,8 @@ class HeaderWidget extends WidgetType {
       el.classList.add("cm-new-post");
       const dot = el.appendChild(document.createElement("span"));
       dot.className = "cm-new-dot";
-      dot.title = "New";
-      dot.setAttribute("aria-label", "New");
+      dot.title = t("New");
+      dot.setAttribute("aria-label", t("New"));
     }
     if (this.author) {
       const name = el.appendChild(document.createElement("span"));
@@ -421,7 +423,7 @@ class HeaderWidget extends WidgetType {
       el.classList.add("cm-reminder-header");
       const tag = el.appendChild(document.createElement("span"));
       tag.className = "cm-reminder-tag";
-      tag.innerHTML = `${BELL}<span>Reminder</span>`;
+      tag.innerHTML = `${BELL}<span>${t("Reminder")}</span>`;
     }
     // A past day's addendum (past-days epic, PD-4): the note and the word,
     // so it reads as written later, looking back.
@@ -429,7 +431,7 @@ class HeaderWidget extends WidgetType {
       el.classList.add("cm-addendum-header");
       const tag = el.appendChild(document.createElement("span"));
       tag.className = "cm-addendum-tag";
-      tag.innerHTML = `${STICKY_NOTE}<span>Later</span>`;
+      tag.innerHTML = `${STICKY_NOTE}<span>${tc("Later", "added to a day afterwards")}</span>`;
     }
     // The answer to one of the agent's jobs, posted at its time (agent jobs
     // epic, JOB-4): a small muted tag, so it reads as something it was asked
@@ -437,8 +439,8 @@ class HeaderWidget extends WidgetType {
     if (isJob(this.marker.rest)) {
       const tag = el.appendChild(document.createElement("span"));
       tag.className = "cm-job-tag";
-      tag.title = "A job the agent was given earlier";
-      tag.innerHTML = `${CALENDAR_CLOCK}<span>Job</span>`;
+      tag.title = t("A job the agent was given earlier");
+      tag.innerHTML = `${CALENDAR_CLOCK}<span>${t("Job")}</span>`;
     }
     const time = el.appendChild(document.createElement("span"));
     time.className = "cm-entry-time";
@@ -448,7 +450,7 @@ class HeaderWidget extends WidgetType {
     // developer, 2026-11-06).
     if (this.marker.kind === "entry" && this.replies > 0 && !view.state.readOnly) {
       time.classList.add("cm-entry-time-fold");
-      time.title = isFolded(this.marker.rest) ? "Unfold the thread" : "Fold the thread";
+      time.title = isFolded(this.marker.rest) ? t("Unfold the thread") : t("Fold the thread");
       time.addEventListener("mousedown", (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -470,7 +472,7 @@ class HeaderWidget extends WidgetType {
         const button = dots.appendChild(document.createElement("button"));
         button.className = "cm-note-dot";
         button.title = dot.title || dot.note;
-        button.setAttribute("aria-label", `In the note ${dot.title || dot.note}`);
+        button.setAttribute("aria-label", t("In the note {note}", { note: dot.title || dot.note }));
         // An "N" in the note's colour (a "T" until one kind of note, 2026-11-28; the developer,
         // 2026-11-07: a letter rather than a dot).
         button.textContent = "N";
@@ -516,7 +518,7 @@ class HeaderWidget extends WidgetType {
     if (this.edited) {
       const edited = el.appendChild(document.createElement("span"));
       edited.className = "cm-entry-edited";
-      edited.title = `Edited ${stampText(this.edited)}`;
+      edited.title = t("Edited {time}", { time: stampText(this.edited) });
       edited.setAttribute("aria-label", edited.title);
       edited.innerHTML = PENCIL;
     }
@@ -529,7 +531,7 @@ class HeaderWidget extends WidgetType {
     // Nor a reminder's time (`due=…`, core/src/remind.rs), which names the
     // entry for its writers: the header's own time says when it came due.
     const rest = named.split(" ").filter((w) => w && w !== "sent" && w !== "done" && w !== FOLDED && w !== CHECKED && w !== ASK && w !== REMINDER && w !== JOB && w !== NEW && w !== ADDENDUM && w !== "note" && !w.startsWith(DUE) && !isPlanWord(w) && !isMailWord(w) && !isResearchWord(w)).join(" ");
-    const extra = [rest, this.deleted && "Deleted"].filter(Boolean);
+    const extra = [rest, this.deleted && t("Deleted")].filter(Boolean);
     if (extra.length) {
       const meta = el.appendChild(document.createElement("span"));
       meta.className = "cm-entry-meta";
@@ -602,7 +604,7 @@ export function postOfHeader(view: EditorView, el: HTMLElement): { from: number;
  * alone ("the spark is lit only if the agent ever answered in the thread").
  */
 function litMark(view: EditorView): HTMLElement {
-  const who = agentName(view.state) ?? "the agent";
+  const who = agentName(view.state) ?? t("the agent");
   const keep = (e: Event) => {
     // The editor would put the cursor at the header, and a phone bring its keyboard up.
     e.preventDefault();
@@ -610,7 +612,7 @@ function litMark(view: EditorView): HTMLElement {
   };
   const mark = document.createElement("span");
   mark.className = "cm-ask cm-ask-lit";
-  mark.title = `${who} is in this thread`;
+  mark.title = t("{who} is in this thread", { who });
   mark.setAttribute("aria-label", mark.title);
   mark.innerHTML = SPARKLES;
   mark.addEventListener("mousedown", keep);
@@ -644,11 +646,11 @@ export function setSparkleRest(ms: number) {
 }
 
 export function replyAsk(view: EditorView, pressed: boolean, press: () => void): HTMLElement {
-  const who = agentName(view.state) ?? "the agent";
+  const who = agentName(view.state) ?? t("the agent");
   const button = document.createElement("button");
   button.className = pressed ? "cm-ask cm-reply-ask cm-ask-pressed" : "cm-ask cm-reply-ask";
-  button.title = pressed ? `For ${who}: press again to keep it as a log` : keysHere(`Ask ${who} with this post (Alt+Enter asks at once)`);
-  button.setAttribute("aria-label", pressed ? `Not for ${who}` : `Ask ${who}`);
+  button.title = pressed ? t("For {who}: press again to keep it as a log", { who }) : keysHere(t("Ask {who} with this post (Alt+Enter asks at once)", { who }));
+  button.setAttribute("aria-label", pressed ? t("Not for {who}", { who }) : t("Ask {who}", { who }));
   if (pressed) button.setAttribute("aria-pressed", "true");
   button.innerHTML = SPARKLES;
   // Keep the cursor where it is, and a phone's keyboard as it is.
@@ -882,8 +884,8 @@ function deleteButton(view: EditorView, header: HTMLElement): HTMLElement {
     box.replaceChildren();
     const button = box.appendChild(document.createElement("button"));
     button.className = "cm-post-trash";
-    button.title = "Delete";
-    button.setAttribute("aria-label", "Delete");
+    button.title = t("Delete");
+    button.setAttribute("aria-label", t("Delete"));
     button.innerHTML = TRASH;
     button.addEventListener("mousedown", keep);
     button.addEventListener("click", (e) => {
@@ -899,13 +901,13 @@ function deleteButton(view: EditorView, header: HTMLElement): HTMLElement {
     box.classList.add("cm-post-asking");
     const question = box.appendChild(document.createElement("span"));
     question.textContent =
-      range.kind === "reply" ? "Delete this reply?" : range.replies ? `Delete this entry and its ${range.replies === 1 ? "reply" : `${range.replies} replies`}?` : "Delete this entry?";
+      range.kind === "reply" ? t("Delete this reply?") : range.replies ? (range.replies === 1 ? t("Delete this entry and its reply?") : t("Delete this entry and its {n} replies?", { n: range.replies })) : t("Delete this entry?");
     const yes = box.appendChild(document.createElement("button"));
     yes.className = "cm-post-confirm";
-    yes.textContent = "Delete";
+    yes.textContent = t("Delete");
     const no = box.appendChild(document.createElement("button"));
     no.className = "cm-post-cancel";
-    no.textContent = "Cancel";
+    no.textContent = t("Cancel");
     for (const b of [yes, no]) b.addEventListener("mousedown", keep);
     yes.addEventListener("click", (e) => {
       keep(e);
@@ -942,8 +944,8 @@ class MergeWidget extends WidgetType {
   toDOM(view: EditorView) {
     const button = document.createElement("button");
     button.className = "cm-merge-button";
-    button.textContent = "Merge";
-    button.title = "Merge into one entry";
+    button.textContent = t("Merge");
+    button.title = t("Merge into one entry");
     // Keep the selection: a mousedown would otherwise move the cursor.
     button.onmousedown = (e) => e.preventDefault();
     button.onclick = () => {
@@ -1042,8 +1044,8 @@ export const entryNotesFacet = Facet.define<OpenEntryNotes, OpenEntryNotes | nul
 function notesButton(view: EditorView, header: HTMLElement, open: OpenEntryNotes, off: boolean): HTMLElement {
   const button = document.createElement("button");
   button.className = off ? "cm-entry-notes cm-entry-notes-off" : "cm-entry-notes";
-  button.title = off ? "Not routed to notes: change it, or put it in a note" : "Notes: route this log, or put it in a note";
-  button.setAttribute("aria-label", "Notes");
+  button.title = off ? t("Not routed to notes: change it, or put it in a note") : t("Notes: route this log, or put it in a note");
+  button.setAttribute("aria-label", t("Notes"));
   // "→N": to a note, beside the "N"s of those it is in (the developer, 2026-11-07, as "→T").
   button.textContent = "→N";
   button.addEventListener("mousedown", (e) => {
@@ -1859,11 +1861,11 @@ export function sinceText(stamp: string, now = new Date()): string {
   const [h, min] = time.split(":").map(Number);
   const then = new Date(y, m - 1, d, h, min);
   const minutes = Math.floor((now.getTime() - then.getTime()) / 60_000);
-  if (minutes < 1) return "now";
-  if (minutes < 60) return `${minutes}m ago`;
-  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)}h ago`;
-  if (minutes < 7 * 24 * 60) return `${Math.floor(minutes / (24 * 60))}d ago`;
-  return then.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(y === now.getFullYear() ? {} : { year: "numeric" }) });
+  if (minutes < 1) return t("now");
+  if (minutes < 60) return t("{n}m ago", { n: minutes });
+  if (minutes < 24 * 60) return t("{n}h ago", { n: Math.floor(minutes / 60) });
+  if (minutes < 7 * 24 * 60) return t("{n}d ago", { n: Math.floor(minutes / (24 * 60)) });
+  return then.toLocaleDateString(locale(), { month: "short", day: "numeric", ...(y === now.getFullYear() ? {} : { year: "numeric" }) });
 }
 
 /**
@@ -1901,14 +1903,14 @@ class NoteFoldWidget extends WidgetType {
       button.onclick = () => events?.press(part.key);
     }
     // "Comments" on a note, where a day's thread has replies (the developer, 2026-11-30): they are about the note, not answers to a post.
-    const replies = `${this.count} ${mode === "earlier" ? "earlier " : ""}${this.count === 1 ? "comment" : "comments"}`;
+    const replies = mode === "earlier" ? (this.count === 1 ? t("1 earlier comment") : t("{n} earlier comments", { n: this.count })) : this.count === 1 ? t("1 comment") : t("{n} comments", { n: this.count });
     const button = el.appendChild(footButton(mode === "open", mode === "folded" ? `${replies} · ${this.last}` : replies));
-    button.title = mode === "open" ? "Fold the comments (Esc)" : mode === "earlier" ? "Show the earlier comments" : "Unfold the comments";
+    button.title = mode === "open" ? t("Fold the comments (Esc)") : mode === "earlier" ? t("Show the earlier comments") : t("Unfold the comments");
     if (this.lit !== null) {
       // In the comments' own button, after its words: the one mark of the note's thread, folded or open.
       const mark = button.appendChild(document.createElement("span"));
       mark.className = "cm-fold-lit";
-      mark.title = `${this.lit} is in these comments`;
+      mark.title = t("{who} is in these comments", { who: this.lit });
       mark.setAttribute("aria-label", mark.title);
       mark.innerHTML = SPARKLES;
     }
@@ -1934,7 +1936,7 @@ function noteFold(state: EditorState, mode: "folded" | "earlier" | "open", count
     const id = authorOf(s.marker.rest);
     return id === null ? s.marker.rest.split(" ").includes("done") : isAgent(id);
   });
-  return new NoteFoldWidget(mode, count, sinceText(last.created), state.field(footParts, false) ?? [], answered ? (agentName(state) ?? "The agent") : null);
+  return new NoteFoldWidget(mode, count, sinceText(last.created), state.field(footParts, false) ?? [], answered ? (agentName(state) ?? t("The agent")) : null);
 }
 
 /** Shows a note's earlier replies with the ones of the last day, the text in view where it is. */
@@ -2021,8 +2023,8 @@ class ThreadBarWidget extends WidgetType {
     el.className = "cm-thread-bar";
     const back = el.appendChild(document.createElement("button"));
     back.className = "cm-thread-back";
-    back.textContent = "← Back to the day";
-    back.title = "Back to the day (Esc)";
+    back.textContent = t("← Back to the day");
+    back.title = t("Back to the day (Esc)");
     back.onmousedown = (e) => e.preventDefault();
     back.onclick = () => {
       closeThread(view);
@@ -2088,8 +2090,8 @@ class ReplyWidget extends WidgetType {
     // Under a note it is a comment on the note.
     const note = view.state.facet(noteThreads);
     if (note) row.classList.add("cm-comment-row");
-    button.textContent = note ? "Comment…" : "Reply…";
-    button.title = keysHere(note ? "Write a comment (Ctrl+Enter)" : entry === null ? "Write a reply (Ctrl+Enter)" : "Reply in a thread (Ctrl+Shift+Enter)");
+    button.textContent = note ? t("Comment…") : t("Reply…");
+    button.title = keysHere(note ? t("Write a comment (Ctrl+Enter)") : entry === null ? t("Write a reply (Ctrl+Enter)") : t("Reply in a thread (Ctrl+Shift+Enter)"));
     button.onmousedown = (e) => e.preventDefault();
     button.onclick = () => {
       if (entry !== null) view.state.facet(replyStarter)?.(view, entry);
@@ -2100,8 +2102,8 @@ class ReplyWidget extends WidgetType {
     if (note && entry === null) {
       const clear = row.insertBefore(document.createElement("button"), end);
       clear.className = "cm-thread-write cm-comments-clear";
-      clear.textContent = "Clear comments";
-      clear.title = "Delete all of this note's comments";
+      clear.textContent = t("Clear comments");
+      clear.title = t("Delete all of this note's comments");
       clear.onmousedown = (e) => e.preventDefault();
       clear.onclick = () => void askClearComments(view);
     }
@@ -2122,12 +2124,19 @@ export const answering = Facet.define<boolean, boolean>({ combine: (values) => v
 /** Asks before `clearComments`, saying how many go, and that the agent stops if it is answering. */
 async function askClearComments(view: EditorView) {
   const n = view.state.field(markers).spans.length;
-  const stops = view.state.facet(answering) ? `, and ${agentName(view.state) ?? "the agent"} stops answering` : "";
+  const agent = agentName(view.state) ?? t("the agent");
+  const message = view.state.facet(answering)
+    ? n === 1
+      ? t("The note's comment is deleted, on every device, and {agent} stops answering. The note itself stays as it is.", { agent })
+      : t("The note's {n} comments are deleted, on every device, and {agent} stops answering. The note itself stays as it is.", { n, agent })
+    : n === 1
+      ? t("The note's comment is deleted, on every device. The note itself stays as it is.")
+      : t("The note's {n} comments are deleted, on every device. The note itself stays as it is.", { n });
   const sure = await ask({
-    title: "Clear all comments?",
-    message: `${n === 1 ? "The note's comment is" : `The note's ${n} comments are`} deleted, on every device${stops}. The note itself stays as it is.`,
-    ok: "Clear",
-    cancel: "Keep them",
+    title: t("Clear all comments?"),
+    message,
+    ok: t("Clear"),
+    cancel: t("Keep them"),
   });
   if (sure) clearComments(view);
 }
@@ -2504,8 +2513,8 @@ class EarlierRepliesWidget extends WidgetType {
     const el = document.createElement("div");
     el.className = "cm-earlier-replies";
     const button = el.appendChild(document.createElement("button"));
-    button.textContent = `+${this.count} earlier`;
-    button.title = `Show the ${this.count} earlier ${this.count === 1 ? "reply" : "replies"}`;
+    button.textContent = t("+{n} earlier", { n: this.count });
+    button.title = this.count === 1 ? t("Show the 1 earlier reply") : t("Show the {n} earlier replies", { n: this.count });
     button.onmousedown = (e) => e.preventDefault();
     button.onclick = () => view.dispatch({ effects: showWhole.of(this.entry) });
     return el;
@@ -2540,13 +2549,15 @@ class FoldedWidget extends WidgetType {
     // New replies in it stand out (the developer, 2026-11-06: a reply in a
     // folded or done thread is easily missed): "1 new reply · Iris 23:36".
     const what = this.fresh
-      ? `${this.fresh} new ${this.fresh === 1 ? "reply" : "replies"}${this.count > this.fresh ? ` of ${this.count}` : ""}`
-      : `${this.count} ${this.count === 1 ? "reply" : "replies"}`;
+      ? this.count > this.fresh
+        ? (this.fresh === 1 ? t("1 new reply of {count}", { count: this.count }) : t("{n} new replies of {count}", { n: this.fresh, count: this.count }))
+        : (this.fresh === 1 ? t("1 new reply") : t("{n} new replies", { n: this.fresh }))
+      : (this.count === 1 ? t("1 reply") : t("{n} replies", { n: this.count }));
     // The name is as the day file has it (`by a1 "…"`), a synced file's
     // too: set as text, never as markup.
     button.innerHTML = CHEVRON_RIGHT;
     button.appendChild(document.createElement("span")).textContent = `${what} · ${this.last}`;
-    button.title = "Unfold the thread";
+    button.title = t("Unfold the thread");
     button.onmousedown = (e) => e.preventDefault();
     button.onclick = () => toggleFold(view, this.entry);
     return el;

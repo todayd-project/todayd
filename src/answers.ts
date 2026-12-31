@@ -3,6 +3,7 @@ import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemir
 import type { ThreadAnswer } from "./api";
 import { FOOT_COVERED } from "./device";
 import { agentName, answering, type Asked, asked, setAuthors, threadEnd } from "./entries";
+import { t } from "./i18n";
 
 // The agent's answers as it writes them (AGT-3, docs/epics/done/agent.md), drawn
 // at the end of their thread like its replies, but not in the day: the pod
@@ -134,12 +135,12 @@ class AnswerWidget extends WidgetType {
     const stop = (header: HTMLElement) => {
       const button = header.appendChild(document.createElement("button"));
       button.className = "cm-answer-again cm-answer-stop";
-      button.textContent = "Stop";
-      button.title = `Stop ${this.name}: nothing is written, and you can ask again`;
+      button.textContent = t("Stop");
+      button.title = t("Stop {name}: nothing is written, and you can ask again", { name: this.name });
       button.addEventListener("mousedown", (e) => e.preventDefault());
       button.addEventListener("click", () => {
         button.disabled = true;
-        button.textContent = "Stopping…";
+        button.textContent = t("Stopping…");
         view.state.facet(stopAnswer)(answer);
       });
     };
@@ -151,18 +152,18 @@ class AnswerWidget extends WidgetType {
     };
     const answer = this.answer;
     if (answer.state === "failed") {
-      header("couldn't answer");
+      header(t("couldn't answer"));
       const el = body(answer.message, "cm-answer-failed");
       const again = el.appendChild(document.createElement("button"));
       again.className = "cm-answer-again";
-      again.textContent = "Ask again";
+      again.textContent = t("Ask again");
       again.addEventListener("mousedown", (e) => e.preventDefault());
       again.addEventListener("click", () => view.state.facet(askAgain)(answer));
       // My own key failed: Todayd's offered beside it, never taken by itself.
       if (answer.instead) {
         const instead = el.appendChild(document.createElement("button"));
         instead.className = "cm-answer-again";
-        instead.textContent = "Use Todayd's instead";
+        instead.textContent = t("Use Todayd's instead");
         instead.addEventListener("mousedown", (e) => e.preventDefault());
         instead.addEventListener("click", () => view.state.facet(askAgain)(answer, answer.instead));
       }
@@ -172,12 +173,12 @@ class AnswerWidget extends WidgetType {
       const thinking = answer.thinking !== undefined;
       const stops = this.writing && answer.stop === true;
       if (answer.replies.length === 0) {
-        const el = header(this.sending ? "sending…" : thinking ? "thinking…" : "writing…");
+        const el = header(this.sending ? t("sending…") : thinking ? t("thinking…") : t("writing…"));
         if (stops) stop(el);
       }
       answer.replies.forEach((reply, i) => {
         const last = this.writing && i === answer.replies.length - 1;
-        const el = header(last ? "writing…" : "");
+        const el = header(last ? t("writing…") : "");
         if (last && stops) stop(el);
         body(reply);
       });
@@ -219,7 +220,7 @@ class AnswerWidget extends WidgetType {
 }
 
 function decorate(state: EditorState, shown: Map<string, Shown>): DecorationSet {
-  const name = agentName(state) ?? "The agent";
+  const name = agentName(state) ?? t("The agent");
   const marks: Range<Decoration>[] = [];
   for (const { answer, landing, sending } of shown.values()) {
     // Being written, after its request: a follow-up typed meanwhile stays under it.

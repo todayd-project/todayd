@@ -14,12 +14,12 @@ use tauri::{
 /// `(id, label)`; `None` is a separator.
 type Item = Option<(&'static str, &'static str)>;
 
-fn items<R: Runtime>(app: &AppHandle<R>, list: &[Item]) -> tauri::Result<Vec<Box<dyn IsMenuItem<R>>>> {
+fn items<R: Runtime>(app: &AppHandle<R>, list: &[Item], language: &str) -> tauri::Result<Vec<Box<dyn IsMenuItem<R>>>> {
     list.iter()
         .map(|item| -> tauri::Result<Box<dyn IsMenuItem<R>>> {
             Ok(match item {
                 None => Box::new(PredefinedMenuItem::separator(app)?),
-                Some((id, label)) => Box::new(MenuItem::with_id(app, *id, *label, true, None::<&str>)?),
+                Some((id, label)) => Box::new(MenuItem::with_id(app, *id, todayd_core::locale::t(language, label), true, None::<&str>)?),
             })
         })
         .collect()
@@ -29,7 +29,7 @@ fn items<R: Runtime>(app: &AppHandle<R>, list: &[Item]) -> tauri::Result<Vec<Box
 /// `image-menu` event (`src/viewer.ts`), which knows the image.
 pub const IMAGE: &str = "image:";
 
-/// An image's items. WebKit's own menu on an image (Open Image in New
+/// An image's items, in English: shown in the language in use (`todayd_core::locale`). WebKit's own menu on an image (Open Image in New
 /// Window, Save Image As…) does nothing in the app's webview.
 const IMAGE_ITEMS: &[Item] = &[
     Some(("image:open", "Open")),
@@ -40,10 +40,10 @@ const IMAGE_ITEMS: &[Item] = &[
 /// Opens the menu of an image of the journal at `x`, `y` (logical pixels
 /// from the window's top left). The position must be given: without one GTK
 /// places the menu by the pointer's screen position, which Wayland doesn't
-/// reveal, and it lands in the wrong place.
-pub fn show_image<R: Runtime>(window: &Window<R>, x: f64, y: f64) -> tauri::Result<()> {
+/// reveal, and it lands in the wrong place. `language` is the one the page is in (`ko`, or English).
+pub fn show_image<R: Runtime>(window: &Window<R>, x: f64, y: f64, language: &str) -> tauri::Result<()> {
     let app = window.app_handle();
-    let all = items(app, IMAGE_ITEMS)?;
+    let all = items(app, IMAGE_ITEMS, language)?;
     let menu = Menu::with_items(app, &all.iter().map(|i| i.as_ref()).collect::<Vec<_>>())?;
     window.popup_menu_at(&menu, LogicalPosition::new(x, y))
 }

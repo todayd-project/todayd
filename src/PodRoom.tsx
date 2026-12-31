@@ -9,6 +9,7 @@
  */
 import { useEffect, useState } from "react";
 import { api, type PodRoom } from "./api";
+import { t } from "./i18n";
 
 /** How often the pod is asked again while the app stays open. */
 const ASK_EVERY_MS = 15 * 60_000;
@@ -37,7 +38,7 @@ export function usePodRoom(active: boolean): PodRoom | null {
 /** The footer's word: nothing until the pod is nearly full. */
 export function roomWord(room: PodRoom | null): string | null {
   if (!room || room.level === "fine") return null;
-  return room.level === "full" ? "Storage full" : `Storage ${room.percent}% full`;
+  return room.level === "full" ? t("Storage full") : t("Storage {percent}% full", { percent: room.percent });
 }
 
 /**
@@ -51,18 +52,18 @@ export function StorageRow({ room }: { room: PodRoom | null }) {
   return (
     <div className="mt-2" data-pod-room={room.level}>
       <div className="flex items-center gap-3 py-0.5">
-        <span className="shrink-0">Storage</span>
+        <span className="shrink-0">{t("Storage")}</span>
         <span className={`min-w-0 flex-1 truncate text-xs ${warn ? "font-medium text-danger" : "text-muted"}`}>
           {room.words} · {room.percent}%
         </span>
       </div>
       {warn && (
-        <div className="mt-1 h-1 overflow-hidden rounded bg-hover" role="progressbar" aria-label="Storage used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+        <div className="mt-1 h-1 overflow-hidden rounded bg-hover" role="progressbar" aria-label={t("Storage used")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
           <div className="h-full bg-danger" style={{ width: `${percent}%` }} />
         </div>
       )}
-      {room.level === "nearly" && <p className="mt-1.5 text-xs text-muted">Nearly full. When it is, new photos and files stay on this device only.</p>}
-      {room.level === "full" && <p className="mt-1.5 text-xs text-danger">Full: new photos and files stay on this device only. Your writing still syncs. Delete photos or files to make room.</p>}
+      {room.level === "nearly" && <p className="mt-1.5 text-xs text-muted">{t("Nearly full. When it is, new photos and files stay on this device only.")}</p>}
+      {room.level === "full" && <p className="mt-1.5 text-xs text-danger">{t("Full: new photos and files stay on this device only. Your writing still syncs. Delete photos or files to make room.")}</p>}
     </div>
   );
 }

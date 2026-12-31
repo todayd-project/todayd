@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { t } from "./i18n";
 import { LAYER } from "./layers";
 
 // Questions asked in the app's own dialog, drawn over the window like the
@@ -145,7 +146,7 @@ export function useUnsaved(unsaved: boolean) {
 
 export function Modal({
   unsaved: own = false,
-  discard = "Discard what you wrote?",
+  discard = t("Discard what you wrote?"),
   busy = false,
   onCancel,
   className = "items-start p-6 pt-24 max-sm:p-3",
@@ -176,7 +177,7 @@ export function Modal({
     const focused = document.activeElement as HTMLElement | null;
     if (own || unsaved.current.size > 0) {
       asking.current = true;
-      const yes = await ask({ title: discard, ok: "Discard", cancel: "Keep editing" });
+      const yes = await ask({ title: discard, ok: t("Discard"), cancel: t("Keep editing") });
       asking.current = false;
       // Back where I was typing.
       if (!yes) return focused?.focus();

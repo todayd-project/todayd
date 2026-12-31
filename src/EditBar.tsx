@@ -7,17 +7,18 @@ import { keysHere } from "./keys";
 import * as format from "./format";
 import { insertTable } from "./tables";
 import { showHelp } from "./Help";
+import { t } from "./i18n";
 
 const TOOLS: [title: string, Icon: LucideIcon, run: Command, keys?: string][] = [
-  ["Bold", Bold, format.toggleBold, "Ctrl+B"],
-  ["Italic", Italic, format.toggleItalic, "Ctrl+I"],
-  ["Checklist", ListChecks, format.toggleChecklist],
-  ["Bullet list", List, format.toggleBulletList],
-  ["Heading", Heading, format.toggleHeading2],
-  ["Quote", Quote, format.toggleQuote],
-  ["Table", Table, insertTable],
-  ["Link", Link, format.toggleLink, "Ctrl+K"],
-  ["Undo", Undo2, undo, "Ctrl+Z"],
+  [t("Bold"), Bold, format.toggleBold, "Ctrl+B"],
+  [t("Italic"), Italic, format.toggleItalic, "Ctrl+I"],
+  [t("Checklist"), ListChecks, format.toggleChecklist],
+  [t("Bullet list"), List, format.toggleBulletList],
+  [t("Heading"), Heading, format.toggleHeading2],
+  [t("Quote"), Quote, format.toggleQuote],
+  [t("Table"), Table, insertTable],
+  [t("Link"), Link, format.toggleLink, "Ctrl+K"],
+  [t("Undo"), Undo2, undo, "Ctrl+Z"],
 ];
 
 /**
@@ -60,23 +61,23 @@ export function EditBar(props: {
       onMouseDown={(e) => e.preventDefault()}
     >
       {props.onNewEntry && (
-        <button title={isPhone ? "New entry" : `New entry (${keysHere("Ctrl+Enter")})`} aria-label="New entry" className={`${button} text-accent`} onClick={props.onNewEntry}>
+        <button title={isPhone ? t("New entry") : `${t("New entry")} (${keysHere("Ctrl+Enter")})`} aria-label={t("New entry")} className={`${button} text-accent`} onClick={props.onNewEntry}>
           {/* The plus of the floating New entry button: one icon for one action (the return arrow read as a key). */}
           <Plus size={size} />
         </button>
       )}
       {props.onAddPhoto && (
         <>
-          <button title={isPhone ? "Add a photo" : props.files === false ? "Add images" : "Add images or a file for the agent"} aria-label="Add a photo" className={button} onClick={() => props.onAddPhoto?.("gallery")}>
+          <button title={isPhone ? t("Add a photo") : props.files === false ? t("Add images") : t("Add images or a file for the agent")} aria-label={t("Add a photo")} className={button} onClick={() => props.onAddPhoto?.("gallery")}>
             <ImagePlus size={size} />
           </button>
           {isPhone && (
-            <button title="Take a photo" aria-label="Take a photo" className={button} onClick={() => props.onAddPhoto?.("camera")}>
+            <button title={t("Take a photo")} aria-label={t("Take a photo")} className={button} onClick={() => props.onAddPhoto?.("camera")}>
               <Camera size={size} />
             </button>
           )}
           {isPhone && props.files !== false && (
-            <button title="Add a file for the agent" aria-label="Add a file" className={button} onClick={() => props.onAddPhoto?.("files")}>
+            <button title={t("Add a file for the agent")} aria-label={t("Add a file")} className={button} onClick={() => props.onAddPhoto?.("files")}>
               <Paperclip size={size} />
             </button>
           )}
@@ -94,7 +95,7 @@ export function EditBar(props: {
         </button>
       ))}
       {/* The markdown and the keys, to hand while writing (the developer, 2026-12-07). */}
-      <button title="Markdown help" aria-label="Markdown help" className={button} onClick={showHelp}>
+      <button title={t("Markdown help")} aria-label={t("Markdown help")} className={button} onClick={showHelp}>
         <CircleHelp size={size} />
       </button>
     </div>

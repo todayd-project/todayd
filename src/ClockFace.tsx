@@ -14,13 +14,14 @@
 
 import { useState, type KeyboardEvent } from "react";
 import { clockTime } from "./clock";
+import { t } from "./i18n";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /** A time as the app words it: "9:00", "14:30", or "2:30 pm" on the 12-hour clock (clock.ts). */
 export function timeWords(time: string): string {
   const m = /^(\d{1,2}):(\d{2})$/.exec(time);
-  return m ? clockTime(`${Number(m[1])}:${m[2]}`) : "Pick a time";
+  return m ? clockTime(`${Number(m[1])}:${m[2]}`) : t("Pick a time");
 }
 
 /** A 24-hour hour on a 12-hour face: its number there, and whether it is after noon. */
@@ -56,7 +57,7 @@ export function Clock({ value, onPick, onDone }: { value: string; onPick: (time:
     const shown = which === "hour" ? String(h12) : pad(m);
     return (
       <input
-        aria-label={which === "hour" ? "Hour" : "Minute"}
+        aria-label={which === "hour" ? t("Hour") : t("Minute")}
         inputMode="numeric"
         maxLength={2}
         value={shown}
@@ -114,7 +115,7 @@ export function Clock({ value, onPick, onDone }: { value: string; onPick: (time:
   );
 
   return (
-    <div className="flex flex-col items-center select-none" role="group" aria-label="Pick a time">
+    <div className="flex flex-col items-center select-none" role="group" aria-label={t("Pick a time")}>
       <div className="mb-3 flex items-center gap-3">
         <div className="flex items-baseline">
           {digits("hour")}

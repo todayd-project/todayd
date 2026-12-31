@@ -7,6 +7,7 @@ import { isPhone } from "./device";
 import { JournalMenu } from "./JournalMenu";
 import { LAYER } from "./layers";
 import { TodayIcon } from "./weather";
+import { locale, t } from "./i18n";
 
 /** The left pane's tabs (REM-1, TOP-9). */
 export type PaneTab = "days" | "notes" | "reminders";
@@ -148,7 +149,7 @@ export function DayList({ journal, today, weekStart, activeDate, onOpen, onOpenS
   const goToDate = (
     <button
       data-go-to-date
-      title="Go to a date"
+      title={t("Go to a date")}
       className={`shrink-0 rounded-full text-muted hover:bg-accent/12 hover:text-fg ${isPhone ? "p-2" : "p-1.5"}`}
       onClick={() => setPicker({ view: { year: Number((activeDate || today).slice(0, 4)), month: null }, typing: !isPhone })}
     >
@@ -159,14 +160,14 @@ export function DayList({ journal, today, weekStart, activeDate, onOpen, onOpenS
     <div className="mt-1.5 flex items-center gap-1">
     <button
       data-fold
-      title={daysFolded ? "Show earlier days" : `Show the latest ${daysShown} days only`}
+      title={daysFolded ? t("Show earlier days") : t("Show the latest {n} days only", { n: daysShown })}
       // A faint pill and the text's own colour, dimmed: as muted small text it
       // read as a note, not a button (the developer's screenshot, 2026-11-23).
       className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-full bg-fg/6 px-2.5 text-left text-[0.8125rem] font-medium text-fg/75 hover:bg-accent/12 hover:text-fg"
       onClick={onFold}
     >
       <ChevronDown size={14} className={`shrink-0 ${daysFolded ? "" : "rotate-180"}`} />
-      {daysFolded ? `Earlier · ${others.length - daysShown} ${others.length - daysShown === 1 ? "day" : "days"}` : "Fewer days"}
+      {daysFolded ? (others.length - daysShown === 1 ? t("Earlier · 1 day") : t("Earlier · {n} days", { n: others.length - daysShown })) : t("Fewer days")}
     </button>
     {goToDate}
     </div>
@@ -190,7 +191,7 @@ export function DayList({ journal, today, weekStart, activeDate, onOpen, onOpenS
       );
     }
     return (
-      <button data-month aria-expanded={open} title={open ? "Fold this month" : "Unfold this month"} className={`${look} hover:opacity-100`} onClick={() => onToggleMonth(month)}>
+      <button data-month aria-expanded={open} title={open ? t("Fold this month") : t("Unfold this month")} className={`${look} hover:opacity-100`} onClick={() => onToggleMonth(month)}>
         <ChevronDown size={12} className={`shrink-0 ${open ? "" : "-rotate-90"}`} />
         {name}
         {!open && <span className="font-normal tracking-normal text-muted normal-case tabular-nums">· {count}</span>}
@@ -212,7 +213,7 @@ export function DayList({ journal, today, weekStart, activeDate, onOpen, onOpenS
       {/* A day of only the template's sections is muted: still there, but quiet. */}
       <span className={`w-16 shrink-0 whitespace-nowrap tabular-nums ${day.has_log ? "font-medium text-fg" : ""}`}>{day.label}</span>
       {/* The day's words are muted, so the dates lead down the list (the developer, 2026-12-28: too much to read in the pane). A day not read yet (its month just unfolded): its words come with the next refresh. */}
-      <span className={`truncate ${day.has_log ? "text-muted" : "italic opacity-70"}`}>{day.detailed === false ? "…" : day.has_log ? day.subtitle || day.preview : "no log"}</span>
+      <span className={`truncate ${day.has_log ? "text-muted" : "italic opacity-70"}`}>{day.detailed === false ? "…" : day.has_log ? day.subtitle || day.preview : t("no log")}</span>
     </Row>
   );
   const rows = useRef<HTMLDivElement>(null);
@@ -294,8 +295,8 @@ export function DayList({ journal, today, weekStart, activeDate, onOpen, onOpenS
           // The icon an article's link has. Its number is plain and muted: the red badge is a reminder come due, and nothing unread is that.
           <button
             data-pane-articles
-            title={toRead > 0 ? `Articles: ${toRead} to read` : "Articles"}
-            aria-label={toRead > 0 ? `Articles, ${toRead} to read` : "Articles"}
+            title={toRead > 0 ? t("Articles: {n} to read", { n: toRead }) : t("Articles")}
+            aria-label={toRead > 0 ? t("Articles, {n} to read", { n: toRead }) : t("Articles")}
             className={`flex items-center gap-1 rounded-full hover:bg-accent/12 hover:text-fg ${isPhone ? "p-2" : "p-1"}`}
             onClick={onArticles}
           >
@@ -306,7 +307,7 @@ export function DayList({ journal, today, weekStart, activeDate, onOpen, onOpenS
         {onPin && (
           // Pinned, the pin is lit and the pane stays; a click unpins it, and it hides by itself again.
           <button
-            title={pinned ? "Unpin: let the pane hide by itself" : "Pin: keep the pane open"}
+            title={pinned ? t("Unpin: let the pane hide by itself") : t("Pin: keep the pane open")}
             aria-pressed={pinned}
             className="rounded-full p-1 hover:bg-accent/12 hover:text-fg"
             onClick={onPin}
@@ -315,7 +316,7 @@ export function DayList({ journal, today, weekStart, activeDate, onOpen, onOpenS
           </button>
         )}
         <button
-          title="Settings"
+          title={t("Settings")}
           className={`rounded-full hover:bg-accent/12 hover:text-fg ${isPhone ? "p-2" : "p-1"}`}
           onClick={onOpenSettings}
         >
@@ -332,7 +333,7 @@ export function DayList({ journal, today, weekStart, activeDate, onOpen, onOpenS
               <span className="truncate text-fg">{listTitle(list.name, agentName)}</span>
               {/* Those due today in the accent (red with some past their time); else the open ones, muted. */}
               <span className={`ml-auto shrink-0 tabular-nums ${list.today ? `font-semibold ${list.due ? "text-danger" : "text-accent"}` : ""}`}>
-                {list.today ? `${list.today} today` : list.open || ""}
+                {list.today ? t("{n} today", { n: list.today }) : list.open || ""}
               </span>
             </Row>
           ))}
@@ -360,15 +361,15 @@ export function DayList({ journal, today, weekStart, activeDate, onOpen, onOpenS
           <div className="flex items-center gap-1">
             <Row tall active={activeDate === today} onClick={() => onOpen(today)}>
               <TodayIcon weather={weather} size={TODAY_ICON} />
-              <span className="font-semibold text-fg">Today</span>
+              <span className="font-semibold text-fg">{t("Today")}</span>
             </Row>
 {/* The week's plan, by Today: what is ahead beside what is now. */}
             {onPlan && (
               <button
                 data-plan
-                title="Plan the week"
+                title={t("Plan the week")}
                 aria-pressed={!!planOpen}
-                aria-label="Plan the week"
+                aria-label={t("Plan the week")}
                 // As tall as Today beside it (`field-h`; the developer, 2026-12-28). Wide, the icon alone in it: a small round one at the pane's edge was hard to hit beside the long Today, and a word is not wanted (the developer, 2026-12-27).
                 className={`grid shrink-0 place-items-center rounded-lg hover:bg-accent/12 hover:text-fg ${planOpen ? "bg-accent/12 text-accent" : "text-muted"} field-h ${isPhone ? "px-7" : "px-6"}`}
                 onClick={onPlan}
@@ -410,7 +411,7 @@ export function DayList({ journal, today, weekStart, activeDate, onOpen, onOpenS
           {latestOnly && foldRow}
           {/* A short list has no fold: the date picker ends it alone. */}
           {!foldable && others.length > 0 && <div className="mt-1.5 flex justify-end">{goToDate}</div>}
-          {others.length === 0 && <p className="px-2 pt-4 text-muted">No earlier days yet.</p>}
+          {others.length === 0 && <p className="px-2 pt-4 text-muted">{t("No earlier days yet.")}</p>}
           {hovered && (
             <div className={`pointer-events-none fixed ${LAYER.top} w-[300px]`} style={{ left: hovered.left, top: hovered.top }}>
               <SummaryCard day={hovered.day} floating />
@@ -461,7 +462,7 @@ function PaneTabs({ tab, onTab, today, overdue, toCheck }: { tab: PaneTab; onTab
         {icon}
         {isPhone && count > 0 && (
           <span
-            aria-label={`${count} ${counted}`}
+            aria-label={counted}
             className={`absolute rounded-full px-1 font-semibold text-bg tabular-nums ${
               isPhone ? "-top-1 left-7 min-w-[1.1rem] text-[0.625rem] leading-4" : "-top-1.5 left-2 min-w-[0.9rem] text-[0.5625rem] leading-[0.9rem]"
             } ${urgent ? "bg-danger" : "bg-accent"}`}
@@ -475,7 +476,7 @@ function PaneTabs({ tab, onTab, today, overdue, toCheck }: { tab: PaneTab; onTab
           icon's corner it lay over the word's first letters and read as a glitch (2026-12-25); a phone, whose
           icon stands over its word, keeps it there. */}
       {!isPhone && count > 0 && (
-        <span aria-label={`${count} ${counted}`} className={`-ml-0.5 text-xs font-semibold tabular-nums ${urgent ? "text-danger" : "text-accent"}`}>
+        <span aria-label={counted} className={`-ml-0.5 text-xs font-semibold tabular-nums ${urgent ? "text-danger" : "text-accent"}`}>
           {count}
         </span>
       )}
@@ -484,9 +485,9 @@ function PaneTabs({ tab, onTab, today, overdue, toCheck }: { tab: PaneTab; onTab
   return (
     // In the page's colour, not the list's, so the tabs read apart from the days.
     <div role="tablist" className={`flex shrink-0 border-line bg-bg ${isPhone ? "gap-1" : "gap-0.5"} ${isPhone ? "border-t p-1.5" : "border-b px-1 py-1"}`}>
-      {item("days", "Days", <NotebookPen size={isPhone ? 24 : 15} />)}
-      {item("notes", "Notes", <FileText size={isPhone ? 24 : 15} />, toCheck, toCheck === 1 ? "note with new logs" : "notes with new logs")}
-      {item("reminders", "Reminders", <BellDot size={isPhone ? 24 : 15} />, today, "due now or soon", overdue)}
+      {item("days", t("Days"), <NotebookPen size={isPhone ? 24 : 15} />)}
+      {item("notes", t("Notes"), <FileText size={isPhone ? 24 : 15} />, toCheck, toCheck === 1 ? t("1 note with new logs") : t("{n} notes with new logs", { n: toCheck }))}
+      {item("reminders", t("Reminders"), <BellDot size={isPhone ? 24 : 15} />, today, t("{n} due now or soon", { n: today }), overdue)}
     </div>
   );
 }
@@ -504,7 +505,7 @@ const HOVER_MS = 350;
  */
 function SummaryCard({ day, floating = false, onClose }: { day: Day; floating?: boolean; onClose?: () => void }) {
   const [y, m, d] = day.date.split("-").map(Number);
-  const date = new Date(y, m - 1, d).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+  const date = new Date(y, m - 1, d).toLocaleDateString(locale(), { weekday: "long", month: "long", day: "numeric" });
   // In at its start state (invisible), then to its end state a frame later,
   // which the transition fades (index.css, `.summary-card`).
   const [shown, setShown] = useState(false);
@@ -521,7 +522,7 @@ function SummaryCard({ day, floating = false, onClose }: { day: Day; floating?: 
     >
       {onClose && (
         <button
-          aria-label="Close the summary"
+          aria-label={t("Close the summary")}
           className="absolute top-1.5 right-1.5 rounded-full p-1.5 text-muted hover:bg-hover hover:text-fg"
           onClick={(e) => {
             e.stopPropagation();

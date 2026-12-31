@@ -4,12 +4,13 @@ import { api, type LocalAgentOffer as Offer, type LocalAgentSettings as Info } f
 import { MeetDialog, TriggersField } from "./Agent";
 import { Modal } from "./dialog";
 import { buttonClass, errorText } from "./Pairing";
+import { msg, t, tr } from "./i18n";
 
 /** Sent on the window when this computer's agent is picked or renamed. */
 export const LOCAL_AGENT_CHANGED = "todayd-local-agent";
 
 /** A program's words for the depths of its thought, as settings says them. */
-const EFFORTS: Record<string, string> = { low: "Low", medium: "Medium", high: "High", xhigh: "Higher", max: "Highest" };
+const EFFORTS: Record<string, string> = { low: msg("Low"), medium: msg("Medium"), high: msg("High"), xhigh: msg("Higher"), max: msg("Highest") };
 
 /**
  * Settings' agent of this computer (docs/epics/local-agent.md, LOCAL-4): the agent program that answers in a
@@ -64,17 +65,17 @@ export function LocalAgentSettings(props: {
 
   return (
     <section className="pt-4">
-      <h3 className="pb-2 text-xs font-semibold tracking-wide text-muted uppercase">Agent</h3>
+      <h3 className="pb-2 text-xs font-semibold tracking-wide text-muted uppercase">{t("Agent")}</h3>
       <p className="pb-2 text-xs text-muted">
-        Runs on this computer, when you press Send in a journal that isn't on a pod: an agent program you already have, on your account with it.
+        {t("Runs on this computer, when you press Send in a journal that isn't on a pod: an agent program you already have, on your account with it.")}
       </p>
       <label className="flex items-center gap-3">
-        <span className="flex-1">Answers with</span>
-        <select aria-label="Answers with" className="rounded border border-line bg-bg px-2 py-1" value={info.picked ?? ""} onChange={(e) => void save(e.target.value || null, name)}>
-          <option value="">Off</option>
+        <span className="flex-1">{t("Answers with")}</span>
+        <select aria-label={t("Answers with")} className="rounded border border-line bg-bg px-2 py-1" value={info.picked ?? ""} onChange={(e) => void save(e.target.value || null, name)}>
+          <option value="">{t("Off")}</option>
           {info.programs.map((p) => (
             <option key={p.id} value={p.id} disabled={!p.found}>
-              {p.found ? p.title : `${p.title} (not found on this computer)`}
+              {p.found ? p.title : t("{title} (not found on this computer)", { title: p.title })}
             </option>
           ))}
         </select>
@@ -82,9 +83,9 @@ export function LocalAgentSettings(props: {
       {picked && (
         <>
           <label className="flex items-center gap-3 pt-2">
-            <span className="flex-1">Name</span>
+            <span className="flex-1">{t("Name")}</span>
             <input
-              aria-label="The agent's name"
+              aria-label={t("The agent's name")}
               className="w-32 rounded border border-line bg-bg px-2 py-0.5 text-fg"
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -96,21 +97,21 @@ export function LocalAgentSettings(props: {
           {props.triggers && props.onTriggers && (
             <>
               <div className="flex items-center gap-3 pt-2">
-                <span className="flex-1">Ask with</span>
+                <span className="flex-1">{t("Ask with")}</span>
                 <div className="flex w-64 max-w-full">
                   <TriggersField name={info.name} triggers={props.triggers} onSave={props.onTriggers} />
                 </div>
               </div>
-              <p className="pt-1 text-xs text-muted">A log that starts with one of these asks {info.name}, in any case. Up to three, for this journal; its name follows a rename.</p>
+              <p className="pt-1 text-xs text-muted">{t("A log that starts with one of these asks {name}, in any case. Up to three, for this journal; its name follows a rename.", { name: info.name })}</p>
             </>
           )}
           <label className="flex items-center gap-3 pt-2">
-            <span className="flex-1">Model</span>
+            <span className="flex-1">{t("Model")}</span>
             <input
-              aria-label="The agent's model"
+              aria-label={t("The agent's model")}
               className="w-48 rounded border border-line bg-bg px-2 py-0.5 text-fg"
               list="local-agent-models"
-              placeholder={`${picked.title}'s own choice`}
+              placeholder={t("{title}'s own choice", { title: picked.title })}
               value={model}
               onChange={(e) => setModel(e.target.value)}
               onBlur={() => model.trim() !== info.model && void save(info.picked, name, { model: model.trim() })}
@@ -121,21 +122,21 @@ export function LocalAgentSettings(props: {
               ))}
             </datalist>
           </label>
-          {!info.model && <p className="pt-1 text-xs text-muted">Pick a model: a mid-tier reasoning model is recommended. Until then {picked.title} answers with its own choice.</p>}
+          {!info.model && <p className="pt-1 text-xs text-muted">{t("Pick a model: a mid-tier reasoning model is recommended. Until then {title} answers with its own choice.", { title: picked.title })}</p>}
           {info.effort && (
             <label className="flex items-center gap-3 pt-2">
-              <span className="flex-1">Effort</span>
-              <select aria-label="The agent's effort" className="rounded border border-line bg-bg px-2 py-1" value={info.effort} onChange={(e) => void save(info.picked, name, { effort: e.target.value })}>
+              <span className="flex-1">{t("Effort")}</span>
+              <select aria-label={t("The agent's effort")} className="rounded border border-line bg-bg px-2 py-1" value={info.effort} onChange={(e) => void save(info.picked, name, { effort: e.target.value })}>
                 {info.efforts.map((effort) => (
                   <option key={effort} value={effort}>
-                    {EFFORTS[effort] ?? effort}
+                    {t(EFFORTS[effort] ?? effort)}
                   </option>
                 ))}
               </select>
             </label>
           )}
           <p className="pt-2 text-xs text-muted">
-            What it reads from a journal goes to {picked.provider}. If {picked.title} isn't signed in, run <code>{picked.sign_in}</code> in a terminal.
+            {tr("What it reads from a journal goes to {provider}. If {title} isn't signed in, run {command} in a terminal.", { provider: picked.provider, title: picked.title, command: <code>{picked.sign_in}</code> })}
           </p>
         </>
       )}
@@ -179,14 +180,14 @@ export function LocalAgentOffer({ offer, onClose }: { offer: Offer; onClose: () 
   if (met) return <MeetDialog name={met} character="" credit="" lessons={false} onClose={onClose} />;
   return (
     <Modal onCancel={onClose} className="items-center p-6 max-sm:p-3">
-      <div role="dialog" aria-label="An agent for your journal" className="flex w-full max-w-sm flex-col gap-3 rounded-lg border border-line bg-panel p-5 lg:max-w-md lg:gap-4 lg:p-7" data-agent="offer">
-        <h2 className="text-lg font-semibold lg:text-xl">An agent for your journal</h2>
+      <div role="dialog" aria-label={t("An agent for your journal")} className="flex w-full max-w-sm flex-col gap-3 rounded-lg border border-line bg-panel p-5 lg:max-w-md lg:gap-4 lg:p-7" data-agent="offer">
+        <h2 className="text-lg font-semibold lg:text-xl">{t("An agent for your journal")}</h2>
         {one ? (
-          <p>Todayd found {program.title} on this computer. It can answer when you ask in your log.</p>
+          <p>{t("Todayd found {title} on this computer. It can answer when you ask in your log.", { title: program.title })}</p>
         ) : (
           <>
-            <p>Todayd found these on this computer. Pick one, and it answers when you ask in your log.</p>
-            <div className="flex flex-col gap-1" role="radiogroup" aria-label="Answers with">
+            <p>{t("Todayd found these on this computer. Pick one, and it answers when you ask in your log.")}</p>
+            <div className="flex flex-col gap-1" role="radiogroup" aria-label={t("Answers with")}>
               {offer.programs.map((p) => (
                 <label key={p.id} className="flex items-center gap-2">
                   <input type="radio" name="local-agent-offer" checked={p.id === program.id} onChange={() => setPicked(p.id)} />
@@ -197,19 +198,19 @@ export function LocalAgentOffer({ offer, onClose }: { offer: Offer; onClose: () 
           </>
         )}
         <label className="flex items-center gap-3">
-          <span>Name</span>
-          <input aria-label="The agent's name" className="w-32 rounded border border-line bg-bg px-2 py-0.5 text-fg" value={name} onChange={(e) => setName(e.target.value)} />
+          <span>{t("Name")}</span>
+          <input aria-label={t("The agent's name")} className="w-32 rounded border border-line bg-bg px-2 py-0.5 text-fg" value={name} onChange={(e) => setName(e.target.value)} />
         </label>
         <p className="text-xs text-muted" data-agent="offer-goes">
-          It runs on your account with it. What it reads from your journal goes to {program.provider}.
+          {t("It runs on your account with it. What it reads from your journal goes to {provider}.", { provider: program.provider })}
         </p>
         {error && <p className="text-xs text-danger">{error}</p>}
         <div className="flex items-center gap-3">
           <button className="ml-auto text-xs text-muted hover:text-fg" onClick={notNow}>
-            Not now
+            {t("Not now")}
           </button>
           <button className={buttonClass} autoFocus onClick={() => void use()}>
-            Use {program.title}
+            {t("Use {title}", { title: program.title })}
           </button>
         </div>
       </div>
@@ -219,7 +220,7 @@ export function LocalAgentOffer({ offer, onClose }: { offer: Offer; onClose: () 
 
 /** The programs' names as one of them to pick: "Claude Code", "Claude Code or Codex", "Claude Code, Codex or Devin". */
 function named(titles: string[]): string {
-  return titles.length < 2 ? titles.join("") : `${titles.slice(0, -1).join(", ")} or ${titles[titles.length - 1]}`;
+  return titles.length < 2 ? titles.join("") : t("{titles} or {last}", { titles: titles.slice(0, -1).join(", "), last: titles[titles.length - 1] });
 }
 
 /**
@@ -236,11 +237,11 @@ export function LocalAgentNudge({ offer, onSetUp, onClose }: { offer: Offer; onS
   return (
     <div className="mx-auto flex w-full max-w-(--page-width) shrink-0 flex-wrap items-center gap-x-2 pr-(--page-gutter-text) pb-2 pl-(--page-gutter) text-sm text-muted max-sm:px-4" data-agent="nudge">
       <Sparkles size={14} className="shrink-0 text-link" aria-hidden />
-      <span>{named(titles)} can answer you here.</span>
+      <span>{t("{programs} can answer you here.", { programs: named(titles) })}</span>
       <button className="text-link hover:underline" onClick={onSetUp}>
-        Set it up
+        {t("Set it up")}
       </button>
-      <button className="rounded p-0.5 text-muted hover:bg-hover hover:text-fg" aria-label="Not now" title="Not now" onClick={onClose}>
+      <button className="rounded p-0.5 text-muted hover:bg-hover hover:text-fg" aria-label={t("Not now")} title={t("Not now")} onClick={onClose}>
         <X size={13} />
       </button>
     </div>

@@ -2,6 +2,7 @@ import { type EditorState, type Range, StateEffect, StateField, type Text } from
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 import { api, isApiError } from "./api";
 import { ask } from "./dialog";
+import { t } from "./i18n";
 import { agentTextRanges, answeredTextRanges } from "./entries";
 import { onPress } from "./images";
 import { frozenAt } from "./pastday";
@@ -70,12 +71,12 @@ class UploadWidget extends WidgetType {
   toDOM(view: EditorView) {
     const el = document.createElement("span");
     el.className = this.gone ? "cm-upload cm-upload-gone" : "cm-upload";
-    el.title = this.gone ? `${this.name}: no longer kept on the pod` : `${this.name}: a file for the agent, kept on the pod`;
+    el.title = this.gone ? t("{name}: no longer kept on the pod", { name: this.name }) : t("{name}: a file for the agent, kept on the pod", { name: this.name });
     el.insertAdjacentHTML("beforeend", PAPERCLIP);
     const name = el.appendChild(document.createElement("span"));
     name.className = "cm-upload-name";
     name.textContent = this.name;
-    const note = this.gone ? "gone" : this.size;
+    const note = this.gone ? t("gone") : this.size;
     if (note) {
       const size = el.appendChild(document.createElement("span"));
       size.className = "cm-upload-size";
@@ -91,8 +92,8 @@ class UploadWidget extends WidgetType {
     if (!view.state.readOnly && !frozenAt(view.state, at) && !(this.gone && held(view.state, at))) {
       const remove = el.appendChild(document.createElement("button"));
       remove.className = "cm-upload-remove";
-      remove.title = this.gone ? "Remove this line" : "Remove the file: it is deleted from the pod";
-      remove.setAttribute("aria-label", "Remove file");
+      remove.title = this.gone ? t("Remove this line") : t("Remove the file: it is deleted from the pod");
+      remove.setAttribute("aria-label", t("Remove file"));
       remove.innerHTML = TRASH;
     }
     return el;
@@ -197,18 +198,18 @@ async function confirmRemove(view: EditorView, upload: UploadWidget) {
   if (view.state.readOnly) return;
   const stays = held(view.state, Math.min(upload.at, view.state.doc.length));
   const message = upload.gone
-    ? `"${upload.name}" is no longer kept on the pod. Its line goes out of the note.`
+    ? t("\"{name}\" is no longer kept on the pod. Its line goes out of the note.", { name: upload.name })
     : stays
-      ? `"${upload.name}" is deleted from the pod, and the agent can no longer use it. Its line stays in the thread, marked gone: the agent answered it.`
-      : `"${upload.name}" goes out of the note and is deleted from the pod. The agent can no longer use it.`;
-  if (!(await ask({ title: "Remove this file?", message, ok: "Remove", cancel: "Keep it" }))) return;
+      ? t("\"{name}\" is deleted from the pod, and the agent can no longer use it. Its line stays in the thread, marked gone: the agent answered it.", { name: upload.name })
+      : t("\"{name}\" goes out of the note and is deleted from the pod. The agent can no longer use it.", { name: upload.name });
+  if (!(await ask({ title: t("Remove this file?"), message, ok: t("Remove"), cancel: t("Keep it") }))) return;
   if (!upload.gone) {
     try {
       await api.removeUpload(upload.id);
     } catch (e) {
       // The pod keeps it 30 days at most, so the line may go without it.
       const why = isApiError(e) ? e.message : String(e);
-      const anyway = await ask({ title: "The file couldn't be deleted from the pod", message: `${why} Without its line, the pod still deletes it 30 days after it was added.`, ok: "Take the line out", cancel: "Keep the line" });
+      const anyway = await ask({ title: t("The file couldn't be deleted from the pod"), message: t("{why} Without its line, the pod still deletes it 30 days after it was added.", { why }), ok: t("Take the line out"), cancel: t("Keep the line") });
       if (!anyway) return;
     }
   }

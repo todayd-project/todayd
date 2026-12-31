@@ -21,6 +21,7 @@ import { choose } from "./dialog";
 import { isPhone } from "./device";
 import { awayWords, isOffline } from "./online";
 import { LAYER } from "./layers";
+import { msg, t } from "./i18n";
 
 /** The most characters a description has (core `share::DESCRIPTION_MOST`, which is the rule). */
 export const DESCRIPTION_MOST = 500;
@@ -57,7 +58,7 @@ export function isSharedNote(name: string): boolean {
 }
 
 /** What a question about deleting a shared note adds: its link ends with it (the pod stops the share when the file is gone). */
-export const DELETE_ENDS_LINK = "Its shared link will stop working.";
+export const DELETE_ENDS_LINK = msg("Its shared link will stop working.");
 
 /**
  * Asked before a shared note is archived (the developer, 2026-12-19):
@@ -69,11 +70,11 @@ export const DELETE_ENDS_LINK = "Its shared link will stop working.";
 export async function beforeArchive(name: string, title: string): Promise<boolean> {
   if (!isSharedNote(name)) return true;
   const choice = await choose({
-    title: `"${title}" is shared on the web`,
-    message: "Archived, it stays readable by its link.",
-    ok: "Stop sharing and archive",
-    other: "Archive, keep sharing",
-    cancel: "Cancel",
+    title: t(`"{title}" is shared on the web`, { title }),
+    message: t("Archived, it stays readable by its link."),
+    ok: t("Stop sharing and archive"),
+    other: t("Archive, keep sharing"),
+    cancel: t("Cancel"),
   });
   if (choice === null) return false;
   if (choice === "ok") {
@@ -97,7 +98,7 @@ export function useShared(name: string): boolean {
 export function NoteDot({ name, color }: { name: string; color: string }) {
   if (!useShared(name)) return <span className="size-2 rounded-full" style={{ backgroundColor: color }} />;
   return (
-    <span className="grid place-items-center" style={{ color }} title="Shared on the web by a link" aria-label="Shared on the web" data-shared>
+    <span className="grid place-items-center" style={{ color }} title={t("Shared on the web by a link")} aria-label={t("Shared on the web")} data-shared>
       <Globe size={12} strokeWidth={2.25} />
     </span>
   );
@@ -196,21 +197,21 @@ export function NoteShare({ name, ask, save, onCanShare }: Props) {
         <button
           ref={mark}
           className="flex shrink-0 items-center gap-1 rounded-full border border-accent/60 px-2 text-sm text-accent hover:bg-accent/12"
-          title="Shared on the web: anyone with the link can read this note, and the page follows your edits"
+          title={t("Shared on the web: anyone with the link can read this note, and the page follows your edits")}
           aria-expanded={at !== null}
           data-note-shared
           onClick={() => (at ? setAt(null) : openBox())}
         >
-          <Globe size={13} /> shared
+          <Globe size={13} /> {t("shared")}
         </button>
       )}
       {at && state?.offered && (
         <>
           {/* A click anywhere else closes it. */}
-          <button className={`fixed inset-0 ${LAYER.box} cursor-default`} aria-label="Close" tabIndex={-1} onClick={() => setAt(null)} />
+          <button className={`fixed inset-0 ${LAYER.box} cursor-default`} aria-label={t("Close")} tabIndex={-1} onClick={() => setAt(null)} />
           <div
             role="dialog"
-            aria-label="Share on the web"
+            aria-label={t("Share on the web")}
             className={`fixed ${LAYER.top} w-88 max-w-[calc(100vw-1rem)] rounded-lg border border-line bg-panel p-3 text-sm font-normal shadow-lg shadow-black/30`}
             style={at}
             data-share-box
@@ -233,29 +234,29 @@ export function NoteShare({ name, ask, save, onCanShare }: Props) {
                       )
                     }
                   >
-                    {copied ? "Copied" : "Copy link"}
+                    {copied ? t("Copied") : t("Copy link")}
                   </button>
                 </div>
-                <p className="mt-2 text-xs text-muted">Anyone with the link can read this note. The page follows your edits, about a minute behind.</p>
+                <p className="mt-2 text-xs text-muted">{t("Anyone with the link can read this note. The page follows your edits, about a minute behind.")}</p>
                 {sharedNow.failed && (
                   <p className="mt-2 text-xs text-warning" role="status" data-share-behind>
-                    The page shows the note as it was: {sharedNow.failed}
+                    {t("The page shows the note as it was: {why}", { why: sharedNow.failed })}
                   </p>
                 )}
               </>
             ) : (
-              <p className="text-fg">Anyone with the link can read this note. The page follows your edits.</p>
+              <p className="text-fg">{t("Anyone with the link can read this note. The page follows your edits.")}</p>
             )}
             <textarea
               className="mt-2 block h-20 w-full resize-none rounded border border-line bg-bg p-2 text-sm text-fg outline-none placeholder:text-muted focus:border-accent"
-              placeholder="A description for readers, above the note on its page (optional)"
-              aria-label="Description"
+              placeholder={t("A description for readers, above the note on its page (optional)")}
+              aria-label={t("Description")}
               value={words}
               onChange={(e) => setWords(e.target.value)}
             />
             {tooLong && (
               <p className="mt-1 text-xs text-danger" role="alert">
-                {[...words.trim()].length} characters: {DESCRIPTION_MOST} at most.
+                {t("{n} characters: {most} at most.", { n: [...words.trim()].length, most: DESCRIPTION_MOST })}
               </p>
             )}
             {failed && (
@@ -266,7 +267,7 @@ export function NoteShare({ name, ask, save, onCanShare }: Props) {
             {/* What Stop does, said in full on a line of its own before it is pressed (the developer, 2026-12-19). */}
             {sharedNow && stopping && (
               <p className="mt-2 text-xs text-fg" role="alert" data-share-stop-words>
-                This link stops working for good. Sharing again makes a new link.
+                {t("This link stops working for good. Sharing again makes a new link.")}
               </p>
             )}
             <div className="mt-2 flex items-center gap-2">
@@ -276,27 +277,27 @@ export function NoteShare({ name, ask, save, onCanShare }: Props) {
                   disabled={busy !== null || tooLong}
                   onClick={() => void run("share", async () => (await save(), api.noteShare(name, words)))}
                 >
-                  {busy === "share" ? "Sharing…" : "Share"}
+                  {busy === "share" ? t("Sharing…") : t("Share")}
                 </button>
               )}
               {sharedNow && words.trim() !== sharedNow.description && (
                 <button className={`${button} bg-hover text-fg hover:bg-line disabled:opacity-50`} disabled={busy !== null || tooLong} onClick={() => void run("describe", () => api.noteShareDescribe(name, words))}>
-                  {busy === "describe" ? "Saving…" : "Save description"}
+                  {busy === "describe" ? t("Saving…") : t("Save description")}
                 </button>
               )}
               {sharedNow && !stopping && (
                 // A button drawn as one (the developer, 2026-12-19: muted words read as a label).
                 <button className={`${button} ml-auto bg-hover text-fg hover:bg-line hover:text-danger`} onClick={() => setStopping(true)}>
-                  Stop sharing…
+                  {t("Stop sharing…")}
                 </button>
               )}
               {sharedNow && stopping && (
                 <span className="ml-auto flex items-center gap-2" data-share-stop>
                   <button className={`${button} bg-hover text-danger hover:bg-line disabled:opacity-50`} disabled={busy !== null} onClick={() => void run("stop", () => api.noteShareStop(name))}>
-                    {busy === "stop" ? "Stopping…" : "Stop"}
+                    {busy === "stop" ? t("Stopping…") : t("Stop")}
                   </button>
                   <button className={`${button} bg-hover text-fg hover:bg-line`} onClick={() => setStopping(false)}>
-                    Keep
+                    {t("Keep")}
                   </button>
                 </span>
               )}
@@ -352,9 +353,9 @@ export function SharedNotes({ onOpen }: { onOpen?: (name: string) => void }) {
   };
   return (
     <section className="pt-6" data-shared-notes>
-      <h3 className="flex items-center gap-2 pb-2 text-xs font-semibold tracking-wide text-muted uppercase">Shared on the web</h3>
+      <h3 className="flex items-center gap-2 pb-2 text-xs font-semibold tracking-wide text-muted uppercase">{t("Shared on the web")}</h3>
       {list.shares.length === 0 ? (
-        <p className="text-muted">No note of this journal is shared.</p>
+        <p className="text-muted">{t("No note of this journal is shared.")}</p>
       ) : (
         <ul>
           {list.shares.map((s) => (
@@ -362,7 +363,7 @@ export function SharedNotes({ onOpen }: { onOpen?: (name: string) => void }) {
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <span className="flex min-w-0 flex-1 items-baseline gap-2">
                   {onOpen ? (
-                    <button className="truncate text-left text-fg hover:underline" title="Open the note" onClick={() => onOpen(s.name)}>
+                    <button className="truncate text-left text-fg hover:underline" title={t("Open the note")} onClick={() => onOpen(s.name)}>
                       {s.title || s.name}
                     </button>
                   ) : (
@@ -372,12 +373,12 @@ export function SharedNotes({ onOpen }: { onOpen?: (name: string) => void }) {
                 <span className="flex shrink-0 flex-wrap items-center gap-2 text-xs">
                   {stopping === s.name ? (
                     <>
-                      <span className="text-muted">The link stops working for good.</span>
+                      <span className="text-muted">{t("The link stops working for good.")}</span>
                       <button className={`${button} text-danger`} disabled={busy !== null} onClick={() => void stop(s.name)}>
-                        {busy === s.name ? "Stopping…" : "Stop"}
+                        {busy === s.name ? t("Stopping…") : t("Stop")}
                       </button>
                       <button className={button} onClick={() => setStopping(null)}>
-                        Keep
+                        {t("Keep")}
                       </button>
                     </>
                   ) : (
@@ -394,17 +395,17 @@ export function SharedNotes({ onOpen }: { onOpen?: (name: string) => void }) {
                           )
                         }
                       >
-                        {copied === s.name ? "Copied" : "Copy link"}
+                        {copied === s.name ? t("Copied") : t("Copy link")}
                       </button>
                       <button className={button} onClick={() => setStopping(s.name)}>
-                        Stop sharing…
+                        {t("Stop sharing…")}
                       </button>
                     </>
                   )}
                 </span>
               </div>
               <div className="truncate text-xs text-muted select-text">{s.link}</div>
-              {s.failed && <div className="text-xs text-warning">The page shows the note as it was: {s.failed}</div>}
+              {s.failed && <div className="text-xs text-warning">{t("The page shows the note as it was: {why}", { why: s.failed })}</div>}
             </li>
           ))}
         </ul>

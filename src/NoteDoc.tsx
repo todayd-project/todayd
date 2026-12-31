@@ -17,6 +17,7 @@ import { EditorView } from "@codemirror/view";
 import { api, isApiError, type DayLink, type FileText } from "./api";
 import { onScrolled, topLine } from "./flow";
 import { Editor, loadConflicts } from "./Editor";
+import { t } from "./i18n";
 import { landingLine, type Passage, sectionLine } from "./passage";
 import { reveal as revealIn, revealLine } from "./searchmarks";
 import type { SectionView } from "./api";
@@ -256,7 +257,7 @@ export function NoteDoc({ name, times, slot, version, resume, reveal, onRevealed
           onReady={show}
           flow
           imagesTo={today}
-          summaryBy={plain ? undefined : agentName || "The agent"}
+          summaryBy={plain ? undefined : agentName || t("The agent")}
           slot={plain ? undefined : slot}
           foot={times}
           refreshSummary={onRefreshSummary}

@@ -1,4 +1,5 @@
 import { StateEffect } from "@codemirror/state";
+import { t } from "./i18n";
 
 // Articles (docs/epics/reader.md): a long read from the web kept in the
 // journal by the pod, read in the app. A link to its page stays the plain
@@ -183,4 +184,4 @@ export function setKept(next: Record<string, string>) {
 }
 
 /** A reading time in words: "14 min". */
-export const minutes = (n: number) => `${n} min`;
+export const minutes = (n: number) => t("{n} min", { n });

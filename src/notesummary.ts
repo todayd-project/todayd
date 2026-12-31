@@ -29,6 +29,7 @@
 // it". My typing in the line makes it mine here at once.
 import { type EditorState, type Extension, Prec, StateEffect, StateField, Transaction } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType, keymap, placeholder } from "@codemirror/view";
+import { t } from "./i18n";
 
 /** The line numbers (from 1) of the summary at the top of `doc`'s text; empty when it has none. */
 export function summaryLines(state: EditorState): number[] {
@@ -48,8 +49,9 @@ export type Owner = "agent" | "mine" | null;
 
 /** The words of the note under the summary, the agent named; `mine`: a line I wrote or edited. */
 export function summaryNote(agent: string, mine = false): string {
-  const what = "The note's scope: what kind of log belongs here. Logs are matched to the note by it.";
-  return mine ? `${what} It's yours: ${agent} leaves it as you wrote it.` : `${what} ${agent} keeps it; edit it and it's yours, left as you wrote it. Delete it for a fresh one.`;
+  return mine
+    ? t("The note's scope: what kind of log belongs here. Logs are matched to the note by it. It's yours: {agent} leaves it as you wrote it.", { agent })
+    : t("The note's scope: what kind of log belongs here. Logs are matched to the note by it. {agent} keeps it; edit it and it's yours, left as you wrote it. Delete it for a fresh one.", { agent });
 }
 
 /** Asks the pod whose the line is (`agent`, `mine`, `none`); with `handBack`, a line of mine becomes the agent's to keep. */
@@ -89,13 +91,13 @@ const setSaid = StateEffect.define<string | null>();
 export function refreshWords(outcome: string, agent: string): string | null {
   switch (outcome) {
     case "unchanged":
-      return `No change: ${agent} finds the line still fits the note.`;
+      return t("No change: {agent} finds the line still fits the note.", { agent });
     case "waiting":
-      return `${agent}'s last suggestion on this note waits for you: approve or reject it first.`;
+      return t("{agent}'s last suggestion on this note waits for you: approve or reject it first.", { agent });
     case "busy":
-      return "A workflow is changing this note: try again once it's done.";
+      return t("A workflow is changing this note: try again once it's done.");
     case "empty":
-      return "Nothing to write one from yet.";
+      return t("Nothing to write one from yet.");
     default:
       return null;
   }
@@ -120,7 +122,7 @@ class Mark extends WidgetType {
     button.className = this.mine ? "cm-note-summary-mark cm-note-summary-mine" : "cm-note-summary-mark";
     button.type = "button";
     button.innerHTML = this.mine ? PIN : BOT;
-    button.setAttribute("aria-label", "What this line is");
+    button.setAttribute("aria-label", t("What this line is"));
     button.setAttribute("aria-expanded", String(this.open));
     // Not a focus move into the editor: the cursor stays where it was.
     button.addEventListener("mousedown", (e) => e.preventDefault());
@@ -179,7 +181,7 @@ class Note extends WidgetType {
       again.type = "button";
       again.innerHTML = REFRESH;
       // On a line of mine it only suggests: the line stays until I approve.
-      again.title = this.refreshing ? "Checking the line…" : this.handBack ? "Ask for a suggestion" : "Check the line again now";
+      again.title = this.refreshing ? t("Checking the line…") : this.handBack ? t("Ask for a suggestion") : t("Check the line again now");
       again.setAttribute("aria-label", again.title);
       again.disabled = this.refreshing;
       again.addEventListener("mousedown", (e) => e.preventDefault());
@@ -297,7 +299,7 @@ export function noteSummary(agent: string, refresh: () => RefreshSummary | undef
       const mine = v.owner === "mine";
       marks.push(Decoration.widget({ widget: new Mark(v.open, mine), side: -1 }).range(start));
       const note = v.said ?? (v.open ? summaryNote(agent, mine) : null);
-      const handBack = mine && owner() ? { label: `Let ${agent} keep it`, run: (view: EditorView) => askOwner(view, true) } : null;
+      const handBack = mine && owner() ? { label: t("Let {agent} keep it", { agent }), run: (view: EditorView) => askOwner(view, true) } : null;
       if (note) marks.push(Decoration.widget({ widget: new Note(note, can, v.refreshing, handBack), block: true, side: 1 }).range(end));
     }
     return Decoration.set(marks, true);
@@ -344,5 +346,5 @@ export function noteSummary(agent: string, refresh: () => RefreshSummary | undef
       }
     },
   );
-  return [field, whose, leaveScope, backspaceMarker, EditorView.focusChangeEffect.of((_state, focusing) => setFocus.of(focusing)), placeholder("Write here…")];
+  return [field, whose, leaveScope, backspaceMarker, EditorView.focusChangeEffect.of((_state, focusing) => setFocus.of(focusing)), placeholder(t("Write here…"))];
 }

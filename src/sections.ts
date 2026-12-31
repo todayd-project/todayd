@@ -12,6 +12,7 @@ import {
 import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemirror/view";
 import type { SectionRun, SectionView } from "./api";
 import { isPhone } from "./device";
+import { t } from "./i18n";
 import { closeThread, dropHeldStamp, fileDate, heldStamps, isEdit, parseMarker, protectHeaders, sameText, selects, splitStamp, splitWord, stampAt, withStamps } from "./entries";
 
 // Shows the daily template's sections (see "Sections in the editor" in
@@ -479,8 +480,8 @@ class BarWidget extends WidgetType {
     // The bar's position now: earlier edits may have moved it.
     const toggle = () => toggleHidden(view, view.posAtDOM(el));
 
-    if (this.emoji) bar.appendChild(button("cm-section-emoji", this.emoji, "Pick the day's emoji", () => openEmojis(view, el, bar)));
-    else bar.appendChild(button("cm-section-swatch", "", "Change the colour", () => openPalette(view, el, bar)));
+    if (this.emoji) bar.appendChild(button("cm-section-emoji", this.emoji, t("Pick the day's emoji"), () => openEmojis(view, el, bar)));
+    else bar.appendChild(button("cm-section-swatch", "", t("Change the colour"), () => openPalette(view, el, bar)));
 
     const title = bar.appendChild(document.createElement("span"));
     title.className = "cm-section-title";
@@ -488,7 +489,7 @@ class BarWidget extends WidgetType {
     if (this.plan === "today") {
       const today = bar.appendChild(document.createElement("span"));
       today.className = "cm-section-today";
-      today.textContent = "Today";
+      today.textContent = t("Today");
     }
     if (this.status) {
       const status = bar.appendChild(document.createElement("span"));
@@ -498,17 +499,17 @@ class BarWidget extends WidgetType {
     const buttons = bar.appendChild(document.createElement("span"));
     buttons.className = "cm-section-buttons";
     const refresh = () => view.state.facet(sectionDay).refresh(view, fields.id);
-    if (this.action === "retry") buttons.append(button("cm-section-button cm-section-retry", "Retry", "Run the tool again", refresh));
+    if (this.action === "retry") buttons.append(button("cm-section-button cm-section-retry", t("Retry"), t("Run the tool again"), refresh));
     // A plan's cards are the page: none is hidden.
     if (this.plan) return el;
     // A phone has no hover to keep these out of sight, and on every bar they
     // are a lot to look at: there they wait behind one button.
     if (isPhone) {
-      buttons.append(moreButton(this.action === "refresh" ? [["Refresh", refresh], ["Hide", toggle]] : [["Hide", toggle]]));
+      buttons.append(moreButton(this.action === "refresh" ? [[t("Refresh"), refresh], [t("Hide"), toggle]] : [[t("Hide"), toggle]]));
       return el;
     }
-    if (this.action === "refresh") buttons.append(button("cm-section-button", "Refresh", "Run the tool again", refresh));
-    buttons.append(button("cm-section-button", "Hide", "Hide the section on every day", toggle));
+    if (this.action === "refresh") buttons.append(button("cm-section-button", t("Refresh"), t("Run the tool again"), refresh));
+    buttons.append(button("cm-section-button", t("Hide"), t("Hide the section on every day"), toggle));
     return el;
   }
 
@@ -617,7 +618,7 @@ function moreButton(items: [label: string, run: () => void][]) {
       }));
     }
   };
-  box.append(button("cm-section-more", "⋮", "More", () => (shut ? shut() : open())));
+  box.append(button("cm-section-more", "⋮", t("More"), () => (shut ? shut() : open())));
   return box;
 }
 
@@ -683,7 +684,7 @@ class TopRowWidget extends WidgetType {
         if (!span || !toggleHidden(view, span.from)) return;
         if (left) view.dispatch({ effects: EditorView.scrollIntoView(span.from, { y: "start", yMargin: 16 }) });
       };
-      const tip = chip.status ? `Show ${chip.title} (${chip.status})` : `Show ${chip.title}`;
+      const tip = chip.status ? t("Show {title} ({status})", { title: chip.title, status: chip.status }) : t("Show {title}", { title: chip.title });
       const className = ["cm-section-chip", chip.error && "cm-section-error", chip.selected && "cm-selected"].filter(Boolean).join(" ");
       const b = el.appendChild(button(className, chip.title, tip, show));
       b.style.setProperty("--swatch", chip.color);
@@ -701,8 +702,8 @@ class TopRowWidget extends WidgetType {
       b.setAttribute("aria-label", label);
       b.innerHTML = icon;
     };
-    if (this.chips.length) all("Show all", EYE, "Show every section on every day", false);
-    if (this.anyShown) all("Hide all", EYE_OFF, "Hide every section on every day", true);
+    if (this.chips.length) all(t("Show all"), EYE, t("Show every section on every day"), false);
+    if (this.anyShown) all(t("Hide all"), EYE_OFF, t("Hide every section on every day"), true);
     return el;
   }
 
@@ -753,7 +754,7 @@ class StreamWidget extends WidgetType {
     const el = document.createElement("div");
     el.className = this.text ? "cm-section-stream" : "cm-section-stream cm-section-loading";
     el.style.setProperty("--swatch", this.color);
-    el.textContent = this.text || `Loading ${this.title}…`;
+    el.textContent = this.text || t("Loading {title}…", { title: this.title });
     return el;
   }
 }
@@ -779,8 +780,8 @@ class FoldWidget extends WidgetType {
     const more = document.createElement("button");
     more.type = "button";
     more.className = "cm-section-unfold";
-    more.textContent = this.lines === 1 ? "1 more line" : `${this.lines} more lines`;
-    more.title = "Show the whole section";
+    more.textContent = this.lines === 1 ? t("1 more line") : t("{n} more lines", { n: this.lines });
+    more.title = t("Show the whole section");
     // On mousedown, before the editor moves the cursor for the click.
     more.addEventListener("mousedown", (e) => {
       e.preventDefault();
@@ -870,9 +871,9 @@ function draw(state: EditorState): Drawn {
   const planOf = (id: string) => (!plan ? null : !/^\d{4}-\d{2}-\d{2}$/.test(id) ? "ahead" : id === plan.today ? "today" : id < plan.today ? "past" : "ahead");
   const status = (span: SectionSpan) => {
     const run = span.first ? runs.get(span.fields.id) : undefined;
-    if (running(state, span)) return "writing…";
+    if (running(state, span)) return t("writing…");
     if (run?.status === "error") return run.message;
-    return span.fields.pending ? "Didn't finish" : null;
+    return span.fields.pending ? t("Didn't finish") : null;
   };
   const failed = (span: SectionSpan) => span.first && runs.get(span.fields.id)?.status === "error";
   const selected = selectedKey(state);
@@ -906,7 +907,7 @@ function draw(state: EditorState): Drawn {
     const alone = writing || (span.textEnd <= span.barTo && !row);
     if (row) cards.push(Decoration.line({ class: "cm-section-body cm-section-body-last", attributes: { style: `--swatch: ${color}` } }).range(row.from));
     // The week's own list is "Any day" on every week's page, whatever its heading in the file ("This week", which a page titled Next week made wrong: the developer, 2026-12-27).
-    const bar = new BarWidget(fields, plan && fields.id === "week" ? "Any day" : span.title, status(span), failed(span), action, selected[index] === "1", alone, planOf(fields.id), plan ? dayEmoji(fields.id, state.field(emojiField)) : null, today);
+    const bar = new BarWidget(fields, plan && fields.id === "week" ? t("Any day") : span.title, status(span), failed(span), action, selected[index] === "1", alone, planOf(fields.id), plan ? dayEmoji(fields.id, state.field(emojiField)) : null, today);
     replaced.push(Decoration.replace({ widget: bar, block: true }).range(span.from, span.barTo));
     const fold = writing ? null : foldOf(state, span);
     if (!writing) cardLines(state, span, color, cards, fold?.from ?? null);
@@ -1049,7 +1050,7 @@ export function refreshQuestion(state: EditorState, id: string): string | null {
   const span = sectionById(state, id);
   if (!span?.fields.edited) return null;
   const [day, time] = span.fields.edited.includes(" ") ? span.fields.edited.split(" ") : [null, span.fields.edited];
-  return `You edited ${span.title} at ${time}${day ? ` on ${day}` : ""}. Replace it with a new one?`;
+  return day ? t("You edited {title} at {time} on {day}. Replace it with a new one?", { title: span.title, time, day }) : t("You edited {title} at {time}. Replace it with a new one?", { title: span.title, time });
 }
 
 // The body of a section a tool is writing (the lines it will replace)

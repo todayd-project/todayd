@@ -1,5 +1,6 @@
 import { type Extension, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType } from "@codemirror/view";
+import { currentLanguage, locale, t } from "./i18n";
 
 /**
  * A note's times in words, for the muted line under its title: the day it
@@ -11,12 +12,12 @@ import { Decoration, EditorView, WidgetType } from "@codemirror/view";
  * Empty when the note has neither (one from before the times, not changed since).
  */
 export function noteTimes(created: string | null | undefined, updated: string | null | undefined, today: string): string {
-  const made = created ? `Created ${onDay(created, today)}` : "";
+  const made = created ? t("Created {day}", { day: onDay(created, today) }) : "";
   // Made and last changed the same day: the second says nothing more.
-  const changed = updated && updated !== created ? ago(updated, today) : "";
-  if (made && changed) return `${made} · updated ${changed}`;
+  const changed = updated && updated !== created ? updated : "";
+  if (made && changed) return `${made} · ${ago(changed, today, false)}`;
   if (made) return made;
-  return changed ? `Updated ${changed}` : "";
+  return changed ? ago(changed, today, true) : "";
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -25,6 +26,8 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 function onDay(day: string, today: string): string {
   const [y, m, d] = day.split("-").map(Number);
   if (!y || !m || !d) return day;
+  // Korean's own order: "11월 3일", "2025년 11월 3일".
+  if (currentLanguage() === "ko") return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(locale(), { ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }), month: "long", day: "numeric", timeZone: "UTC" });
   const words = `${d} ${MONTHS[m - 1]}`;
   return day.slice(0, 4) === today.slice(0, 4) ? words : `${words} ${y}`;
 }
@@ -35,13 +38,13 @@ function daysBetween(day: string, today: string): number {
   return Math.round((at(today) - at(day)) / 86_400_000);
 }
 
-/** `today`, `yesterday`, `5 days ago` within a week, else `on 3 Nov`. */
-function ago(day: string, today: string): string {
+/** `updated today`, `updated yesterday`, `updated 5 days ago` within a week, else `updated on 3 Nov`; `first` when the line starts with it (`Updated…`). */
+function ago(day: string, today: string, first: boolean): string {
   const n = daysBetween(day, today);
-  if (n <= 0) return "today";
-  if (n === 1) return "yesterday";
-  if (n < 7) return `${n} days ago`;
-  return `on ${onDay(day, today)}`;
+  if (n <= 0) return first ? t("Updated today") : t("updated today");
+  if (n === 1) return first ? t("Updated yesterday") : t("updated yesterday");
+  if (n < 7) return first ? t("Updated {n} days ago", { n }) : t("updated {n} days ago", { n });
+  return first ? t("Updated on {day}", { day: onDay(day, today) }) : t("updated on {day}", { day: onDay(day, today) });
 }
 
 /**

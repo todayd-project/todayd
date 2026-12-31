@@ -14,9 +14,10 @@ import { api, isApiError, onPodWork, type DevicePod, type KnownJournal, type Pod
 import { isPhone } from "./device";
 import { clockStamp, clockTime } from "./clock";
 import { EnterForm, ScanButton } from "./PrivatePassword";
+import { t, tr } from "./i18n";
 
 /** What this device is called in the forms' words. */
-const thisDevice = isPhone ? "this phone" : "this computer";
+const thisDevice = isPhone ? t("this phone") : t("this computer");
 
 /** A form's one button. In a phone's Connect to a pod page (`data-connect`, Settings.tsx), as wide as the page. */
 export const buttonClass =
@@ -34,14 +35,14 @@ export function shortTime(time: string): string {
 
 /** Where a journal of this device is, in a few words: the same in the switcher, settings and the welcome screen. */
 export function journalWhere(k: KnownJournal): string {
-  if (!k.found) return "Folder not found";
-  if (!k.pod) return `${isPhone ? "This phone" : "This computer"} only`;
+  if (!k.found) return t("Folder not found");
+  if (!k.pod) return isPhone ? t("This phone only") : t("This computer only");
   // One pod per device (PJ-8): no pod's name on a journal's line.
   // A phone's settings and day list say "On your pod" (the developer, 2026-12-25: which is which?).
-  const on = isPhone ? "On your pod" : "On the pod";
-  if (k.sync === "refused") return `${on} · access removed`;
-  const state = { coming: "still copying", in_step: "in step", offline: "offline", full: "the service is full", failed: "couldn't sync" }[k.sync ?? "offline"];
-  const since = k.sync !== "in_step" && k.reached ? `, last synced ${shortTime(k.reached)}` : "";
+  const on = isPhone ? t("On your pod") : t("On the pod");
+  if (k.sync === "refused") return `${on} · ${t("access removed")}`;
+  const state = { coming: t("still copying"), in_step: t("in step"), offline: t("offline"), full: t("the service is full"), failed: t("couldn't sync") }[k.sync ?? "offline"];
+  const since = k.sync !== "in_step" && k.reached ? `, ${t("last synced {time}", { time: shortTime(k.reached) })}` : "";
   return `${on} · ${state}${since}`;
 }
 
@@ -62,7 +63,7 @@ export function onJournalsWorked(then: () => void): () => void {
 /** Where a pairing code comes from: under the fields of every form that asks for one. */
 export const codeHint = (
   <>
-    Get a code from a device that has the journal (settings, Manage pod, Add a device…), or on the pod with <code>todayd-pod pair</code>.
+    {tr("Get a code from a device that has the journal (settings, Manage pod, Add a device…), or on the pod with {command}.", { command: <code>todayd-pod pair</code> })}
   </>
 );
 
@@ -77,7 +78,7 @@ export function errorText(e: unknown): string {
  */
 export function PairForm({
   address = "",
-  action = "Pair",
+  action = t("Pair"),
   hint = codeHint,
   children,
   run,
@@ -133,9 +134,9 @@ export function PairForm({
         void pair();
       }}
     >
-      {field("Address", "address", "https://pod.example.ts.net")}
-      {field("Code", "code", "K7QM-4TXP", true)}
-      {field(isPhone ? "This phone" : "This computer", "device", isPhone ? "phone" : "laptop")}
+      {field(t("Address"), "address", "https://pod.example.ts.net")}
+      {field(t("Code"), "code", "K7QM-4TXP", true)}
+      {field(isPhone ? t("This phone") : t("This computer"), "device", isPhone ? t("phone") : t("laptop"))}
       <p className="text-xs text-muted">{hint}</p>
       {error && <p className="text-xs text-danger select-text">{error}</p>}
       {/* The form's buttons together on its last line (2026-11-20: Use sat beside one paragraph, No pod… and Cancel beside another). */}
@@ -189,16 +190,16 @@ export function PodJournalList({
   return (
     <div className="flex w-full flex-col gap-2">
       {journals && intro?.(journals)}
-      {journals?.length === 0 && !intro && <p className="text-muted">The pod has no journals yet.</p>}
+      {journals?.length === 0 && !intro && <p className="text-muted">{t("The pod has no journals yet.")}</p>}
       {journals?.map((journal) => (
         <div key={journal.id} className="flex items-center gap-3">
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="truncate">
               {journal.name}
               {journal.here ? (
-                <span className="text-muted"> (this folder)</span>
+                <span className="text-muted"> {t("(this folder)")}</span>
               ) : (
-                journal.local && <span className="text-muted"> (on {thisDevice})</span>
+                journal.local && <span className="text-muted"> {t("(on {device})", { device: thisDevice })}</span>
               )}
             </span>
             {/* Its text first, counted; it opens once that is here, and its photos follow. */}
@@ -244,33 +245,32 @@ export function GetJournal({ onOpen, onBack }: { onOpen: (journal: PodJournal) =
               scan a pod's code", muted under Open, was "too muted"). */}
           {isPhone && (
             <div className="flex flex-col gap-1.5">
-              <ScanButton label="Scan your pod's code" onDone={refresh} />
-              <p className="text-xs text-muted">On a device that has your pod: settings, Pod, Manage pod, Add a device…</p>
+              <ScanButton label={t("Scan your pod's code")} onDone={refresh} />
+              <p className="text-xs text-muted">{t("On a device that has your pod: settings, Pod, Manage pod, Add a device…")}</p>
             </div>
           )}
           {/* The way that works between any two devices (beta-first-start.md, START-3): what was saved at the join, typed. */}
-          <EnterForm onEntered={refresh} heading={isPhone ? "Or type your pod's name and its password:" : undefined} still={isPhone} />
+          <EnterForm onEntered={refresh} heading={isPhone ? t("Or type your pod's name and its password:") : undefined} still={isPhone} />
           {/* No "A pod at its own address…" here (the developer, 2026-12-01: read as the invitation's code of the screen
               before): a pod run outside Todayd's service is connected from settings, Pod. */}
         </>
       ) : (
         <>
           <p className="text-xs text-muted select-text">
-            On <span className="text-accent">{pod.address}</span> as {pod.device}.
-            {pod.private && " A private pod, checked before anything is sent to it."}
+            {tr("On {address} as {device}.", { address: <span className="text-accent">{pod.address}</span>, device: pod.device })}
+            {pod.private && ` ${t("A private pod, checked before anything is sent to it.")}`}
           </p>
           <PodJournalList
-            action="Open"
+            action={t("Open")}
             onPick={onOpen}
             intro={(journals) =>
               journals.length > 0 ? (
-                <p>Which journal do you want on {thisDevice}?</p>
+                <p>{t("Which journal do you want on {device}?", { device: thisDevice })}</p>
               ) : restoring ? (
-                <p>This pod has no journals yet. Restore one from the GitHub repo it was kept in:</p>
+                <p>{t("This pod has no journals yet. Restore one from the GitHub repo it was kept in:")}</p>
               ) : (
                 <p>
-                  This pod has no journals yet. Start writing on {thisDevice}, then put the journal on the pod in
-                  settings.
+                  {t("This pod has no journals yet. Start writing on {device}, then put the journal on the pod in settings.", { device: thisDevice })}
                 </p>
               )
             }
@@ -279,7 +279,7 @@ export function GetJournal({ onOpen, onBack }: { onOpen: (journal: PodJournal) =
                 <RestoreForm onRestored={(journal) => onOpen({ ...journal, here: false, local: false })} onCancel={() => setRestoring(false)} />
               ) : (
                 <button className="self-start text-xs text-muted hover:text-fg" onClick={() => setRestoring(true)}>
-                  Restore from a GitHub repo…
+                  {t("Restore from a GitHub repo…")}
                 </button>
               )
             }
@@ -288,7 +288,7 @@ export function GetJournal({ onOpen, onBack }: { onOpen: (journal: PodJournal) =
       )}
       {onBack && (
         <button className="self-start text-xs text-muted hover:text-fg" onClick={onBack}>
-          Back
+          {t("Back")}
         </button>
       )}
     </div>
@@ -340,14 +340,14 @@ export function RestoreForm({
       await navigator.clipboard.writeText(key);
       setCopied(true);
     } catch {
-      setError("Couldn't copy it: select the key and copy it by hand.");
+      setError(t("Couldn't copy it: select the key and copy it by hand."));
     }
   }
 
   const errorLine = error && <p className="text-xs text-danger select-text">{error}</p>;
   const cancel = (
     <button type="button" className="text-xs text-muted hover:text-fg" disabled={busy} onClick={onCancel}>
-      Cancel
+      {t("Cancel")}
     </button>
   );
 
@@ -356,27 +356,26 @@ export function RestoreForm({
     return (
       <div className="flex flex-col gap-2 rounded border border-line p-3" data-restore="key">
         <p>
-          To read <span className="text-accent">{waiting.place}</span>, the pod needs its key added to the repo as a
-          deploy key, with "Allow write access" ticked. Remove the old pod's key there too.
+          {tr(`To read {place}, the pod needs its key added to the repo as a deploy key, with "Allow write access" ticked. Remove the old pod's key there too.`, { place: <span className="text-accent">{waiting.place}</span> })}
         </p>
         <p className="rounded bg-hover px-2 py-1 font-mono text-xs break-all select-text">{key}</p>
         <div className="flex gap-2">
           <button className={buttonClass} onClick={() => void copy(key)}>
-            {copied ? "Copied" : "Copy"}
+            {copied ? t("Copied") : t("Copy")}
           </button>
           {waiting.key_page && (
             <button className={buttonClass} onClick={() => void api.openLink(waiting.key_page!)}>
-              Open the repo's keys page
+              {t("Open the repo's keys page")}
             </button>
           )}
           <button className={buttonClass} disabled={busy} onClick={() => void restore(true)}>
-            {busy ? "Restoring…" : "Check"}
+            {busy ? t("Restoring…") : t("Check")}
           </button>
           <span className="flex-1" />
           {cancel}
         </div>
         <p className="text-xs text-muted">
-          Then press Check: the pod copies the journal from the repo and opens it here.
+          {t("Then press Check: the pod copies the journal from the repo and opens it here.")}
         </p>
         {errorLine}
       </div>
@@ -393,8 +392,7 @@ export function RestoreForm({
       }}
     >
       <p className="text-xs text-muted">
-        A journal kept in a GitHub repo by a pod before comes back on this pod as it is in the repo, and is kept there
-        again. Devices that had it merge in what they wrote since its last save.
+        {t("A journal kept in a GitHub repo by a pod before comes back on this pod as it is in the repo, and is kept there again. Devices that had it merge in what they wrote since its last save.")}
       </p>
       <div className="flex items-center gap-2">
         <input
@@ -405,7 +403,7 @@ export function RestoreForm({
           onChange={(e) => setAddress(e.target.value)}
         />
         <button type="submit" className={buttonClass} disabled={busy || !address.trim()}>
-          {busy ? "…" : "Next"}
+          {busy ? "…" : t("Next")}
         </button>
         {cancel}
       </div>

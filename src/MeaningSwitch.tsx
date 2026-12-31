@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, onMeaningStatus, type MeaningSettings } from "./api";
+import { t } from "./i18n";
 
 /**
  * Settings' Tools for this computer: the switch for search by meaning in a journal that isn't on a pod. On, the app
@@ -22,10 +23,10 @@ export function MeaningSwitch() {
     <section data-meaning>
       {/* A row as the pod's switches are (Tools.tsx): the name, then the box at the right. */}
       <label className="mt-2 flex items-center gap-3">
-        <span className="flex-1">Search by meaning</span>
+        <span className="flex-1">{t("Search by meaning")}</span>
         <input type="checkbox" checked={said.on} onChange={(e) => void api.meaningSet(e.target.checked).catch(() => {})} />
       </label>
-      <p className="mt-1 pl-4 text-xs text-muted">Finds what you wrote in other words. Downloads a model (about 360 MB) and runs it on this computer.</p>
+      <p className="mt-1 pl-4 text-xs text-muted">{t("Finds what you wrote in other words. Downloads a model (about 360 MB) and runs it on this computer.")}</p>
       {said.line && (
         <p className={`mt-1 pl-4 text-xs select-text ${said.failed ? "text-danger" : "text-muted"}`} data-meaning-line>
           {said.line}

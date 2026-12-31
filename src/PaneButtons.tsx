@@ -9,6 +9,7 @@
 import type { ReactNode } from "react";
 import { BellDot, FileText, NotebookPen, Workflow } from "lucide-react";
 import { isPhone } from "./device";
+import { t } from "./i18n";
 
 /** Unfinished workflows, as the corner shows them. */
 export type WorkflowsSign = { count: number; needsYou: boolean; label: string; open: () => void };
@@ -44,9 +45,9 @@ export function PaneButtons({ corner }: { corner: Corner }) {
   return (
     <div className={`absolute z-10 flex gap-2 ${isPhone ? "left-4 bottom-5" : "left-6 bottom-7"}`}>
       {/* In the pane's tab order: Days (today), Notes, Reminders. */}
-      {here !== "day" && button("Today", <NotebookPen size={size} />, openToday)}
-      {here !== "note" && button("Notes", <FileText size={size} />, () => openPane("notes"))}
-      {here !== "reminders" && button("Reminders", <BellDot size={size} />, () => openPane("reminders"))}
+      {here !== "day" && button(t("Today"), <NotebookPen size={size} />, openToday)}
+      {here !== "note" && button(t("Notes"), <FileText size={size} />, () => openPane("notes"))}
+      {here !== "reminders" && button(t("Reminders"), <BellDot size={size} />, () => openPane("reminders"))}
       {/* Unfinished workflows: filled in the accent, so it stands out from the two beside it; a count when more than one. */}
       {workflows && (
         <button

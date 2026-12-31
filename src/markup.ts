@@ -5,6 +5,7 @@ import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate
 import { linkKind, type LinkKind } from "./memory";
 import { keptChanged } from "./articles";
 import { asideAt } from "./entries";
+import { t } from "./i18n";
 
 // Hides markdown markers outside the lines being edited, like Obsidian's
 // live preview: `**`, `*`, `~~` and backticks around text, `#` before
@@ -41,7 +42,7 @@ class AskWidget extends WidgetType {
   toDOM() {
     const span = document.createElement("span");
     span.className = "cm-md-ask";
-    span.title = "Asking the agent";
+    span.title = t("Asking the agent");
     span.innerHTML = SPARKLES;
     return span;
   }
@@ -239,7 +240,7 @@ class ContextWidget extends WidgetType {
   toDOM(view: EditorView) {
     const button = document.createElement("button");
     button.className = "cm-md-context";
-    button.title = "Open where it came from";
+    button.title = t("Open where it came from");
     button.setAttribute("aria-label", button.title);
     button.innerHTML = OPEN;
     button.addEventListener("mousedown", (e) => e.preventDefault());
@@ -260,16 +261,16 @@ export const BOOK_OPEN = '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1
 /** Lucide's icons for where a link goes: the left pane's tabs' (notebook-pen, file-text, bell-dot), and a globe for the web. */
 const KIND_ICONS: Record<LinkKind, { icon: string; title: string }> = {
   day: {
-    title: "A day's log",
+    title: t("A day's log"),
     icon: NOTEBOOK_PEN,
   },
-  note: { title: "A note", icon: '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>' },
+  note: { title: t("A note"), icon: '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>' },
   reminders: {
-    title: "A reminder list",
+    title: t("A reminder list"),
     icon: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M11.68 2.009A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673c-.824-.85-1.678-1.731-2.21-3.348"/><circle cx="18" cy="5" r="3"/>',
   },
-  web: { title: "A web page", icon: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>' },  // An article kept in the journal, read in the app (docs/epics/reader.md).
-  article: { title: "An article, read here", icon: BOOK_OPEN },
+  web: { title: t("A web page"), icon: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>' },  // An article kept in the journal, read in the app (docs/epics/reader.md).
+  article: { title: t("An article, read here"), icon: BOOK_OPEN },
 };
 
 /**

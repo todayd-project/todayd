@@ -13,11 +13,12 @@ import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { api, isApiError, type NoteHistory as History, type NoteVersion } from "./api";
 import { Modal } from "./dialog";
 import { clockTime } from "./clock";
+import { locale, t, tr } from "./i18n";
 
 /** When a version was written, as its row says it: "Fri, Nov 13, 17:04" (or "5:04 pm", clock.ts). */
 export function versionTime(at: number): string {
   const d = new Date(at * 1000);
-  const day = d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+  const day = d.toLocaleDateString(locale(), { weekday: "short", month: "short", day: "numeric" });
   return `${day}, ${clockTime(`${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`)}`;
 }
 
@@ -86,8 +87,19 @@ export function NoteHistory({ name, title, agentName, before, onOpen, onClose }:
   const versions = history?.versions ?? [];
   // Where the change this version holds was asked for, when the pod knows.
   const from = versions[at]?.from ?? null;
-  const fromWord = from?.kind === "merge" ? "From a merge of" : from?.kind === "day" ? "From a thread on a day:" : "From a thread on this note:";
-  const by = (agent: boolean) => (agent ? (agentName ?? "the agent") : "me");
+  const fromLink = from && (
+    <button
+      className="text-accent hover:underline"
+      onClick={() => {
+        onOpen?.(from.target);
+        onClose();
+      }}
+    >
+      {from.label || t("open it")}
+    </button>
+  );
+  const fromLine = from?.kind === "merge" ? tr("From a merge of {link}", { link: fromLink }) : from?.kind === "day" ? tr("From a thread on a day: {link}", { link: fromLink }) : tr("From a thread on this note: {link}", { link: fromLink });
+  const by = (agent: boolean) => (agent ? (agentName ?? t("the agent")) : t("me"));
   // The lines of the version the document doesn't have now, 1-based.
   const gone = new Set<number>();
   for (const [from, to] of shown?.version.gone ?? []) for (let n = from; n <= to; n++) gone.add(n);
@@ -95,27 +107,27 @@ export function NoteHistory({ name, title, agentName, before, onOpen, onClose }:
 
   return (
     <Modal onCancel={onClose} className="items-start p-6 pt-16 max-sm:p-2 max-sm:pt-8">
-      <div role="dialog" aria-label={`History of ${title}`} className="flex max-h-full w-full max-w-3xl flex-col rounded-lg border border-line bg-panel">
+      <div role="dialog" aria-label={t("History of {title}", { title })} className="flex max-h-full w-full max-w-3xl flex-col rounded-lg border border-line bg-panel">
         <div className="flex items-center gap-1 border-b border-line px-3 py-2">
-          <h2 className="mr-2 min-w-0 truncate text-sm font-semibold">History</h2>
+          <h2 className="mr-2 min-w-0 truncate text-sm font-semibold">{t("History")}</h2>
           {versions.length > 0 && (
             <>
-              <button className={step} title="Older" aria-label="Older" disabled={at >= versions.length - 1} onClick={() => setAt(at + 1)}>
+              <button className={step} title={t("Older")} aria-label={t("Older")} disabled={at >= versions.length - 1} onClick={() => setAt(at + 1)}>
                 <ChevronLeft size={18} />
               </button>
               <select
-                aria-label="Version"
+                aria-label={t("Version")}
                 className="min-w-0 flex-1 truncate rounded border border-line bg-bg px-2 py-1 text-sm text-fg sm:flex-none"
                 value={at}
                 onChange={(e) => setAt(Number(e.target.value))}
               >
                 {versions.map((v, i) => (
                   <option key={v.rev} value={i}>
-                    {versionTime(v.at)} · by {by(v.agent)}
+                    {t("{time} · by {who}", { time: versionTime(v.at), who: by(v.agent) })}
                   </option>
                 ))}
               </select>
-              <button className={step} title="Newer" aria-label="Newer" disabled={at === 0} onClick={() => setAt(at - 1)}>
+              <button className={step} title={t("Newer")} aria-label={t("Newer")} disabled={at === 0} onClick={() => setAt(at - 1)}>
                 <ChevronRight size={18} />
               </button>
               <button
@@ -129,20 +141,20 @@ export function NoteHistory({ name, title, agentName, before, onOpen, onClose }:
                     .catch(fail)
                 }
               >
-                {copied ? "Copied" : "Copy all"}
+                {copied ? t("Copied") : t("Copy all")}
               </button>
             </>
           )}
-          <button className={`${step} ${versions.length > 0 ? "" : "ml-auto"}`} title="Close" aria-label="Close" onClick={onClose}>
+          <button className={`${step} ${versions.length > 0 ? "" : "ml-auto"}`} title={t("Close")} aria-label={t("Close")} onClick={onClose}>
             <X size={18} />
           </button>
         </div>
         {failed ? (
           <p className="px-3 py-4 text-sm text-danger">{failed}</p>
         ) : !history ? (
-          <p className="px-3 py-4 text-sm text-muted">Loading…</p>
+          <p className="px-3 py-4 text-sm text-muted">{t("Loading…")}</p>
         ) : versions.length === 0 ? (
-          <p className="px-3 py-4 text-sm text-muted">No earlier version in the last {history.days} days: the document is as it was first written.</p>
+          <p className="px-3 py-4 text-sm text-muted">{t("No earlier version in the last {days} days: the document is as it was first written.", { days: history.days })}</p>
         ) : (
           <>
             <div data-version className="min-h-0 flex-1 overflow-y-auto px-3 py-2 font-mono text-[0.85em] leading-relaxed whitespace-pre-wrap text-fg select-text">
@@ -156,21 +168,12 @@ export function NoteHistory({ name, title, agentName, before, onOpen, onClose }:
             </div>
             {from && (
               <p data-from className="border-t border-line px-3 py-1.5 text-xs text-muted">
-                {fromWord}{" "}
-                <button
-                  className="text-accent hover:underline"
-                  onClick={() => {
-                    onOpen?.(from.target);
-                    onClose();
-                  }}
-                >
-                  {from.label || "open it"}
-                </button>
+                {fromLine}
               </p>
             )}
             <p className="border-t border-line px-3 py-1.5 text-xs text-muted">
-              {gone.size > 0 ? "Marked: changed or taken out since. " : "The document still has all of this. "}
-              Copy what you want back into the document. Kept for {history.days} days.
+              {gone.size > 0 ? t("Marked: changed or taken out since.") : t("The document still has all of this.")}{" "}
+              {t("Copy what you want back into the document. Kept for {days} days.", { days: history.days })}
             </p>
           </>
         )}

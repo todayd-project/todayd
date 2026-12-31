@@ -2,6 +2,7 @@ import { type EditorState, StateEffect } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 import { agentName, parseMarker } from "./entries";
 import { askTriggers } from "./markup";
+import { t } from "./i18n";
 import { parseSectionMarker } from "./sections";
 
 // An empty day's one quiet line (2026-12-25): a day with nothing written
@@ -34,9 +35,8 @@ const drawAgain = StateEffect.define<null>();
 
 /** The line's words: what to do, and how to ask the agent once its name is known, or an assistant where one can be set up. */
 export function emptyDayWords(trigger: string | null, agent: string | null, canSetUp = false): string {
-  const write = "Write what's on your mind.";
-  if (trigger && agent) return `${write} Start a line with ${trigger} to ask ${agent}.`;
-  return trigger && canSetUp ? `${write} Start a line with ${trigger} to ask an AI assistant.` : write;
+  if (trigger && agent) return t("Write what's on your mind. Start a line with {trigger} to ask {agent}.", { trigger, agent });
+  return trigger && canSetUp ? t("Write what's on your mind. Start a line with {trigger} to ask an AI assistant.", { trigger }) : t("Write what's on your mind.");
 }
 
 /**

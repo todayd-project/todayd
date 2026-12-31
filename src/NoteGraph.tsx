@@ -18,6 +18,7 @@ import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY
 import { X } from "lucide-react";
 import type { Note, NotesPane } from "./api";
 import { isPhone } from "./device";
+import { t } from "./i18n";
 import { TOP_INDEX, noteColor, trailTo } from "./NoteList";
 import { LAYER } from "./layers";
 
@@ -47,7 +48,7 @@ export type Graph = { nodes: GraphNode[]; edges: GraphEdge[] };
  */
 export function graphOf(pane: NotesPane, notes: Note[]): Graph {
   const nodes: GraphNode[] = [];
-  for (const i of pane.indexes) nodes.push({ name: i.name, title: i.name === TOP_INDEX ? "Top" : i.title, kind: i.name === TOP_INDEX ? "top" : "index", color: null, waiting: 0, stale: false });
+  for (const i of pane.indexes) nodes.push({ name: i.name, title: i.name === TOP_INDEX ? t("Top") : i.title, kind: i.name === TOP_INDEX ? "top" : "index", color: null, waiting: 0, stale: false });
   const taken = new Set(nodes.map((n) => n.name));
   for (const t of notes) {
     if (t.status === "archived" || taken.has(t.name)) continue;
@@ -234,22 +235,22 @@ export function NoteGraph({ notes, pane, active, onOpen, onIndex, onClose }: Pro
 
   const count = (kind: GraphNode["kind"]) => graph.nodes.filter((n) => n.kind === kind).length;
   const said = [
-    [count("note"), "note", "notes"],
-    [count("index"), "index", "indexes"],
+    [count("note"), t("1 note"), t("{n} notes", { n: count("note") })],
+    [count("index"), t("1 index"), t("{n} indexes", { n: count("index") })],
   ]
     .filter(([n]) => n)
-    .map(([n, one, many]) => `${n} ${n === 1 ? one : many}`)
+    .map(([n, one, many]) => (n === 1 ? one : many))
     .join(" · ");
 
   return (
     <div className={`absolute inset-0 ${LAYER.page} bg-bg`} data-note-graph>
       {graph.nodes.length === 0 ? (
-        <p className="p-12 text-muted">No notes yet.</p>
+        <p className="p-12 text-muted">{t("No notes yet.")}</p>
       ) : (
         <svg
           ref={svg}
           role="img"
-          aria-label="The graph of notes"
+          aria-label={t("The graph of notes")}
           className="size-full touch-none select-none"
           viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
           onPointerDown={(e) => {
@@ -345,7 +346,7 @@ export function NoteGraph({ notes, pane, active, onOpen, onIndex, onClose }: Pro
                 data-node={n.name}
                 data-kind={n.kind}
                 role="button"
-                aria-label={hub ? `${n.title}, an index: show it in the pane` : `Open ${n.title}`}
+                aria-label={hub ? t("{title}, an index: show it in the pane", { title: n.title }) : t("Open {title}", { title: n.title })}
                 className="cursor-pointer"
                 transform={`translate(${p.x ?? 0} ${p.y ?? 0})`}
                 opacity={on ? 1 : 0.2}
@@ -355,7 +356,7 @@ export function NoteGraph({ notes, pane, active, onOpen, onIndex, onClose }: Pro
                 {/* Logs waiting in New: a ring, in the warning colour once one is stale, as the pane's count. */}
                 {n.waiting > 0 && (
                   <circle r={p.r + 3} fill="none" strokeWidth={1.5} className={n.stale ? "stroke-warning" : "stroke-accent"}>
-                    <title>{`${n.waiting} waiting in New`}</title>
+                    <title>{t("{n} waiting in New", { n: n.waiting })}</title>
                   </circle>
                 )}
                 <circle
@@ -384,7 +385,7 @@ export function NoteGraph({ notes, pane, active, onOpen, onIndex, onClose }: Pro
         </svg>
       )}
       <p className={`pointer-events-none absolute text-xs text-muted ${isPhone ? "top-4 left-4" : "top-4 left-5"}`}>{said}</p>
-      <button title="Close the graph (Esc)" aria-label="Close the graph" className={`absolute grid place-items-center rounded-full text-muted hover:bg-hover hover:text-fg ${isPhone ? "top-1 right-1 size-12" : "top-3 right-3 size-8"}`} onClick={onClose}>
+      <button title={t("Close the graph (Esc)")} aria-label={t("Close the graph")} className={`absolute grid place-items-center rounded-full text-muted hover:bg-hover hover:text-fg ${isPhone ? "top-1 right-1 size-12" : "top-3 right-3 size-8"}`} onClick={onClose}>
         <X size={isPhone ? 22 : 18} />
       </button>
     </div>

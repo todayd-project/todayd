@@ -10,6 +10,7 @@
 
 import { useSyncExternalStore } from "react";
 import { isApiError } from "./api";
+import { t } from "./i18n";
 
 let online = true;
 /** Out of reach because the service has no room to start a private pod just now (`full`, pod.rs). */
@@ -41,7 +42,7 @@ export function away(): Away {
 
 /** What an action that needed the pod says when it couldn't reach it. */
 export function awayWords(): string {
-  return full ? "The service is full just now: try again in a moment." : "Offline: the pod can't be reached now.";
+  return full ? t("The service is full just now: try again in a moment.") : t("Offline: the pod can't be reached now.");
 }
 
 export function isOnline(): boolean {

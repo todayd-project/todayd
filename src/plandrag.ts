@@ -8,6 +8,7 @@
 import { EditorState, type ChangeSpec, type Extension } from "@codemirror/state";
 import { EditorView, ViewPlugin } from "@codemirror/view";
 import { sectionDay, sectionsOf, type SectionSpan } from "./sections";
+import { t } from "./i18n";
 
 /** A row of a card's list: a line that starts at the margin, with the lines under it that don't. */
 export type PlanRow = { from: number; to: number; text: string };
@@ -140,7 +141,7 @@ const drag = ViewPlugin.fromClass(
     constructor(readonly view: EditorView) {
       this.grip = document.createElement("div");
       this.grip.className = "cm-plan-grip";
-      this.grip.title = "Drag to another day";
+      this.grip.title = t("Drag to another day");
       this.grip.innerHTML = GRIP;
       this.line = document.createElement("div");
       this.line.className = "cm-plan-drop";

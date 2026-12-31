@@ -50,6 +50,7 @@ import {
   JOBS,
   type JustDue,
   type MemoryRoom,
+  type Prefs,
 } from "./api";
 import { isIOS, isNarrow, isPhone, swipedBack, swipedLeft, type Point } from "./device";
 import { DayList, type PaneTab } from "./DayList";
@@ -101,6 +102,7 @@ import { showProblems } from "./templates";
 import { awayWords, isOffline, setOnline, useOnline, whenOnline } from "./online";
 import { mergeSeen, offersUndo } from "./mergeseen";
 import { setWayToPod } from "./send";
+import { msg, t, tc } from "./i18n";
 
 const AUTOSAVE_DELAY_MS = 800;
 /** How long the chip of a quote posted on today stays: time to see it and to press it, gone before it is in the way. */
@@ -150,8 +152,8 @@ const threadsKey = (note: string) => `notes/${note}/threads`;
 
 /** What each memory file is, under its title (MEM-4), after the agent's name. */
 const MEMORY_ABOUT: Record<string, string> = {
-  "About me": "keeps here who you are and how you like things",
-  Memories: "keeps here what has happened and is coming",
+  "About me": msg("{name} keeps here who you are and how you like things. Change or delete any line: what you delete, it forgets."),
+  Memories: msg("{name} keeps here what has happened and is coming. Change or delete any line: what you delete, it forgets."),
 };
 
 /** `held`: a template with problems, not saved until they are fixed. */
@@ -758,6 +760,14 @@ export default function App() {
     return result;
   }
 
+  /** Changes a preference. A change of language saves the text, then loads the page again in it: nothing drawn follows the language by itself (i18n.tsx). */
+  async function setPrefHere<K extends keyof Prefs>(key: K, value: Prefs[K]) {
+    if (key !== "language") return setPref(key, value);
+    await flush();
+    await setPref(key, value);
+    window.location.reload();
+  }
+
   /**
    * Saves the open day (or template) now if it has unsaved edits. Never
    * rejects. A template is checked first, and text with problems is held
@@ -1125,7 +1135,7 @@ export default function App() {
       const week = planOfFile(name);
       const plan = week ? await api.planWeek(week) : undefined;
       if (load !== s.loads) return;
-      setOpen({ id: s.nextId++, date: "", title: plan ? "Plan" : (skill ?? name), file: note, noRefresh: [], memory: name, plan });
+      setOpen({ id: s.nextId++, date: "", title: plan ? t("Plan") : (skill ?? name), file: note, noRefresh: [], memory: name, plan });
       setSkillProblem(skill ? await api.skillProblem(skill, note.content).catch(() => null) : null);
       const builtIn = skill ? await api.builtInSkill(skill).catch(() => null) : null;
       setSkillCopy(builtIn === null ? null : { builtIn, mine: note.mtime !== null, same: note.content.replace(/\r\n/g, "\n") === builtIn });
@@ -1197,10 +1207,10 @@ export default function App() {
     const yes =
       skillCopy.same ||
       (await ask({
-        title: `Use the built-in ${name} skill?`,
-        message: `Your changes to it go to the journal's trash folder (.todayd/trash/skills), and ${authors.a1 ?? "the agent"} follows the skill shipped with the app again.`,
-        ok: "Use the built-in",
-        cancel: "Cancel",
+        title: t("Use the built-in {name} skill?", { name }),
+        message: t("Your changes to it go to the journal's trash folder (.todayd/trash/skills), and {agent} follows the skill shipped with the app again.", { agent: authors.a1 ?? t("the agent") }),
+        ok: t("Use the built-in"),
+        cancel: t("Cancel"),
       }));
     if (!yes) return;
     try {
@@ -1226,11 +1236,11 @@ export default function App() {
     // What a deletion would break (epic links, LINK-9): the notes and days whose links to it would lead nowhere.
     const said = (await api.noteLinks(name).catch(() => null))?.said;
     const yes = await ask({
-      title: `Delete "${given?.title ?? open?.title ?? name}"?`,
+      title: t(`Delete "{title}"?`, { title: given?.title ?? open?.title ?? name }),
       // Shared on the web: its link ends with it (the pod stops the share once the file is gone).
-      message: [deleteMessage(said), isSharedNote(name) ? DELETE_ENDS_LINK : ""].filter(Boolean).join("\n\n") || undefined,
-      ok: "Delete",
-      cancel: "Cancel",
+      message: [deleteMessage(said), isSharedNote(name) ? t(DELETE_ENDS_LINK) : ""].filter(Boolean).join("\n\n") || undefined,
+      ok: t("Delete"),
+      cancel: t("Cancel"),
     });
     if (!yes) return;
     try {
@@ -1253,10 +1263,10 @@ export default function App() {
     const name = given ?? session.current.chat;
     if (!name) return;
     const yes = await ask({
-      title: `Delete the index "${notesPane.indexes.find((i) => i.name === name)?.title ?? name}"?`,
-      message: "Its notes stay: those in no other index show under Unsorted. The file goes to the journal's trash folder (.todayd/trash/notes).",
-      ok: "Delete",
-      cancel: "Cancel",
+      title: t(`Delete the index "{title}"?`, { title: notesPane.indexes.find((i) => i.name === name)?.title ?? name }),
+      message: t("Its notes stay: those in no other index show under Unsorted. The file goes to the journal's trash folder (.todayd/trash/notes)."),
+      ok: t("Delete"),
+      cancel: t("Cancel"),
     });
     if (!yes) return;
     try {
@@ -1572,7 +1582,7 @@ export default function App() {
       return false;
     }
     if (s.dirty) {
-      setError("This day has unsaved changes. Resolve them before switching.");
+      setError(t("This day has unsaved changes. Resolve them before switching."));
       return false;
     }
     if (s.editing && s.templateSaved && s.editing === s.template) await offerTemplateForToday();
@@ -1588,12 +1598,10 @@ export default function App() {
   async function discardHeldTemplate(): Promise<boolean> {
     const s = session.current;
     const discard = await ask({
-      title: `${s.editing}.md has problems`,
-      message:
-        "It isn't saved until the lines marked in the template are fixed. " +
-        "Discarding puts the template back as it was when you opened it.",
-      ok: "Discard changes",
-      cancel: "Keep editing",
+      title: t("{name}.md has problems", { name: String(s.editing) }),
+      message: t("It isn't saved until the lines marked in the template are fixed. Discarding puts the template back as it was when you opened it."),
+      ok: t("Discard changes"),
+      cancel: t("Keep editing"),
     });
     if (!discard) return false;
     const editing = s.editing!;
@@ -1622,14 +1630,10 @@ export default function App() {
     try {
       if (!(await api.templateDiffers(s.today))) return;
       const apply = await ask({
-        title: "Apply your template changes to today too?",
-        message:
-          "Today's sections will follow the template. Sections you removed from it are removed from today, " +
-          "with anything written in them, and sections whose tool you changed are filled again. " +
-          "Your log entries stay as they are.\n\n" +
-          "Otherwise the changes apply from tomorrow.",
-        ok: "Apply to today",
-        cancel: "From tomorrow",
+        title: t("Apply your template changes to today too?"),
+        message: t("Today's sections will follow the template. Sections you removed from it are removed from today, with anything written in them, and sections whose tool you changed are filled again. Your log entries stay as they are.\n\nOtherwise the changes apply from tomorrow."),
+        ok: t("Apply to today"),
+        cancel: t("From tomorrow"),
       });
       if (apply) await api.applyTemplate(s.today);
     } catch (e) {
@@ -1739,7 +1743,7 @@ export default function App() {
   const update = useUpdate();
   const restartUpdated = async () => {
     await flush();
-    if (session.current.dirty) return setError("Unsaved changes could not be saved, so Todayd did not restart.");
+    if (session.current.dirty) return setError(t("Unsaved changes could not be saved, so Todayd did not restart."));
     await api.updateRestart();
   };
   const updateActions: UpdateActions = {
@@ -1747,7 +1751,7 @@ export default function App() {
     // One question, then the update and the restart with no more asked (the developer, 2026-12-23).
     install: () =>
       void (async () => {
-        if (!(await ask({ title: "Update and restart?", ok: "Update", cancel: "Not now" }))) return;
+        if (!(await ask({ title: t("Update and restart?"), ok: t("Update"), cancel: t("Not now") }))) return;
         if ((await api.updateInstall()).step === "ready") await restartUpdated();
       })().catch(fail),
     notes: () => void api.updateNotes().catch(fail),
@@ -1866,7 +1870,7 @@ export default function App() {
   function podWay(connected: boolean) {
     const offer = agentOffer.current;
     if (connected || localAgent.current) setWayToPod(null);
-    else if (offer) setWayToPod(() => setOfferShown(offer), "Pick an AI assistant…");
+    else if (offer) setWayToPod(() => setOfferShown(offer), t("Pick an AI assistant…"));
     else setWayToPod(() => openSettingsRef.current("join"));
   }
 
@@ -1957,7 +1961,7 @@ export default function App() {
       view: () => viewRef.current,
     });
     if (!view) {
-      setError("Couldn't open today to add what was shared.");
+      setError(t("Couldn't open today to add what was shared."));
       return;
     }
     const today = session.current.today;
@@ -1965,7 +1969,7 @@ export default function App() {
     if (share.files.length) setAddingPhotos(true);
     const added = await addSharedFiles(today, share).finally(() => setAddingPhotos(false));
     const body = shareBody(share, added.added.map((a) => a.markdown));
-    if (added.refused.length) setError(`Not added: ${added.refused.join(", ")}`);
+    if (added.refused.length) setError(t("Not added: {files}", { files: added.refused.join(", ") }));
     if (addSharedEntry(view, today, session.current.dayStart, body)) view.focus();
   }
   /**
@@ -2021,9 +2025,9 @@ export default function App() {
       opened: () => session.current.nextId,
       view: () => viewRef.current,
     });
-    if (!view) return setError("Couldn't open today to ask there.");
+    if (!view) return setError(t("Couldn't open today to ask there."));
     view.focus();
-    if (!quoteOnDay(view, session.current.today, session.current.dayStart, askText(triggers[0] ?? "//", question, answer))) setError("Today can't be written in: the question wasn't put there.");
+    if (!quoteOnDay(view, session.current.today, session.current.dayStart, askText(triggers[0] ?? "//", question, answer))) setError(t("Today can't be written in: the question wasn't put there."));
   }
 
   /** Opens a link of a search's answer: a day at its entry or a note in the results' place, as a result gone into; a web page in the browser. */
@@ -2057,20 +2061,26 @@ export default function App() {
     try {
       const known = (await api.knownJournals()).find((k) => k.path === path);
       if (!known) return;
-      const here = isPhone ? "this phone" : "this computer";
       const copies = !known.found
-        ? `Its folder wasn't found at ${path}.`
+        ? t("Its folder wasn't found at {path}.", { path })
         : known.pod
-          ? `The pod keeps it, and your other devices go on syncing with it. The folder here stays as it is: ${path}.`
+          ? t("The pod keeps it, and your other devices go on syncing with it. The folder here stays as it is: {path}.", { path })
           : isPhone
             ? // The app's storage, which no file manager reaches: its folder is deleted from settings.
-              `It is on this phone only, so its folder is its only copy: it stays. To delete it, use "folders no journal uses" in settings, under Journal.`
-            : `It is on ${here} only, so its folder is its only copy: it stays as it is, at ${path}. To delete it, use your file manager.`;
+              t(`It is on this phone only, so its folder is its only copy: it stays. To delete it, use "folders no journal uses" in settings, under Journal.`)
+            : t("It is on this computer only, so its folder is its only copy: it stays as it is, at {path}. To delete it, use your file manager.", { path });
+      const leaves = isPhone
+        ? known.pod
+          ? t("It leaves this phone's list of journals and stops syncing here.")
+          : t("It leaves this phone's list of journals.")
+        : known.pod
+          ? t("It leaves this computer's list of journals and stops syncing here.")
+          : t("It leaves this computer's list of journals.");
       const yes = await ask({
-        title: `Remove "${known.name}" from ${here}?`,
-        message: `It leaves ${here}'s list of journals${known.pod ? " and stops syncing here" : ""}. ${copies}`,
-        ok: "Remove",
-        cancel: "Cancel",
+        title: isPhone ? t(`Remove "{name}" from this phone?`, { name: known.name }) : t(`Remove "{name}" from this computer?`, { name: known.name }),
+        message: `${leaves} ${copies}`,
+        ok: t("Remove"),
+        cancel: t("Cancel"),
       });
       if (!yes) return;
       if (known.open) {
@@ -2157,7 +2167,8 @@ export default function App() {
     if (failed) {
       waitForPod(root);
       setFirstWaiting((n) => n + 1);
-      setError(`Your journal is on this ${isPhone ? "phone" : "computer"} only for now: ${isApiError(failed) ? failed.message : String(failed)}. It goes on ${joined.pod} by itself once the pod can be reached.`);
+      const why = { reason: isApiError(failed) ? failed.message : String(failed), pod: joined.pod };
+      setError(isPhone ? t("Your journal is on this phone only for now: {reason}. It goes on {pod} by itself once the pod can be reached.", why) : t("Your journal is on this computer only for now: {reason}. It goes on {pod} by itself once the pod can be reached.", why));
     }
   };
   /**
@@ -2512,7 +2523,7 @@ export default function App() {
     const s = session.current;
     // ISO dates compare chronologically as strings.
     if (link.date > s.today) {
-      setError("That day hasn't come yet.");
+      setError(t("That day hasn't come yet."));
       return;
     }
     s.reveal = null;
@@ -2559,7 +2570,7 @@ export default function App() {
     if (session.current.date !== link.date) return;
     dayBack.current = origin;
     backKind.current = "day";
-    setBackTo(origin.thread ? "Thread" : origin.link.date === link.date ? "Back" : dayWords(origin.link.date));
+    setBackTo(origin.thread ? t("Thread") : origin.link.date === link.date ? t("Back") : dayWords(origin.link.date));
   }
 
   /** Opens a log waiting in the open note's New, in its day; the way back is to the note. */
@@ -2617,7 +2628,7 @@ export default function App() {
     if (f.kind === "page") return setReading((r) => [...r, { fetching: f.name }]);
     if (f.kind === "workflows") return setWorkflowsOpen(true);
     // The active template's editor, where a change the agent drafted waits.
-    if (f.kind === "template") return settings?.template ? void editTemplate(settings.template) : fail("No template is active: pick one in settings, under Day.");
+    if (f.kind === "template") return settings?.template ? void editTemplate(settings.template) : fail(t("No template is active: pick one in settings, under Day."));
     if (f.kind === "memory") return void openMemory(f.name);
     // A skill opens as a memory file does (`skillFile`).
     if (f.kind === "skill") return void openMemory(skillFile(f.name));
@@ -2669,10 +2680,11 @@ export default function App() {
 
   /** The way back from a note, named (`threadBack`): its chat, the thread, or the day I was reading. */
   function backWord(to: ThreadBack["to"], long: boolean): string {
-    if ("chat" in to) return long ? "Back to the note" : "Note";
-    if (to.thread) return long ? "Back to the thread" : "Thread";
-    const day = to.link.date === session.current.today ? "today" : dayWords(to.link.date);
-    return long ? `Back to ${day}` : day === "today" ? "Today" : day;
+    if ("chat" in to) return long ? t("Back to the note") : t("Note");
+    if (to.thread) return long ? t("Back to the thread") : t("Thread");
+    if (to.link.date === session.current.today) return long ? t("Back to today") : t("Today");
+    const day = dayWords(to.link.date);
+    return long ? t("Back to {day}", { day }) : day;
   }
 
   /** Back from a note to the thread or note chat whose link opened it (`threadBack`). */
@@ -3145,7 +3157,7 @@ export default function App() {
   const footOnThread = !noThreads && footDrawn;
   // Drawn by the page, the line ends in the comments' part as the thread's does (the developer, 2026-12-04:
   // "Comment…" on a line of its own under it was "inconsistent"): pressed, the editor to write the first one.
-  const pageFoot = noThreads || !open?.note ? noteFoot : [...noteFoot, { key: "comments", label: "no comments", open: firstComment }];
+  const pageFoot = noThreads || !open?.note ? noteFoot : [...noteFoot, { key: "comments", label: t("no comments"), open: firstComment }];
   /**
    * "Comment on selection" in the document's menu (comment.ts): a new comment in the note's thread starts with the
    * selection quoted and under the quote the link to the passage, the comments shown and the cursor under them.
@@ -3205,7 +3217,7 @@ export default function App() {
   const away = !!problem && !["conflict", "error", "held"].includes(status);
   // The pod nearly full or full: said when nothing else is wrong, and a click from its row in settings.
   const storageWord = problem ? null : roomWord(podRoom);
-  const statusWord = problem || storageWord || (backOnline && open && !open.template ? (daySynced ? "Synced" : "Back online") : null);
+  const statusWord = problem || storageWord || (backOnline && open && !open.template ? (daySynced ? t("Synced") : t("Back online")) : null);
 
   return (
     <div className="relative flex h-full">
@@ -3216,8 +3228,8 @@ export default function App() {
           the menu icon at its top shows that the strip is there. */}
       {resultsHidden && (
         <button
-          title="Back to the results"
-          aria-label="Back to the results"
+          title={t("Back to the results")}
+          aria-label={t("Back to the results")}
           className="absolute top-0 left-0 z-10 flex size-12 justify-center pt-3.5 text-muted sm:hidden"
           onClick={backToResults}
         >
@@ -3243,7 +3255,7 @@ export default function App() {
       )}
       {dayList === "closed" && !(searching && isNarrow()) && (
         <div
-          title={`${{ days: "Past days", notes: "Notes", reminders: "Reminders" }[pageTab()]}`}
+          title={`${{ days: t("Past days"), notes: t("Notes"), reminders: t("Reminders") }[pageTab()]}`}
           // On a phone a button in the corner: a strip along the edge would catch scrolling and tapping the text.
           // Over the search page, which lies over the page under it.
           className={`absolute top-0 left-0 flex justify-center text-muted ${searching ? "z-40" : "z-10"} ${
@@ -3437,7 +3449,7 @@ export default function App() {
                   <h1 className="min-w-0 truncate text-3xl font-bold max-sm:text-xl">{listTitle(open.list, authors.a1)}</h1>
                   {isPhone && (
                     <button className="ml-auto flex shrink-0 items-center gap-1 font-semibold whitespace-nowrap text-accent" onClick={openToday}>
-                      <ArrowLeft size={14} /> Today
+                      <ArrowLeft size={14} /> {t("Today")}
                     </button>
                   )}
                 </div>
@@ -3445,12 +3457,12 @@ export default function App() {
                   {!isPhone && listMarkdown && <span className="text-muted select-text">{listPath(open.list)}</span>}
                   {!isPhone && (
                     <Button onClick={openToday}>
-                      <ArrowLeft size={14} /> Today
+                      <ArrowLeft size={14} /> {t("Today")}
                     </Button>
                   )}
                   {/* The file itself, for editing by hand; small, as most never need it. */}
                   <button className="ml-auto text-sm text-muted hover:text-fg" onClick={() => void toggleListMarkdown()}>
-                    {listMarkdown ? "Done editing markdown" : "Edit as markdown"}
+                    {listMarkdown ? t("Done editing markdown") : t("Edit as markdown")}
                   </button>
                 </div>
               </header>
@@ -3470,15 +3482,15 @@ export default function App() {
                     onError={fail}
                   />
                   {open.noteMeta?.index && (
-                    <span className="shrink-0 text-sm text-muted" title="An index: each line with a link to a note is a row in the Notes pane">
-                      index
+                    <span className="shrink-0 text-sm text-muted" title={t("An index: each line with a link to a note is a row in the Notes pane")}>
+                      {t("index")}
                     </span>
                   )}
                   {/* An archived note says so by its title, as an index does (the developer, 2026-11-14: opened from a link or
                       the chat, nothing on the page said it was archived; the way back is Unarchive, in the menu by the title). */}
                   {open.noteMeta?.status === "archived" && (
-                    <span className="shrink-0 text-sm text-muted" title="Archived: no logs come in, and it is out of its indexes' lists. Unarchive is in the ⋯ menu." data-archived>
-                      archived
+                    <span className="shrink-0 text-sm text-muted" title={t("Archived: no logs come in, and it is out of its indexes' lists. Unarchive is in the ⋯ menu.")} data-archived>
+                      {t("archived")}
                     </span>
                   )}
                   {!open.noteMeta?.index && <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: noteColor(open.noteMeta?.color ?? null) }} />}
@@ -3493,7 +3505,7 @@ export default function App() {
                     items={[
                       // Its link, to paste in a day or another note (copylink.ts; the developer, 2026-11-21).
                       {
-                        label: noteLinkCopied ? "Link copied" : "Copy link",
+                        label: noteLinkCopied ? t("Link copied") : t("Copy link"),
                         keep: true,
                         run: () =>
                           void copyText(noteLink(open.note!, open.title))
@@ -3504,24 +3516,24 @@ export default function App() {
                             .catch(fail),
                       },
                       // On the web by a link, from a hosted pod: the box opens by the title (NoteShare.tsx).
-                      ...(canShare && !open.noteMeta?.index ? [{ label: "Share on the web…", run: () => setShareAsked((n) => n + 1) }] : []),
+                      ...(canShare && !open.noteMeta?.index ? [{ label: t("Share on the web…"), run: () => setShareAsked((n) => n + 1) }] : []),
                       // Where it is filed: on a phone its row shows only when asked for (the row took the document's room).
-                      ...(isPhone ? [{ label: phoneFiled ? "Hide its indexes" : "Its indexes…", run: () => setPhoneFiled(!phoneFiled) }] : []),
+                      ...(isPhone ? [{ label: phoneFiled ? t("Hide its indexes") : t("Its indexes…"), run: () => setPhoneFiled(!phoneFiled) }] : []),
                       // Archived (TOP-6): nothing more is routed to it, it folds in the tab, it stays searchable.
                       ...(open.noteMeta?.index
                         ? []
-                        : [{ label: open.noteMeta?.status === "archived" ? "Unarchive" : "Archive", run: () => setNoteStatus(open.noteMeta?.status === "archived" ? "active" : "archived") }]),
+                        : [{ label: open.noteMeta?.status === "archived" ? t("Unarchive") : t("Archive"), run: () => setNoteStatus(open.noteMeta?.status === "archived" ? "active" : "archived") }]),
                       // WF-2: deleting is mine alone, and only once it is archived; the agent archives.
-                      ...(open.noteMeta?.status === "archived" ? [{ label: "Delete…", run: () => void deleteNote() }] : []),
+                      ...(open.noteMeta?.status === "archived" ? [{ label: t("Delete…"), run: () => void deleteNote() }] : []),
                       // The document as it was, from the pod's history.
-                      ...(podLink.connected ? [{ label: "History", run: () => setNoteHistory({ name: open.note! }) }] : []),
+                      ...(podLink.connected ? [{ label: t("History"), run: () => setNoteHistory({ name: open.note! }) }] : []),
                     ]}
                   />
                   {/* Search, in the corner a day has it (ASK-2); a phone's row has the way back too, so its icon alone. */}
                   <SearchField small={isPhone} onOpen={() => openSearch(true)} above={updateLine} />
                   {isPhone && (
                     <button className={`flex shrink-0 items-center gap-1 font-semibold whitespace-nowrap text-accent ml-auto`} onClick={threadBack?.note === open.note ? () => void backToThread() : openToday}>
-                      <ArrowLeft size={14} /> {threadBack?.note === open.note ? backWord(threadBack.to, false) : "Today"}
+                      <ArrowLeft size={14} /> {threadBack?.note === open.note ? backWord(threadBack.to, false) : t("Today")}
                     </button>
                   )}
                 </div>
@@ -3535,7 +3547,7 @@ export default function App() {
                   )}
                   {!isPhone && threadBack?.note !== open.note && (
                     <Button onClick={openToday}>
-                      <ArrowLeft size={14} /> Today
+                      <ArrowLeft size={14} /> {t("Today")}
                     </Button>
                   )}
                   {/* Where it is filed (note indexes): the indexes it is in, and the checklist to change them. */}
@@ -3543,8 +3555,8 @@ export default function App() {
                   {/* An index is deleted from its page, in plain sight on its header's row (the developer, 2026-11-14:
                       the pen in the pane, then this). It asks first; its notes stay. Not the top index. */}
                   {open.noteMeta?.index && open.note !== "index" && (
-                    <button className="ml-auto text-sm text-muted hover:text-fg" title="Delete this index: its notes stay" onClick={() => void deleteIndex()}>
-                      Delete…
+                    <button className="ml-auto text-sm text-muted hover:text-fg" title={t("Delete this index: its notes stay")} onClick={() => void deleteIndex()}>
+                      {t("Delete…")}
                     </button>
                   )}
                 </div>
@@ -3552,7 +3564,7 @@ export default function App() {
                 {/* Only when it is so: lines of an index that hold a link and show no row. */}
                 {open.noteMeta?.index && (notesPane.indexes.find((i) => i.name === open.note)?.unread ?? 0) > 0 && (
                   <p className="mt-1 text-xs text-muted" role="status" data-index-unread>
-                    {((n) => `${n} ${n === 1 ? "line holds a link and shows" : "lines hold a link and show"} no row in the pane: a link to something that isn't a file in notes/, or to one linked above already.`)(
+                    {((n) => (n === 1 ? t("1 line holds a link and shows no row in the pane: a link to something that isn't a file in notes/, or to one linked above already.") : t("{n} lines hold a link and show no row in the pane: a link to something that isn't a file in notes/, or to one linked above already.", { n })))(
                       notesPane.indexes.find((i) => i.name === open.note)?.unread ?? 0,
                     )}
                   </p>
@@ -3572,7 +3584,7 @@ export default function App() {
                     onDismiss={() => setMerge(null)} />}
                 {merge?.note === open.note && merge.merged === null && merge.tookOut && (
                   <p className="mt-3 text-sm text-muted" role="status">
-                    {online ? "Taking the log out of the document…" : "Takes the log out of the document once back online."}
+                    {online ? t("Taking the log out of the document…") : t("Takes the log out of the document once back online.")}
                   </p>
                 )}
                 {/* The logs proposed in its New: drawn in the document, under its scope line (`noteslot.ts`; the developer,
@@ -3624,7 +3636,7 @@ export default function App() {
                   <h1 className="min-w-0 truncate text-3xl font-bold max-sm:text-xl">{open.title}</h1>
                   {isPhone && (
                     <button className="ml-auto flex shrink-0 items-center gap-1 font-semibold whitespace-nowrap text-accent" onClick={openToday}>
-                      <ArrowLeft size={14} /> Today
+                      <ArrowLeft size={14} /> {t("Today")}
                     </button>
                   )}
                 </div>
@@ -3632,33 +3644,33 @@ export default function App() {
                   {!isPhone && <span className="text-muted select-text">{fileKey(open.memory)}.md</span>}
                   {!isPhone && (
                     <Button onClick={openToday}>
-                      <ArrowLeft size={14} /> Today
+                      <ArrowLeft size={14} /> {t("Today")}
                     </Button>
                   )}
                 </div>
                 {skillOfFile(open.memory) ? (
                   // A skill: built in until it is changed here, then a file of mine in the journal.
                   <p className="mt-1 text-xs text-muted" data-skill-about>
-                    A skill: instructions {authors.a1 ?? "the agent"} follows for one job. Change it here, or ask {authors.a1 ?? "the agent"} to.
-                    {skillCopy && !skillCopy.mine && " Built in: a change makes it your copy, used in its place."}
+                    {t("A skill: instructions {name} follows for one job. Change it here, or ask {name} to.", { name: authors.a1 ?? t("the agent") })}
+                    {skillCopy && !skillCopy.mine && " " + t("Built in: a change makes it your copy, used in its place.")}
                     {skillCopy?.mine && (
                       // Your copy of a built-in skill, and the way back to the one shipped with the app.
                       <span className="block" data-skill-copy>
-                        {skillCopy.same ? "Your copy of the built-in skill, the same as it. " : "Your copy of the built-in skill, used in its place. "}
+                        {skillCopy.same ? t("Your copy of the built-in skill, the same as it.") : t("Your copy of the built-in skill, used in its place.")}{" "}
                         <button className="font-semibold text-accent hover:underline" onClick={() => void useBuiltInSkill()}>
-                          Use the built-in
+                          {t("Use the built-in")}
                         </button>
                       </span>
                     )}
-                    {skillProblem && <span className="block text-danger">Not used as it is: {skillProblem}</span>}
+                    {skillProblem && <span className="block text-danger">{t("Not used as it is: {problem}", { problem: skillProblem })}</span>}
                   </p>
                 ) : (
                   <p className="mt-1 text-xs text-muted">
-                    {authors.a1 ?? "The agent"} {MEMORY_ABOUT[open.memory] ?? "keeps this"}. Change or delete any line: what you delete, it forgets.
+                    {t(MEMORY_ABOUT[open.memory] ?? msg("{name} keeps this. Change or delete any line: what you delete, it forgets."), { name: authors.a1 ?? t("The agent") })}
                     {/* Only when nearly full or over (the developer, 2026-11-15: an edit of mine past the limit was cut from the prompt in silence). */}
-                    {roomLine(memoryRoom, authors.a1 ?? "The agent") && (
-                      <span className={`block ${roomLine(memoryRoom, authors.a1 ?? "The agent")!.over ? "text-danger" : ""}`} data-memory-room>
-                        {roomLine(memoryRoom, authors.a1 ?? "The agent")!.text}
+                    {roomLine(memoryRoom, authors.a1 ?? t("The agent")) && (
+                      <span className={`block ${roomLine(memoryRoom, authors.a1 ?? t("The agent"))!.over ? "text-danger" : ""}`} data-memory-room>
+                        {roomLine(memoryRoom, authors.a1 ?? t("The agent"))!.text}
                       </span>
                     )}
                   </p>
@@ -3666,19 +3678,19 @@ export default function App() {
               </header>
             ) : open.template ? (
               <header className={`mx-auto w-full max-w-(--page-width) shrink-0 pb-1 ${isPhone ? "pt-2 pr-4 pl-12" : "pt-12 pr-(--page-gutter-text) pl-(--page-gutter)"}`}>
-                <h1 className={isPhone ? "text-xl font-bold" : "text-3xl font-bold"}>Template: {open.title}</h1>
+                <h1 className={isPhone ? "text-xl font-bold" : "text-3xl font-bold"}>{t("Template: {name}", { name: open.title })}</h1>
                 <div className="mt-1 flex h-8 items-center gap-3">
                   {!isPhone && <span className="text-muted select-text">.todayd/templates/{open.template}.md</span>}
                   <Button onClick={openToday}>
-                    <ArrowLeft size={14} /> Today
+                    <ArrowLeft size={14} /> {t("Today")}
                   </Button>
                 </div>
                 <p className="mt-1 text-xs text-muted">
                   {isPhone
-                    ? `${settings?.template === open.template ? "New days start with this template." : "This isn't the active template."} To edit it, use the desktop app.`
+                    ? `${settings?.template === open.template ? t("New days start with this template.") : t("This isn't the active template.")} ${t("To edit it, use the desktop app.")}`
                     : settings?.template === open.template
-                      ? "New days start with this template. When you leave, you choose whether your changes apply to today too or from tomorrow; earlier days keep their sections."
-                      : "This isn't the active template: pick it in settings for new days to start with it."}
+                      ? t("New days start with this template. When you leave, you choose whether your changes apply to today too or from tomorrow; earlier days keep their sections.")
+                      : t("This isn't the active template: pick it in settings for new days to start with it.")}
                 </p>
               </header>
             ) : (
@@ -3716,8 +3728,8 @@ export default function App() {
                       time. Muted to start one; in the accent when there is one, to go to it. */}
                   {!isToday && !keyboardUp && (
                     <button
-                      title={hasAddendum ? "Later" : "Add to this day"}
-                      aria-label={hasAddendum ? "Go to what was added later" : "Add to this day"}
+                      title={hasAddendum ? tc("Later", "added to a day afterwards") : t("Add to this day")}
+                      aria-label={hasAddendum ? t("Go to what was added later") : t("Add to this day")}
                       className={`shrink-0 rounded-full p-1.5 hover:bg-accent/12 ${hasAddendum ? "text-accent" : "text-muted hover:text-fg"}`}
                       onClick={() => viewRef.current && addAddendum(viewRef.current, open.date)}
                     >
@@ -3727,8 +3739,8 @@ export default function App() {
                   {/* The way back beside the date (the developer, 2026-12-29): on a row of its own under the
                       summary until then, with the date a second time. In a narrow page its arrow alone. */}
                   {!isToday && !isPhone && (
-                    <Button onClick={openToday} label="Back to today">
-                      <ArrowLeft size={14} /> <span className="@max-2xl:hidden">Today</span>
+                    <Button onClick={openToday} label={t("Back to today")}>
+                      <ArrowLeft size={14} /> <span className="@max-2xl:hidden">{t("Today")}</span>
                     </Button>
                   )}
                   {/* Search, at the top right of a day (the developer, 2026-11-08, after
@@ -3750,7 +3762,7 @@ export default function App() {
                       className={`flex shrink-0 items-center gap-1 font-semibold whitespace-nowrap text-accent ${keyboardUp ? "ml-auto text-sm" : ""}`}
                       onClick={openToday}
                     >
-                      <ArrowLeft size={14} /> Today
+                      <ArrowLeft size={14} /> {t("Today")}
                     </button>
                   )}
                 </div>
@@ -3768,12 +3780,11 @@ export default function App() {
             {open.problems && open.problems.length > 0 && (
               <Banner>
                 <span className="flex-1">
-                  {open.problems.length === 1 ? "This template has a problem" : `This template has ${open.problems.length} problems`},
-                  marked below with what to do.{" "}
+                  {open.problems.length === 1 ? t("This template has a problem, marked below with what to do.") : t("This template has {n} problems, marked below with what to do.", { n: open.problems.length })}{" "}
                   {status === "held"
-                    ? "Your changes are saved once they're fixed."
+                    ? t("Your changes are saved once they're fixed.")
                     : open.problems.some((p) => p.breaks_days)
-                      ? "New days get no sections from it until they're fixed."
+                      ? t("New days get no sections from it until they're fixed.")
                       : ""}
                 </span>
               </Banner>
@@ -3807,39 +3818,38 @@ export default function App() {
               <Banner>
                 <span className="flex-1">
                   {newDay === "later"
-                    ? "A new day has started. This is now yesterday's log."
-                    : "With the new day start, today is the previous day."}
-                  {writingOn && " Finish what you're writing; it becomes read-only when you leave it."}
+                    ? t("A new day has started. This is now yesterday's log.")
+                    : t("With the new day start, today is the previous day.")}
+                  {writingOn && " " + t("Finish what you're writing; it becomes read-only when you leave it.")}
                 </span>
-                <Button onClick={openToday}>Go to today</Button>
+                <Button onClick={openToday}>{t("Go to today")}</Button>
               </Banner>
             )}
             {isToday && open.coming && (
               <p role="status" className="mx-auto w-full max-w-(--page-width) shrink-0 px-(--page-gutter) pb-2 text-sm text-muted">
-                Getting today…
+                {t("Getting today…")}
               </p>
             )}
             {status === "conflict" && (
               <Banner>
                 <span className="flex-1">
-                  This file changed on disk while you were editing it. Autosave is paused.
+                  {t("This file changed on disk while you were editing it. Autosave is paused.")}
                 </span>
                 <Button onClick={() => (open.template ? loadTemplate(open.template) : open.list !== undefined ? loadList(open.list) : open.memory !== undefined ? loadMemory(open.memory) : open.chat ? loadChat(open.note!) : loadDay(open.date))}>
-                  Reload from disk
+                  {t("Reload from disk")}
                 </Button>
-                <Button onClick={() => flush(true)}>Keep my version</Button>
+                <Button onClick={() => flush(true)}>{t("Keep my version")}</Button>
               </Banner>
             )}
             {isToday && settings?.template && open.file.mtime !== null && !hasSections && (
               <Banner>
-                <span className="flex-1">Today has no sections from your daily template.</span>
-                <Button onClick={() => void addSections()}>Add today's sections</Button>
+                <span className="flex-1">{t("Today has no sections from your daily template.")}</span>
+                <Button onClick={() => void addSections()}>{t("Add today's sections")}</Button>
               </Banner>
             )}
             {open.file.line_ending === "mixed" && (
               <Banner>
-                This file mixes line-ending styles. It is read-only so that saving can't change
-                them.
+                {t("This file mixes line-ending styles. It is read-only so that saving can't change them.")}
               </Banner>
             )}
             <div className={open.chat ? "relative min-h-0 flex-1" : "min-h-0 flex-1"}>
@@ -3949,8 +3959,8 @@ export default function App() {
                 {cornerFor("note") && !keyboardUp && <PaneButtons corner={cornerFor("note")!} />}
                 {noteFarDown && !noteFocused && (
                   <button
-                    title="Back to the top"
-                    aria-label="Back to the top"
+                    title={t("Back to the top")}
+                    aria-label={t("Back to the top")}
                     className={`absolute z-10 flex items-center justify-center rounded-full border border-accent/30 bg-float/70 text-fg shadow-lg shadow-black/40 backdrop-blur-md hover:brightness-110 ${isPhone ? "right-4 bottom-4 size-12" : "right-[max(1.5rem,calc(50%_-_var(--page-width)/2_-_4.5rem))] bottom-6 size-10"}`}
                     onClick={() => noteDocRef.current && scrollerOf(noteDocRef.current).scrollTo({ top: 0, behavior: "smooth" })}
                   >
@@ -4042,7 +4052,7 @@ export default function App() {
         {error && (
           <div className="flex shrink-0 items-center gap-2 border-t border-line px-3 py-1.5 text-danger">
             <span className="flex-1 select-text">{error}</span>
-            <button title="Dismiss" className="rounded p-1 hover:bg-hover" onClick={() => setError(null)}>
+            <button title={t("Dismiss")} className="rounded p-1 hover:bg-hover" onClick={() => setError(null)}>
               <X size={14} />
             </button>
           </div>
@@ -4053,12 +4063,12 @@ export default function App() {
           {addingPhotos && (
             <span className="flex items-center gap-1">
               <LoaderCircle size={12} className="animate-spin" />
-              Adding…
+              {t("Adding…")}
             </span>
           )}
           {away && podLink.why && podLink.why !== "full" ? (
             // What waits on me, not on the network: its way is in settings (the pod's row), a click away.
-            <button role="status" className="flex items-center gap-1 font-medium text-accent hover:underline" title="Open settings" onClick={() => openSettings("general")}>
+            <button role="status" className="flex items-center gap-1 font-medium text-accent hover:underline" title={t("Open settings")} onClick={() => openSettings("general")}>
               {podLink.why === "password" ? <KeyRound size={13} /> : <CloudAlert size={13} />}
               {statusWord}
             </button>
@@ -4068,7 +4078,7 @@ export default function App() {
               {statusWord}
             </span>
           ) : storageWord ? (
-            <button role="status" className="flex items-center gap-1 font-medium text-accent hover:underline" title="Open settings" onClick={() => openSettings("general")}>
+            <button role="status" className="flex items-center gap-1 font-medium text-accent hover:underline" title={t("Open settings")} onClick={() => openSettings("general")}>
               <CloudAlert size={13} />
               {storageWord}
             </button>
@@ -4161,7 +4171,7 @@ export default function App() {
             onMouseDown={(e) => e.preventDefault()}
             onClick={goToPosted}
           >
-            <Check size={14} /> Posted <span className="text-fg">· Go to today</span> <ArrowRight size={14} className="text-fg" />
+            <Check size={14} /> {t("Posted")} <span className="text-fg">· {t("Go to today")}</span> <ArrowRight size={14} className="text-fg" />
           </button>
         )}
         {/* Search lies over the page, in its column (ASK-1). It stays mounted, hidden, behind a result gone into: back from it the results are as I left them. */}
@@ -4180,7 +4190,7 @@ export default function App() {
           <div className="pointer-events-none absolute inset-x-0 top-3 z-10 max-sm:hidden">
             <div className="mx-auto w-full max-w-(--page-width) pl-(--page-gutter)">
               <button data-back-to-results className="pointer-events-auto flex items-center gap-1 text-sm text-muted hover:text-fg" onClick={backToResults}>
-                <ArrowLeft size={14} /> Search results
+                <ArrowLeft size={14} /> {t("Search results")}
               </button>
             </div>
           </div>
@@ -4278,7 +4288,7 @@ export default function App() {
           onKeepPrompts={(on) => void changeSetting("keep_prompts", on)}
           onName={(name) => void changeSetting("name", name)}
           prefs={prefs}
-          onPref={setPref}
+          onPref={setPrefHere}
           onCity={setCity}
           onImportFolder={() => void closeSettings().then(pickJournal)}
           onSwitchJournal={(open, stay) =>
@@ -4312,25 +4322,25 @@ export default function App() {
  * looking at my network (2026-11-26).
  */
 const AWAY: Record<Away, string> = {
-  full: "The service is full",
-  password: "Password needed",
-  suspended: "Account suspended",
+  full: msg("The service is full"),
+  password: msg("Password needed"),
+  suspended: msg("Account suspended"),
   // The usual cause: the service runs a newer pod than this build knows (beta-first-start.md, START-6).
-  untrusted: "Update Todayd to open your pod",
-  removed: "Access removed",
+  untrusted: msg("Update Todayd to open your pod"),
+  removed: msg("Access removed"),
 };
 
 function statusProblem(status: SaveStatus, offline: boolean, synced: boolean, why: Away | null = null): string | null {
-  const away = why ? AWAY[why] : "Offline";
+  const away = why ? t(AWAY[why]) : t("Offline");
   switch (status) {
     case "conflict":
-      return "Changed on disk";
+      return t("Changed on disk");
     case "error":
-      return "Save failed";
+      return t("Save failed");
     case "held":
-      return "Not saved: fix the marked lines";
+      return t("Not saved: fix the marked lines");
     case "saved":
-      return offline ? (synced ? away : `${away}: saved locally`) : null;
+      return offline ? (synced ? away : t("{away}: saved locally", { away })) : null;
     default:
       return offline ? away : null;
   }
@@ -4358,8 +4368,8 @@ function DayEndsSoon({ date, dayStart }: { date: string; dayStart: () => number 
   if (left === null || left > 10) return null;
   const at = `${String(dayStart()).padStart(2, "0")}:00`;
   return (
-    <span className="shrink-0 text-sm font-medium whitespace-nowrap text-warning" title={`Today's log closes at ${at}`}>
-      {left} min left
+    <span className="shrink-0 text-sm font-medium whitespace-nowrap text-warning" title={t("Today's log closes at {at}", { at })}>
+      {t("{left} min left", { left })}
     </span>
   );
 }
@@ -4390,8 +4400,8 @@ function DaySummary({ text, long }: { text: string; long: boolean }) {
       </div>
       {foldable && (
         <button
-          aria-label={unfolded ? "Fold the summary" : "Show the whole summary"}
-          title={unfolded ? "Fold" : "Show all"}
+          aria-label={unfolded ? t("Fold the summary") : t("Show the whole summary")}
+          title={unfolded ? t("Fold") : t("Show all")}
           className="mb-0.5 shrink-0 rounded p-0.5 hover:bg-hover hover:text-fg"
           onClick={() => setUnfolded(!unfolded)}
         >

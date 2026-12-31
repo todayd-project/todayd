@@ -17,6 +17,7 @@ import { isPhone } from "./device";
 import { awayWords, isOffline, useOnline } from "./online";
 import { Modal } from "./dialog";
 import { LAYER } from "./layers";
+import { locale, t, tr } from "./i18n";
 
 type Props = {
   notes: Note[];
@@ -109,7 +110,7 @@ export function otherWays(pane: NotesPane, name: string, current: string): Other
   const title = (index: string) => pane.indexes.find((i) => i.name === index)?.title ?? index;
   return pane.indexes
     .filter((i) => i.name !== current && i.name !== name && i.rows.includes(name))
-    .map((i) => ({ index: i.name, way: i.name === TOP_INDEX ? ["Top"] : trailTo(pane, i.name).map(title) }));
+    .map((i) => ({ index: i.name, way: i.name === TOP_INDEX ? [t("Top")] : trailTo(pane, i.name).map(title) }));
 }
 
 /** The indexes drilled into that are still there, the one shown last; empty at the top index. */
@@ -327,8 +328,8 @@ export function NoteList({ notes, pane = NO_PANE, trail = [], onTrail, active, o
           <Search size={14} className="shrink-0" />
           <input
             value={query}
-            placeholder="Find a note"
-            aria-label="Find a note by its title"
+            placeholder={t("Find a note")}
+            aria-label={t("Find a note by its title")}
             className="min-w-0 flex-1 bg-transparent text-fg outline-none placeholder:text-muted/70"
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
@@ -342,26 +343,26 @@ export function NoteList({ notes, pane = NO_PANE, trail = [], onTrail, active, o
             }}
           />
           {words && (
-            <button title="Clear" aria-label="Clear the filter" className="shrink-0 rounded-full p-0.5 hover:text-fg" onClick={closeFilter}>
+            <button title={t("Clear")} aria-label={t("Clear the filter")} className="shrink-0 rounded-full p-0.5 hover:text-fg" onClick={closeFilter}>
               <X size={14} />
             </button>
           )}
         </label>
-        <button title={atTop ? "New note" : `New note in ${shown?.title ?? "this index"}`} aria-label="Make a note" className={`flex shrink-0 items-center gap-1 rounded-full bg-accent/12 font-medium text-accent hover:bg-accent/20 ${isPhone ? "h-9 px-3 text-sm" : "h-6 px-2 text-xs"}`} onClick={() => setAdding("note")}>
+        <button title={atTop ? t("New note") : t("New note in {index}", { index: shown?.title ?? t("this index") })} aria-label={t("Make a note")} className={`flex shrink-0 items-center gap-1 rounded-full bg-accent/12 font-medium text-accent hover:bg-accent/20 ${isPhone ? "h-9 px-3 text-sm" : "h-6 px-2 text-xs"}`} onClick={() => setAdding("note")}>
           <Plus size={isPhone ? 16 : 13} className="shrink-0" />
-          Note
+          {t("Note")}
         </button>
         {/* On a phone, at the top, where it is seen without scrolling (the developer, 2026-11-10: at the list's end,
             Reorder and Done were hard to find); Done in the accent, the way out plain. */}
         {isPhone && canOrder && !words && (
           <button
-            title="Reorder"
-            aria-label={ordering ? "Done reordering" : "Reorder"}
+            title={t("Reorder")}
+            aria-label={ordering ? t("Done reordering") : t("Reorder")}
             className={ordering ? "flex h-10 shrink-0 items-center rounded-full px-3 text-sm font-semibold text-accent" : tool}
             aria-pressed={ordering}
             onClick={() => setOrdering(!ordering)}
           >
-            {ordering ? "Done" : <ArrowUpDown size={icon} />}
+            {ordering ? t("Done") : <ArrowUpDown size={icon} />}
           </button>
         )}
       </div>
@@ -370,7 +371,7 @@ export function NoteList({ notes, pane = NO_PANE, trail = [], onTrail, active, o
           {found.map((r) => (
             <div key={r.name}>{draw(r, r.where)}</div>
           ))}
-          {found.length === 0 && <p className="px-2 pt-2 text-sm text-muted">No note by that name.</p>}
+          {found.length === 0 && <p className="px-2 pt-2 text-sm text-muted">{t("No note by that name.")}</p>}
         </div>
       ) : (
         <>
@@ -379,8 +380,8 @@ export function NoteList({ notes, pane = NO_PANE, trail = [], onTrail, active, o
             <div className="flex items-center" data-index-shown={current}>
               <button
                 className={`flex min-w-0 flex-1 items-center gap-2 rounded-full px-2 text-left font-semibold hover:bg-accent/12 row-h`}
-                title="Back"
-                aria-label={`Back from ${shown.title}`}
+                title={t("Back")}
+                aria-label={t("Back from {index}", { index: shown.title })}
                 onClick={() => onTrail?.(path.slice(0, -1))}
               >
                 <ArrowLeft size={14} className="shrink-0 text-muted" />
@@ -388,7 +389,7 @@ export function NoteList({ notes, pane = NO_PANE, trail = [], onTrail, active, o
                 <span className="truncate text-accent">{shown.title}</span>
               </button>
               {/* Straight to the top index from any depth (the developer, 2026-11-16): Back goes one step, the way I came. */}
-              <button title="Top: the first list" aria-label="Go to the top index" className={rowTool} onClick={() => onTrail?.([])}>
+              <button title={t("Top: the first list")} aria-label={t("Go to the top index")} className={rowTool} onClick={() => onTrail?.([])}>
                 <House size={icon} />
               </button>
             </div>
@@ -411,8 +412,8 @@ export function NoteList({ notes, pane = NO_PANE, trail = [], onTrail, active, o
                   {/* The handle: on the desktop on hover, on a phone while "Reorder" is on. The arrow keys move it a place. */}
                   {canOrder && (!isPhone || ordering) && (
                     <button
-                      title="Drag to move"
-                      aria-label={`Move ${r.title}: drag, or the up and down arrow keys`}
+                      title={t("Drag to move")}
+                      aria-label={t("Move {title}: drag, or the up and down arrow keys", { title: r.title })}
                       className={`${rowTool} cursor-grab touch-none active:cursor-grabbing ${isPhone || dragged ? "" : "invisible group-focus-within:visible group-hover:visible"}`}
                       onPointerDown={(e) => startDrag(e, i, r.name)}
                       onKeyDown={(e) => {
@@ -429,35 +430,36 @@ export function NoteList({ notes, pane = NO_PANE, trail = [], onTrail, active, o
                 {/* Under the row, from the titles' column: each other index by the way down to it, a click showing it in the pane. */}
                 {open && (
                   <div data-also className="pr-2 pb-1 pl-[30px] text-xs text-muted">
-                    Also in{" "}
-                    {ways.map((w, k) => (
-                      <span key={w.index}>
-                        {k > 0 && ", "}
-                        <button
-                          className={`rounded text-left hover:text-fg hover:underline ${isPhone ? "py-1.5" : ""}`}
-                          title="Show this index"
-                          onClick={() => onTrail?.(w.index === TOP_INDEX ? [] : trailTo(pane, w.index))}
-                        >
-                          {w.way.join(" › ")}
-                        </button>
-                      </span>
-                    ))}
+                    {tr("Also in {ways}", {
+                      ways: ways.map((w, k) => (
+                        <span key={w.index}>
+                          {k > 0 && ", "}
+                          <button
+                            className={`rounded text-left hover:text-fg hover:underline ${isPhone ? "py-1.5" : ""}`}
+                            title={t("Show this index")}
+                            onClick={() => onTrail?.(w.index === TOP_INDEX ? [] : trailTo(pane, w.index))}
+                          >
+                            {w.way.join(" › ")}
+                          </button>
+                        </span>
+                      )),
+                    })}
                   </div>
                 )}
               </div>
             );
           })}
-          {!atTop && live.length === 0 && <p className="px-2 pt-2 text-sm text-muted">Nothing in it yet. New note here files one; a note's header files it from its page.</p>}
+          {!atTop && live.length === 0 && <p className="px-2 pt-2 text-sm text-muted">{t("Nothing in it yet. New note here files one; a note's header files it from its page.")}</p>}
           {notes.length === 0 && pane.indexes.every((i) => i.name === TOP_INDEX) && !adding && (
-            <p className="px-2 pt-3 text-sm text-muted">A note is a document on one subject: write in it, add logs to it from your days, or ask in its chat. Start one for something on your mind.</p>
+            <p className="px-2 pt-3 text-sm text-muted">{t("A note is a document on one subject: write in it, add logs to it from your days, or ask in its chat. Start one for something on your mind.")}</p>
           )}
           {/* What the top index doesn't lead to: nothing is out of reach. */}
           {unsorted.length > 0 && (
             <div data-unsorted>
               <div className="mt-3 flex items-center px-2 pb-1 text-xs font-semibold tracking-wide text-muted uppercase">
-                <span title="In no index">Unsorted · {unsorted.length}</span>
-                <button className="ml-auto font-normal tracking-normal normal-case hover:text-fg hover:underline" title="Put them all at this list's end" onClick={() => void fileAll()}>
-                  Add all
+                <span title={t("In no index")}>{t("Unsorted · {n}", { n: unsorted.length })}</span>
+                <button className="ml-auto font-normal tracking-normal normal-case hover:text-fg hover:underline" title={t("Put them all at this list's end")} onClick={() => void fileAll()}>
+                  {t("Add all")}
                 </button>
               </div>
               {unsorted.map((r) => (
@@ -473,20 +475,20 @@ export function NoteList({ notes, pane = NO_PANE, trail = [], onTrail, active, o
                 onClick={() => setArchivedShown(!archivedShown)}
               >
                 {archivedShown ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                Archived · {archived.length}
+                {t("Archived · {n}", { n: archived.length })}
               </button>
               {archivedShown &&
-                archived.map((t) => (
+                archived.map((old) => (
                   // A bin at the row's end deletes it from here (the developer, 2026-12-01: deleting took opening the
                   // note for its menu). Shown with the pointer on the row; on a phone, which has none, always.
-                  <div key={t.name} className="group relative">
-                    <NoteRow note={t} active={active === t.name} onOpen={onOpen} />
+                  <div key={old.name} className="group relative">
+                    <NoteRow note={old} active={active === old.name} onOpen={onOpen} />
                     {onDelete && (
                       <button
-                        aria-label={`Delete ${t.title}`}
-                        title="Delete…"
+                        aria-label={t("Delete {title}", { title: old.title })}
+                        title={t("Delete…")}
                         className={`absolute top-0 right-1 grid w-7 place-items-center rounded-full text-muted hover:text-danger focus-visible:opacity-100 h-(--row) ${isPhone ? "" : "opacity-0 group-hover:opacity-100"}`}
-                        onClick={() => onDelete(t.name, t.title)}
+                        onClick={() => onDelete(old.name, old.title)}
                       >
                         <Trash2 size={14} />
                       </button>
@@ -502,8 +504,8 @@ export function NoteList({ notes, pane = NO_PANE, trail = [], onTrail, active, o
                 is the whole journal's and not the index's shown (the developer, 2026-11-15; first at every level). */}
             {onGraph && atTop && (
               <button
-                title="Show every note as a graph"
-                aria-label="Show the graph of notes"
+                title={t("Show every note as a graph")}
+                aria-label={t("Show the graph of notes")}
                 className={`grid shrink-0 place-items-center rounded-full text-muted opacity-70 hover:bg-accent/12 hover:text-fg hover:opacity-100 focus-visible:opacity-100 h-(--row) ${isPhone ? "w-10" : "w-7"}`}
                 onClick={onGraph}
               >
@@ -513,8 +515,8 @@ export function NoteList({ notes, pane = NO_PANE, trail = [], onTrail, active, o
             {/* A new index, with the index's other controls and as quiet: made far less often than a note (the developer,
                 2026-11-29; first beside New note at the top). Its icon is an index row's folder with a plus. */}
             <button
-              title={atTop ? "New index: a list of notes and other indexes" : `New index in ${shown?.title ?? "this index"}`}
-              aria-label="New index"
+              title={atTop ? t("New index: a list of notes and other indexes") : t("New index in {index}", { index: shown?.title ?? t("this index") })}
+              aria-label={t("New index")}
               className={`ml-auto ${rowTool} opacity-70 hover:opacity-100 focus-visible:opacity-100`}
               onClick={() => setAdding("index")}
             >
@@ -571,8 +573,8 @@ function AlsoIn({ title, also }: { title: string; also: Also }) {
       role="button"
       tabIndex={0}
       data-also-in
-      title={`Also in ${also.count} other ${also.count === 1 ? "index" : "indexes"}`}
-      aria-label={`${title} is in ${also.count} other ${also.count === 1 ? "index" : "indexes"}: show where`}
+      title={also.count === 1 ? t("Also in 1 other index") : t("Also in {n} other indexes", { n: also.count })}
+      aria-label={also.count === 1 ? t("{title} is in 1 other index: show where", { title }) : t("{title} is in {n} other indexes: show where", { title, n: also.count })}
       aria-expanded={also.open}
       className={`grid shrink-0 place-items-center self-stretch rounded-full hover:text-fg ${isPhone ? "px-2" : "px-0.5"} ${also.open ? "text-accent" : "text-muted opacity-35 hover:opacity-100 focus-visible:opacity-100"}`}
       onClick={toggle}
@@ -588,8 +590,8 @@ function AlsoIn({ title, also }: { title: string; also: Also }) {
 function AsNote({ index, onOpen }: { index: NoteIndex; onOpen: () => void }) {
   return (
     <button
-      title={index.review ? "Changes from another device to review: open it as text" : index.name === TOP_INDEX ? "Open as text, to edit its lines by hand" : "Open as text, to edit its lines by hand or delete it"}
-      aria-label={index.review ? `${index.title} has changes to review: open it as text` : `Open ${index.title} as text`}
+      title={index.review ? t("Changes from another device to review: open it as text") : index.name === TOP_INDEX ? t("Open as text, to edit its lines by hand") : t("Open as text, to edit its lines by hand or delete it")}
+      aria-label={index.review ? t("{title} has changes to review: open it as text", { title: index.title }) : t("Open {title} as text", { title: index.title })}
       // Faint until pointed at (the developer, 2026-11-14: most of the time it isn't needed); plain to see when there is something to review.
       className={`grid shrink-0 place-items-center rounded-full hover:bg-accent/12 ${index.review ? "text-warning" : "text-muted opacity-70 hover:text-fg hover:opacity-100 focus-visible:opacity-100"} h-(--row) ${isPhone ? "w-10" : "w-7"}`}
       onClick={onOpen}
@@ -652,7 +654,7 @@ function NoteRow({ note, active, where, also, onOpen }: { note: Note; active: bo
       {/* The logs proposed in its New, not merged: muted, a count and no call (epic proposals). Until then in the accent, in the
           warning colour once one had waited two days, and "full" at five. */}
       {note.new > 0 && (
-        <span className="ml-auto shrink-0 text-xs text-muted tabular-nums" aria-label={`${note.new} ${note.new === 1 ? "log" : "logs"} proposed, not merged`} title={`${note.new} ${note.new === 1 ? "log" : "logs"} proposed in New, not merged into the document`}>
+        <span className="ml-auto shrink-0 text-xs text-muted tabular-nums" aria-label={note.new === 1 ? t("1 log proposed, not merged") : t("{n} logs proposed, not merged", { n: note.new })} title={note.new === 1 ? t("1 log proposed in New, not merged into the document") : t("{n} logs proposed in New, not merged into the document", { n: note.new })}>
           {note.new}
         </span>
       )}
@@ -677,16 +679,16 @@ export function newIn(r: RecentNote): number {
 /** `YYYY-MM-DD…` as "today", "yesterday" or "Nov 30". */
 function dayWords(at: string, today: string = todayDate()): string {
   const days = daysOld(at, today);
-  if (days === 0) return "today";
-  if (days === 1) return "yesterday";
+  if (days === 0) return t("today");
+  if (days === 1) return t("yesterday");
   const [y, m, d] = at.slice(0, 10).split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return new Date(y, m - 1, d).toLocaleDateString(locale(), { month: "short", day: "numeric" });
 }
 
 /** Why a note is in Recent, in a word or two. */
 function recentWords(r: RecentNote): string {
   const day = dayWords(r.at);
-  return r.why === "changed" ? `edited ${day}` : r.why === "comment" ? `comment ${day}` : r.why === "log" ? `log put in New ${day}` : day;
+  return r.why === "changed" ? t("edited {day}", { day }) : r.why === "comment" ? t("comment {day}", { day }) : r.why === "log" ? t("log put in New {day}", { day }) : day;
 }
 
 /**
@@ -716,11 +718,11 @@ export function Recent({ recent, active, onOpen, folded = false, onFold }: { rec
       <button
         className="flex w-full items-center gap-1 px-2 pb-1 text-left text-xs font-semibold tracking-wide text-muted uppercase hover:text-fg"
         aria-expanded={!folded}
-        title={folded ? "Show the recent notes" : "Fold the recent notes"}
+        title={folded ? t("Show the recent notes") : t("Fold the recent notes")}
         onClick={onFold}
       >
         {folded ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
-        Recent
+        {t("Recent")}
       </button>
       {!folded && shown.map((r) => (
         <button
@@ -731,7 +733,7 @@ export function Recent({ recent, active, onOpen, folded = false, onFold }: { rec
           // Why it is here is its tooltip, not words on the row: "edited today", "log put in New yesterday", "comment Nov 30"
           // down the list's right side were a column to read that told little (the developer, 2026-12-02: "too much
           // info that's not useful"). The order says what is recent.
-          title={newIn(r) > 0 ? "Logs wait in this note's New: merge each or take it out" : recentWords(r)}
+          title={newIn(r) > 0 ? t("Logs wait in this note's New: merge each or take it out") : recentWords(r)}
           className={`flex w-full items-center gap-2 rounded-full px-2 text-left outline-none focus-visible:ring-1 focus-visible:ring-accent row-h ${active === r.name ? "bg-accent/20" : "hover:bg-accent/12"}`}
           onClick={() => onOpen(r.name)}
         >
@@ -740,12 +742,12 @@ export function Recent({ recent, active, onOpen, folded = false, onFold }: { rec
           </span>
           <span className="truncate text-fg">{r.title}</span>
           {/* The day alone, without what happened on it (the developer, 2026-12-02: with nothing there, "now I don't have an info about the dates"). */}
-          {newIn(r) > 0 ? <span className="ml-auto shrink-0 text-xs font-semibold text-accent">{newIn(r)} new</span> : <span className="ml-auto shrink-0 text-xs text-muted">{dayWords(r.at)}</span>}
+          {newIn(r) > 0 ? <span className="ml-auto shrink-0 text-xs font-semibold text-accent">{t("{n} new", { n: newIn(r) })}</span> : <span className="ml-auto shrink-0 text-xs text-muted">{dayWords(r.at)}</span>}
         </button>
       ))}
       {!folded && (all || shown.length < recent.length) && (
         <button className={`w-full rounded-full px-2 pl-[30px] text-left text-xs text-muted hover:text-fg ${isPhone ? "row-h" : "h-6"}`} aria-expanded={all} onClick={() => setAll(!all)}>
-          {all ? "less" : "more"}
+          {all ? t("less") : t("more")}
         </button>
       )}
     </div>
@@ -805,17 +807,17 @@ function NewNote({ initial = "", within, onDone }: { initial?: string; within?: 
   }
 
   return (
-    <Modal discard={index ? "Discard this new index?" : "Discard this new note?"} unsaved={unsaved} busy={busy} onCancel={() => onDone(null)}>
-    <div role="dialog" aria-label={index ? "New index" : "New note"} className="w-full max-w-md rounded-lg border border-line bg-panel p-3">
-      <h2 className="mb-1 text-sm font-semibold">{index ? "New index" : "New note"}</h2>
+    <Modal discard={index ? t("Discard this new index?") : t("Discard this new note?")} unsaved={unsaved} busy={busy} onCancel={() => onDone(null)}>
+    <div role="dialog" aria-label={index ? t("New index") : t("New note")} className="w-full max-w-md rounded-lg border border-line bg-panel p-3">
+      <h2 className="mb-1 text-sm font-semibold">{index ? t("New index") : t("New note")}</h2>
       {fromLog && <p className="mb-1.5 line-clamp-2 border-l-2 border-line pl-2 text-xs text-muted">{initial}</p>}
       <input
         autoFocus
         value={name}
         maxLength={60}
         disabled={busy}
-        placeholder={naming ? "Naming it…" : "Its name"}
-        aria-label={index ? "The index's name" : "The note's name"}
+        placeholder={naming ? t("Naming it…") : t("Its name")}
+        aria-label={index ? t("The index's name") : t("The note's name")}
         className="w-full bg-transparent text-fg outline-none placeholder:text-muted/70"
         onChange={(e) => {
           setName(e.target.value);
@@ -840,14 +842,14 @@ function NewNote({ initial = "", within, onDone }: { initial?: string; within?: 
       {/* No words on what a note or an index is (the developer, 2026-11-21: "a lot of wordings"). */}
       <div className="mt-2 flex items-center gap-3 text-sm">
         <button className="ml-auto text-muted hover:text-fg" onClick={() => onDone(null)}>
-          Cancel
+          {t("Cancel")}
         </button>
         <button
           className={`rounded px-2 py-0.5 font-semibold ${name.trim() && !busy ? "bg-accent text-bg hover:brightness-110" : "bg-hover text-muted"}`}
           disabled={!name.trim() || busy}
           onClick={() => void submit()}
         >
-          Create
+          {t("Create")}
         </button>
       </div>
     </div>
@@ -880,7 +882,7 @@ export function NoteTitle({ name, title, onSaved, onError }: { name: string; tit
       autoFocus
       value={editing}
       maxLength={60}
-      aria-label="The note's title"
+      aria-label={t("The note's title")}
       className={`${heading} min-w-0 flex-1 rounded border border-accent bg-bg px-1 outline-none`}
       onChange={(e) => setEditing(e.target.value)}
       onBlur={() => void save(editing)}
@@ -896,7 +898,7 @@ export function NoteTitle({ name, title, onSaved, onError }: { name: string; tit
     />
   ) : (
     <h1 className={heading}>
-      <button className="max-w-full truncate text-left" title="Rename" onClick={() => setEditing(shown)}>
+      <button className="max-w-full truncate text-left" title={t("Rename")} onClick={() => setEditing(shown)}>
         {shown}
       </button>
     </h1>
@@ -927,8 +929,8 @@ export function NoteMore({ items, path }: { items: NoteMoreItem[]; path?: string
     <>
       <button
         className="grid shrink-0 place-items-center rounded p-1 text-muted hover:text-fg"
-        title="More: its link, its file, Archive"
-        aria-label="More"
+        title={t("More: its link, its file, Archive")}
+        aria-label={t("More")}
         aria-expanded={at !== null}
         data-note-more
         onClick={(e) => {
@@ -941,7 +943,7 @@ export function NoteMore({ items, path }: { items: NoteMoreItem[]; path?: string
       {at && (
         <>
           {/* A click anywhere else closes it. */}
-          <button className={`fixed inset-0 ${LAYER.box} cursor-default`} aria-label="Close" tabIndex={-1} onClick={() => setAt(null)} />
+          <button className={`fixed inset-0 ${LAYER.box} cursor-default`} aria-label={t("Close")} tabIndex={-1} onClick={() => setAt(null)} />
           <div role="menu" className={`fixed ${LAYER.top} w-60 rounded-lg border border-line bg-panel p-1 text-sm font-normal shadow-lg shadow-black/30`} style={at}>
             {items.map((item) => (
               <button
@@ -1004,7 +1006,7 @@ export function NoteFiled({ name, pane, onChanged, onError }: { name: string; pa
     walk(pane.indexes.map((i) => i.name).sort((a, b) => a.localeCompare(b)), 0);
   }
   const all = tree.map((t) => t.index);
-  const titleOf = (i: NoteIndex) => (i.name === TOP_INDEX ? "Top" : i.title);
+  const titleOf = (i: NoteIndex) => (i.name === TOP_INDEX ? t("Top") : i.title);
   const holding = all.filter((i) => i.rows.includes(name));
   if (all.length === 0) return null;
   // Searched only when the list is longer than its box shows at once: over a few rows a field is noise.
@@ -1061,19 +1063,19 @@ export function NoteFiled({ name, pane, onChanged, onError }: { name: string; pa
     <span className="relative min-w-0" data-filed>
       <button
         className="flex max-w-full items-center gap-1 text-sm text-muted hover:text-fg"
-        title="The indexes it is filed in: add it to one, or take it out"
+        title={t("The indexes it is filed in: add it to one, or take it out")}
         aria-expanded={open}
         onClick={() => (open ? close() : setOpen(true))}
       >
         {/* A dot between them: a title may hold a comma ("Open source, Linux"). */}
-        <span className="truncate">{holding.length > 0 ? `In ${holding.map(titleOf).join(" · ")}` : "Unsorted"}</span>
+        <span className="truncate">{holding.length > 0 ? t("In {indexes}", { indexes: holding.map(titleOf).join(" · ") }) : t("Unsorted")}</span>
         <ChevronDown size={12} className="shrink-0" />
       </button>
       {open && (
         <>
           {/* A click anywhere else closes it. */}
-          <button className={`fixed inset-0 ${LAYER.box} cursor-default`} aria-label="Close" tabIndex={-1} onClick={close} />
-          <div role="group" aria-label="Indexes" className={`absolute top-full left-0 ${LAYER.top} mt-1 max-h-64 w-56 overflow-y-auto rounded-lg border border-line bg-panel p-1 shadow-lg shadow-black/30`}>
+          <button className={`fixed inset-0 ${LAYER.box} cursor-default`} aria-label={t("Close")} tabIndex={-1} onClick={close} />
+          <div role="group" aria-label={t("Indexes")} className={`absolute top-full left-0 ${LAYER.top} mt-1 max-h-64 w-56 overflow-y-auto rounded-lg border border-line bg-panel p-1 shadow-lg shadow-black/30`}>
             {searched && (
               // Stays at the top while the list scrolls under it. Not focused on a phone, where it would raise the keyboard over the list.
               <div className="sticky top-0 z-10 -mx-1 -mt-1 mb-1 flex items-center gap-2 border-b border-line bg-panel px-3 py-1.5">
@@ -1081,8 +1083,8 @@ export function NoteFiled({ name, pane, onChanged, onError }: { name: string; pa
                 <input
                   autoFocus={!isPhone}
                   value={query}
-                  placeholder="Find an index"
-                  aria-label="Find an index"
+                  placeholder={t("Find an index")}
+                  aria-label={t("Find an index")}
                   className="min-w-0 flex-1 bg-transparent text-fg outline-none placeholder:text-muted/70"
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={(e) => {
@@ -1099,7 +1101,7 @@ export function NoteFiled({ name, pane, onChanged, onError }: { name: string; pa
                 />
               </div>
             )}
-            {asked && listed.length === 0 && <div className={`flex items-center px-2 text-muted row-h`}>No index by that name</div>}
+            {asked && listed.length === 0 && <div className={`flex items-center px-2 text-muted row-h`}>{t("No index by that name")}</div>}
             {listed.map(({ index: i, depth, found }) => (
               <label
                 key={i.name}
@@ -1116,7 +1118,7 @@ export function NoteFiled({ name, pane, onChanged, onError }: { name: string; pa
             {naming === null ? (
               <button className={`flex w-full items-center gap-2 rounded px-2 text-left text-muted hover:bg-accent/12 hover:text-fg row-h`} onClick={() => setNaming(listed.length === 0 ? asked : "")}>
                 <Plus size={13} className="shrink-0" />
-                New index
+                {t("New index")}
               </button>
             ) : (
               <div className={`flex items-center gap-2 px-2 row-h`}>
@@ -1126,8 +1128,8 @@ export function NoteFiled({ name, pane, onChanged, onError }: { name: string; pa
                   value={naming}
                   maxLength={60}
                   disabled={busy}
-                  placeholder="Its name, then Enter"
-                  aria-label="The new index's name"
+                  placeholder={t("Its name, then Enter")}
+                  aria-label={t("The new index's name")}
                   className="min-w-0 flex-1 bg-transparent text-fg outline-none placeholder:text-muted/70"
                   onChange={(e) => setNaming(e.target.value)}
                   onKeyDown={(e) => {
@@ -1186,7 +1188,7 @@ export function NoteMerged({ merged, log, leftOut = 0, tookOut = false, unknown 
   // A merge that used some logs says only what it merged: the left-out card
   // under it says the rest (the developer, 2026-11-08: both at once read as
   // if Ignore would undo the whole merge).
-  const left = leftOut > 0 && merged === 0 ? ` ${leftOut === 1 ? "The log" : `The ${leftOut} logs`} didn't fit this note.` : "";
+  const left = leftOut > 0 && merged === 0 ? ` ${leftOut === 1 ? t("The log didn't fit this note.") : t("The {n} logs didn't fit this note.", { n: leftOut })}` : "";
   const out = left;
   const one = merged === 1 && log;
   return (
@@ -1194,30 +1196,30 @@ export function NoteMerged({ merged, log, leftOut = 0, tookOut = false, unknown 
       <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
       <span>
         {tookOut ? (
-          "Took the log out of the document."
+          t("Took the log out of the document.")
         ) : one ? (
-          <>
-            Merged{" "}
-            {/* A link, not a button: a button is a box of its own, so a long
-                label wrapped as a centred block apart from the sentence. */}
-            <a
-              role="button"
-              tabIndex={0}
-              className="cursor-pointer text-fg underline decoration-line underline-offset-2 hover:decoration-fg"
-              title="Open the log in its day"
-              onClick={() => onOpenLog?.(log.target)}
-              onKeyDown={(e) => e.key === "Enter" && onOpenLog?.(log.target)}
-            >
-              {`\u201c${log.label}\u201d`}
-            </a>{" "}
-            into the document.
-          </>
+          tr("Merged {log} into the document.", {
+            /* A link, not a button: a button is a box of its own, so a long
+               label wrapped as a centred block apart from the sentence. */
+            log: (
+              <a
+                role="button"
+                tabIndex={0}
+                className="cursor-pointer text-fg underline decoration-line underline-offset-2 hover:decoration-fg"
+                title={t("Open the log in its day")}
+                onClick={() => onOpenLog?.(log.target)}
+                onKeyDown={(e) => e.key === "Enter" && onOpenLog?.(log.target)}
+              >
+                {`\u201c${log.label}\u201d`}
+              </a>
+            ),
+          })
         ) : merged > 0 ? (
-          `Merged ${merged} ${merged === 1 ? "log" : "logs"} into the document.`
+          merged === 1 ? t("Merged 1 log into the document.") : t("Merged {n} logs into the document.", { n: merged })
         ) : unknown ? (
-          "Logs were merged into the document."
+          t("Logs were merged into the document.")
         ) : (
-          "Nothing merged."
+          t("Nothing merged.")
         )}
         {out}
       </span>
@@ -1225,15 +1227,15 @@ export function NoteMerged({ merged, log, leftOut = 0, tookOut = false, unknown 
         <button
           data-undo
           className="text-accent hover:underline"
-          title={`Puts back the document as it was before the ${tookOut ? "take-out" : "merge"}`}
+          title={tookOut ? t("Puts back the document as it was before the take-out") : t("Puts back the document as it was before the merge")}
           onClick={onUndo}
         >
-          {tookOut ? "Undo the take-out" : "Undo the merge"}
+          {tookOut ? t("Undo the take-out") : t("Undo the merge")}
         </button>
       )}
       {merged > 0 && !tookOut && onRedo && !saying && (
-        <button data-redo className="text-accent hover:underline" title="Undo this merge and merge the same again, as you say" onClick={() => setSaying(true)}>
-          Not right? Say how
+        <button data-redo className="text-accent hover:underline" title={t("Undo this merge and merge the same again, as you say")} onClick={() => setSaying(true)}>
+          {t("Not right? Say how")}
         </button>
       )}
       {saying && (
@@ -1242,8 +1244,8 @@ export function NoteMerged({ merged, log, leftOut = 0, tookOut = false, unknown 
             autoFocus
             rows={2}
             value={how}
-            aria-label="How should the merge have gone?"
-            placeholder={"How should it have gone?\ne.g. shorter, one line; it replaces the note under Hotels"}
+            aria-label={t("How should the merge have gone?")}
+            placeholder={t("How should it have gone?\ne.g. shorter, one line; it replaces the note under Hotels")}
             className="min-w-0 flex-1 resize-none rounded border border-line bg-bg px-1.5 py-1 text-sm text-fg outline-none placeholder:text-muted/70 focus:border-accent"
             onChange={(e) => setHow(e.target.value)}
             onKeyDown={(e) => {
@@ -1256,8 +1258,8 @@ export function NoteMerged({ merged, log, leftOut = 0, tookOut = false, unknown 
               }
             }}
           />
-          <button className="shrink-0 rounded bg-accent px-2 py-0.5 text-sm font-semibold text-bg hover:brightness-110 disabled:opacity-50" disabled={!how.trim()} title="Undo this merge and merge the same again, as you say" onClick={redo}>
-            Merge again
+          <button className="shrink-0 rounded bg-accent px-2 py-0.5 text-sm font-semibold text-bg hover:brightness-110 disabled:opacity-50" disabled={!how.trim()} title={t("Undo this merge and merge the same again, as you say")} onClick={redo}>
+            {t("Merge again")}
           </button>
         </div>
       )}
@@ -1265,7 +1267,7 @@ export function NoteMerged({ merged, log, leftOut = 0, tookOut = false, unknown 
       {/* At the notice's top right, a full-size target: a small × after Undo
           wasn't seen as a button on the phone (the developer, 2026-11-12). */}
       {onDismiss && (
-        <button title="Dismiss" aria-label="Dismiss" className="-mr-1 -mt-1 shrink-0 rounded p-1.5 text-fg hover:bg-hover" onClick={onDismiss}>
+        <button title={t("Dismiss")} aria-label={t("Dismiss")} className="-mr-1 -mt-1 shrink-0 rounded p-1.5 text-fg hover:bg-hover" onClick={onDismiss}>
           <X size={18} />
         </button>
       )}
@@ -1335,11 +1337,11 @@ function LogThread({ target, skip, agentName, readLog, onOpenDay }: { target: st
     // Taller than the fold: "More" is offered.
     setTall(el.scrollHeight > el.clientHeight + 4);
   }, [shown, all]);
-  if (!shown) return <p className="py-1 text-sm text-muted">Reading the log…</p>;
-  if (shown.length === 0) return <p className="py-1 text-sm text-muted">This log is gone from its day.</p>;
+  if (!shown) return <p className="py-1 text-sm text-muted">{t("Reading the log…")}</p>;
+  if (shown.length === 0) return <p className="py-1 text-sm text-muted">{t("This log is gone from its day.")}</p>;
   return (
     <div>
-      {skip > 0 && shown !== posts && <p className="pb-1 text-xs text-muted">New since it was merged:</p>}
+      {skip > 0 && shown !== posts && <p className="pb-1 text-xs text-muted">{t("New since it was merged:")}</p>}
       <div
         ref={body}
         data-log-thread
@@ -1364,7 +1366,7 @@ function LogThread({ target, skip, agentName, readLog, onOpenDay }: { target: st
           // Who wrote it beside what they wrote, only once the agent has a say in the thread: a name on a line of its
           // own over each post, and a rule between them, were four lines of structure for two posts.
           <div key={i} className={`flex gap-2 ${i > 0 ? "mt-1" : ""}`}>
-            {shown.some((o) => !o.mine) && <span className="w-9 shrink-0 truncate text-muted">{m.mine ? "Me" : agentName}</span>}
+            {shown.some((o) => !o.mine) && <span className="w-9 shrink-0 truncate text-muted">{m.mine ? t("Me") : agentName}</span>}
             {/* Rendered from markdown in Rust (chat.rs), its raw HTML escaped. Each post is a `chat-message` of its own, so
                 its first paragraph starts on its name's line and the posts sit a line apart: as one `chat-message` around
                 them all, every post kept its paragraphs' margins and stood half a line under its name. */}
@@ -1376,13 +1378,13 @@ function LogThread({ target, skip, agentName, readLog, onOpenDay }: { target: st
       <div className="flex items-center gap-1.5 pt-0.5 text-xs text-muted">
         {(tall || all) && (
           <button className="hover:text-fg hover:underline" onClick={() => setAll(!all)}>
-            {all ? "Less" : "More"}
+            {all ? t("Less") : t("More")}
           </button>
         )}
         {(tall || all) && onOpenDay && <span aria-hidden>·</span>}
         {onOpenDay && (
-          <button className="hover:text-fg hover:underline" title="Open it in its day" onClick={onOpenDay}>
-            Open in its day
+          <button className="hover:text-fg hover:underline" title={t("Open it in its day")} onClick={onOpenDay}>
+            {t("Open in its day")}
           </button>
         )}
       </div>
@@ -1429,7 +1431,7 @@ export function NoteNew({
   proposed = [],
   plans,
   readLog,
-  agentName = "The agent",
+  agentName = t("The agent"),
   today,
   onOpen,
   onDismiss,
@@ -1484,7 +1486,7 @@ export function NoteNew({
   const fresh = items.length - updates - leftOut;
   // Only left-out logs: nothing for Merge until one is merged anyway.
   const toMerge = items.filter((i) => !i.left_out);
-  const counts = [fresh > 0 && `${fresh} new`, updates > 0 && `${updates} ${updates === 1 ? "update" : "updates"}`, leftOut > 0 && `${leftOut} left out`].filter(Boolean);
+  const counts = [fresh > 0 && t("{n} new", { n: fresh }), updates > 0 && (updates === 1 ? t("1 update") : t("{n} updates", { n: updates })), leftOut > 0 && t("{n} left out", { n: leftOut })].filter(Boolean);
   const heading = updates === 0 && leftOut === 0 ? `New · ${fresh}` : counts.join(" · ");
   const hidden = every ? [] : items.slice(0, Math.max(0, items.length - ROWS_SHOWN)).map((i) => i.target);
   const merge = (targets: string[], what: string, how = "") => {
@@ -1496,7 +1498,7 @@ export function NoteNew({
   const busy = (what: string) => merging && (asked === what || asked === null);
   const act = `shrink-0 rounded px-1.5 text-xs disabled:opacity-60 ${isPhone ? "py-2" : "py-0.5"}`;
   return (
-    <section className="mt-3 rounded-lg border border-line bg-panel/60 px-2 py-1.5" aria-label="New logs">
+    <section className="mt-3 rounded-lg border border-line bg-panel/60 px-2 py-1.5" aria-label={t("New logs")}>
       <div className="flex items-center gap-2 px-1 pb-1">
         <span className="text-xs font-semibold tracking-wide text-accent uppercase">{heading}</span>
         {onMerge && toMerge.length > 1 && (
@@ -1505,22 +1507,24 @@ export function NoteNew({
             className={`ml-auto flex items-center gap-1.5 rounded px-1.5 py-0.5 text-xs ${merging && asked === "all" ? "bg-accent/12 font-medium text-accent" : "text-muted hover:bg-hover hover:text-fg disabled:opacity-60"}`}
             disabled={merging}
             aria-busy={busy("all") && online}
-            title="Fold all of these into the document"
+            title={t("Fold all of these into the document")}
             onClick={() => merge(toMerge.map((i) => i.target), "all")}
           >
             {busy("all") && asked === "all" && online && <LoaderCircle size={12} className="animate-spin" aria-hidden />}
-            {merging && asked === "all" ? (online ? "Merging…" : "Merges once back online") : "Merge all"}
+            {merging && asked === "all" ? (online ? t("Merging…") : t("Merges once back online")) : t("Merge all")}
           </button>
         )}
       </div>
       {leftOut > 0 && (
         <p className="px-1 pb-1 text-xs text-muted">
-          {leftOut === 1 ? "A log was" : "Logs were"} left out of a merge, as its note asked. Merge anyway folds a log in at the next merge; its X takes only that log out of the note.
+          {leftOut === 1
+            ? t("A log was left out of a merge, as its note asked. Merge anyway folds a log in at the next merge; its X takes only that log out of the note.")
+            : t("Logs were left out of a merge, as its note asked. Merge anyway folds a log in at the next merge; its X takes only that log out of the note.")}
         </p>
       )}
       {hidden.length > 0 && (
         <button className="px-1 py-0.5 text-xs text-muted hover:text-fg" aria-expanded={false} onClick={() => setEvery(true)}>
-          {hidden.length} earlier
+          {t("{n} earlier", { n: hidden.length })}
         </button>
       )}
       {items.map((item) => {
@@ -1539,7 +1543,7 @@ export function NoteNew({
               <button
                 data-log-row
                 className={`flex min-w-0 flex-1 items-baseline gap-2 text-left ${isPhone ? "py-2" : "py-1"}`}
-                title={open ? "Fold its thread" : "Show its thread"}
+                title={open ? t("Fold its thread") : t("Show its thread")}
                 aria-expanded={open}
                 onClick={() => setShown(open ? null : item.target)}
               >
@@ -1551,25 +1555,25 @@ export function NoteNew({
                   {item.line || item.label}
                 </span>
                 {item.updated && (
-                  <span className="shrink-0 text-xs text-accent italic" title="Merged before: its thread has grown since">
-                    update
+                  <span className="shrink-0 text-xs text-accent italic" title={t("Merged before: its thread has grown since")}>
+                    {t("update")}
                   </span>
                 )}
                 {item.left_out && (
-                  <span className="shrink-0 text-xs text-muted italic" title="Left out of the last merge">
-                    left out
+                  <span className="shrink-0 text-xs text-muted italic" title={t("Left out of the last merge")}>
+                    {t("left out")}
                   </span>
                 )}
                 {item.forced && (
-                  <span className="shrink-0 text-xs text-accent italic" title="The next merge folds it in, as you asked">
-                    yours
+                  <span className="shrink-0 text-xs text-accent italic" title={t("The next merge folds it in, as you asked")}>
+                    {t("yours")}
                   </span>
                 )}
               </button>
               {item.left_out
                 ? onForce && (
-                    <button className={`${act} text-accent hover:bg-accent/12`} title="Fold it in at the next merge" onClick={() => onForce(item.target)}>
-                      Merge anyway
+                    <button className={`${act} text-accent hover:bg-accent/12`} title={t("Fold it in at the next merge")} onClick={() => onForce(item.target)}>
+                      {t("Merge anyway")}
                     </button>
                   )
                 : // While its merge runs, folded: said on its row (unfolded, its Merge button says it).
@@ -1577,14 +1581,14 @@ export function NoteNew({
                   !open && (
                     <span className="flex shrink-0 items-center gap-1 rounded bg-accent/12 px-1.5 py-0.5 text-xs font-medium text-accent" role="status">
                       {online && <LoaderCircle size={12} className="animate-spin" aria-hidden />}
-                      {online ? "Merging…" : "Merges once back online"}
+                      {online ? t("Merging…") : t("Merges once back online")}
                     </span>
                   )}
               {(!item.proposed || onDrop) && <button
                 className="shrink-0 rounded p-1 text-muted opacity-60 hover:text-danger hover:opacity-100 focus-visible:opacity-100"
                 disabled={merging}
-                title={item.updated ? "Skip this update: the log stays as merged" : "Take it out of the note: it stays in its day"}
-                aria-label={item.updated ? `Skip the update to ${item.label}` : `Take ${item.label} out of the note`}
+                title={item.updated ? t("Skip this update: the log stays as merged") : t("Take it out of the note: it stays in its day")}
+                aria-label={item.updated ? t("Skip the update to {label}", { label: item.label }) : t("Take {label} out of the note", { label: item.label })}
                 onClick={drop}
               >
                 <X size={14} />
@@ -1597,8 +1601,8 @@ export function NoteNew({
                 ) : (
                   <>
                     <p className="text-fg/80">{item.label}</p>
-                    <button className="pt-0.5 text-xs text-muted hover:text-fg hover:underline" title="Open it in its day" onClick={() => onOpen(item.target)}>
-                      Open in its day
+                    <button className="pt-0.5 text-xs text-muted hover:text-fg hover:underline" title={t("Open it in its day")} onClick={() => onOpen(item.target)}>
+                      {t("Open in its day")}
                     </button>
                   </>
                 )}
@@ -1610,7 +1614,7 @@ export function NoteNew({
                         as the merge's, not as the agent speaking. */}
                     {plans?.plans[item.target] && (
                       <p data-log-plan className="pb-1.5 text-fg">
-                        <span className="mr-1.5 text-xs font-semibold tracking-wide text-accent uppercase">Merge plan</span>
+                        <span className="mr-1.5 text-xs font-semibold tracking-wide text-accent uppercase">{t("Merge plan")}</span>
                         {plans.plans[item.target][0].toUpperCase() + plans.plans[item.target].slice(1)}.
                       </p>
                     )}
@@ -1619,8 +1623,8 @@ export function NoteNew({
                       <input
                         data-log-how
                         value={how}
-                        aria-label={`How should ${item.label} go in?`}
-                        placeholder={plans?.plans[item.target] ? "Or say how it should go in instead (optional)" : "How should it go in? (optional)"}
+                        aria-label={t("How should {label} go in?", { label: item.label })}
+                        placeholder={plans?.plans[item.target] ? t("Or say how it should go in instead (optional)") : t("How should it go in? (optional)")}
                         disabled={mergingThis}
                         className={`min-w-0 flex-1 rounded border border-line bg-bg px-2 text-fg outline-none placeholder:text-muted/70 focus:border-accent disabled:opacity-60 ${isPhone ? "py-2" : "py-1"}`}
                         onChange={(e) => setHows((all) => ({ ...all, [item.target]: e.target.value }))}
@@ -1635,11 +1639,11 @@ export function NoteNew({
                         className={`flex shrink-0 items-center gap-1.5 rounded bg-accent px-2.5 font-semibold text-bg enabled:hover:brightness-110 ${isPhone ? "py-2" : "py-1"}`}
                         disabled={mergingThis}
                         aria-busy={mergingThis && online}
-                        title={item.updated ? "Fold what is new into the document" : "Fold this log into the document"}
+                        title={item.updated ? t("Fold what is new into the document") : t("Fold this log into the document")}
                         onClick={() => merge([item.target], item.target, how)}
                       >
                         {mergingThis && online && <LoaderCircle size={14} className="animate-spin" aria-hidden />}
-                        {mergingThis ? (online ? "Merging…" : "Merges once back online") : item.updated ? "Refresh" : "Merge"}
+                        {mergingThis ? (online ? t("Merging…") : t("Merges once back online")) : item.updated ? t("Refresh") : t("Merge")}
                       </button>
                     </div>
                   </div>
