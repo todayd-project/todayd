@@ -49,10 +49,18 @@ if docker info >/dev/null 2>&1; then docker=(docker); else docker=(sudo docker);
 # The Dockerfiles need BuildKit (a kept folder for Cargo, a download checked by its hash).
 "${docker[@]}" buildx version >/dev/null 2>&1 || { echo "Docker here has no buildx: install it (Debian and Ubuntu: the docker-buildx package)." >&2; exit 1; }
 
+# A control group to build in, for a machine that runs other things: with
+# `TODAYD_BUILD_CGROUP` naming one (a slice, where Docker's groups are
+# systemd's), the images' build steps and the containers below run under it,
+# so its owner's limit on that group's memory stops the build and nothing else.
+# The files come out the same with or without it.
+group=()
+[[ -z "${TODAYD_BUILD_CGROUP:-}" ]] || group=(--cgroup-parent "$TODAYD_BUILD_CGROUP")
+
 echo "Building the pod's, the embedding service's and the tools' images…" >&2
-"${docker[@]}" build -q "${build_flags[@]}" -f "$repo/pod/Dockerfile" -t todayd-pod "$repo" >/dev/null
-"${docker[@]}" build -q "${build_flags[@]}" -t todayd-embed "$repo/pod/embed" >/dev/null
-"${docker[@]}" build -q "${build_flags[@]}" -t todayd-pack "$here/pack" >/dev/null
+"${docker[@]}" build -q "${group[@]}" "${build_flags[@]}" -f "$repo/pod/Dockerfile" -t todayd-pod "$repo" >/dev/null
+"${docker[@]}" build -q "${group[@]}" "${build_flags[@]}" -t todayd-embed "$repo/pod/embed" >/dev/null
+"${docker[@]}" build -q "${group[@]}" "${build_flags[@]}" -t todayd-pack "$here/pack" >/dev/null
 
 mkdir -p "$out"
 work="$(mktemp -d "$out/.work.XXXXXX")"
@@ -65,13 +73,13 @@ container="$("${docker[@]}" create todayd-pod)"
 "${docker[@]}" rm "$container" >/dev/null
 # Of the embedding service's image, only the server, the libraries it loads
 # and the model: the rest of its base image (most of 1.2 GB) is never run.
-"${docker[@]}" run --rm --network none --entrypoint sh todayd-embed -c '
+"${docker[@]}" run --rm "${group[@]}" --network none --entrypoint sh todayd-embed -c '
   for file in /app/llama-server /app/*.so*; do ldd "$file" 2>/dev/null; done \
     | awk "\$2 == \"=>\" && \$3 ~ /^\\// { print \$3 } \$1 ~ /^\\// { print \$1 }" | sort -u >/tmp/libraries
   tar -c -h -T /tmp/libraries /app /models /etc/passwd /etc/group 2>/dev/null
 ' >"$work/in/embed.tar"
 # The init and the libraries it is linked with, for the initrd.
-"${docker[@]}" run --rm --network none --entrypoint sh todayd-pod -c '
+"${docker[@]}" run --rm "${group[@]}" --network none --entrypoint sh todayd-pod -c '
   ldd /sbin/todayd-init | awk "\$2 == \"=>\" && \$3 ~ /^\\// { print \$3 } \$1 ~ /^\\// { print \$1 }" >/tmp/libraries
   tar -c -h -T /tmp/libraries /sbin/todayd-init 2>/dev/null
 ' >"$work/in/init.tar"
@@ -80,7 +88,7 @@ container="$("${docker[@]}" create todayd-pod)"
 
 # In and out as archives through the pipe, with no folder of this machine
 # shown to the container; the initrd's folder a tmpfs (pack.sh says why).
-tar -c -C "$work/in" . | "${docker[@]}" run --rm -i --network none --tmpfs /initrd todayd-pack | tar -x -C "$work/image"
+tar -c -C "$work/in" . | "${docker[@]}" run --rm -i "${group[@]}" --network none --tmpfs /initrd todayd-pack | tar -x -C "$work/image"
 rm -rf "$work/in"
 for file in vmlinuz initrd.img disk.img cmdline sizes; do
   [[ -s "$work/image/$file" ]] || { echo "The packing gave no $file." >&2; exit 1; }
