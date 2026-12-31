@@ -20,8 +20,13 @@ describe("an empty day's line", () => {
     expect(at("<!-- entry 09:00 -->\n\n\n")).toBe("<!-- entry 09:00 -->\n".length);
     expect(at("<!-- entry 09:00 -->\nmilk\n")).toBeNull();
     expect(at("<!-- entry 09:00 -->\nmilk\n<!-- entry 10:00 -->\n")).toBeNull();
-    // A day that starts with sections has words of its own.
+    // Words over the log that no section holds are mine.
     expect(at("## Plan\n<!-- entry 09:00 -->\n")).toBeNull();
+    // A template's sections aren't: the line is drawn in the log under them, and not while the day has no entry yet.
+    const sections = "<!-- section plan color=green -->\n## Today\n- [ ] Water the ferns\n\n<!-- entry 09:00 -->\n";
+    expect(at(sections)).toBe(sections.length);
+    expect(at(sections + "milk\n")).toBeNull();
+    expect(at("<!-- section plan color=green -->\n## Today\n- [ ] Water the ferns\n\n")).toBeNull();
   });
 
   it("says how to ask the agent once its name and ask word are known", () => {
