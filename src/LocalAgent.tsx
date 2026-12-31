@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { api, type LocalAgentSettings as Info } from "./api";
-import { TriggersField } from "./Agent";
-import { errorText } from "./Pairing";
+import { api, type LocalAgentOffer as Offer, type LocalAgentSettings as Info } from "./api";
+import { MeetDialog, TriggersField } from "./Agent";
+import { Modal } from "./dialog";
+import { buttonClass, errorText } from "./Pairing";
 
 /** Sent on the window when this computer's agent is picked or renamed. */
 export const LOCAL_AGENT_CHANGED = "todayd-local-agent";
@@ -139,5 +140,78 @@ export function LocalAgentSettings(props: {
       )}
       {error && <p className="pt-2 text-xs text-danger">{error}</p>}
     </section>
+  );
+}
+
+/**
+ * The offer of an agent in a journal with no pod (the developer, 2026-12-31: someone who starts writing with no
+ * pod never opens settings, so the agent isn't found): the programs Todayd found on this computer, one to pick,
+ * and the name it answers to. Where what it reads goes is said before the pick, by the program picked. Made once
+ * on today's page (`App.tsx`), and again from a post that asks with no one to answer (`send.ts`).
+ *
+ * A pick is saved as settings saves it, and the welcome's dialog follows (`MeetDialog`), as it follows the naming
+ * of a pod's agent. "Not now" is kept, so the offer isn't made by itself again; a click outside only closes it.
+ */
+export function LocalAgentOffer({ offer, onClose }: { offer: Offer; onClose: () => void }) {
+  const [picked, setPicked] = useState(offer.programs[0].id);
+  const [name, setName] = useState(offer.name);
+  const [error, setError] = useState<string | null>(null);
+  // The name it was given, while the welcome's dialog shows.
+  const [met, setMet] = useState<string | null>(null);
+  const program = offer.programs.find((p) => p.id === picked) ?? offer.programs[0];
+  const one = offer.programs.length === 1;
+
+  const use = () =>
+    api.localAgentSet(program.id, name.trim() || offer.name).then(
+      (next) => {
+        // The open journal's editor asks who answers again (App.tsx).
+        window.dispatchEvent(new Event(LOCAL_AGENT_CHANGED));
+        setMet(next.name);
+      },
+      (e) => setError(errorText(e)),
+    );
+  const notNow = () => {
+    void api.localAgentOfferAnswered().catch(() => {});
+    onClose();
+  };
+
+  if (met) return <MeetDialog name={met} character="" credit="" lessons={false} onClose={onClose} />;
+  return (
+    <Modal onCancel={onClose} className="items-center p-6 max-sm:p-3">
+      <div role="dialog" aria-label="An agent for your journal" className="flex w-full max-w-sm flex-col gap-3 rounded-lg border border-line bg-panel p-5" data-agent="offer">
+        <h2 className="text-lg font-semibold">An agent for your journal</h2>
+        {one ? (
+          <p>Todayd found {program.title} on this computer. It can answer when you ask in your log.</p>
+        ) : (
+          <>
+            <p>Todayd found these on this computer. Pick one, and it answers when you ask in your log.</p>
+            <div className="flex flex-col gap-1" role="radiogroup" aria-label="Answers with">
+              {offer.programs.map((p) => (
+                <label key={p.id} className="flex items-center gap-2">
+                  <input type="radio" name="local-agent-offer" checked={p.id === program.id} onChange={() => setPicked(p.id)} />
+                  <span>{p.title}</span>
+                </label>
+              ))}
+            </div>
+          </>
+        )}
+        <label className="flex items-center gap-3">
+          <span>Name</span>
+          <input aria-label="The agent's name" className="w-32 rounded border border-line bg-bg px-2 py-0.5 text-fg" value={name} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <p className="text-xs text-muted" data-agent="offer-goes">
+          It runs on your account with it. What it reads from your journal goes to {program.provider}.
+        </p>
+        {error && <p className="text-xs text-danger">{error}</p>}
+        <div className="flex items-center gap-3">
+          <button className="ml-auto text-xs text-muted hover:text-fg" onClick={notNow}>
+            Not now
+          </button>
+          <button className={buttonClass} autoFocus onClick={() => void use()}>
+            Use {program.title}
+          </button>
+        </div>
+      </div>
+    </Modal>
   );
 }

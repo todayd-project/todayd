@@ -258,6 +258,13 @@ const TRIP_NOTE: [string, string][] = [
   ["See", "the Philosopher's Path, Fushimi Inari, Nishiki market"],
   ["Day trip", "Nara"],
 ];
+/** What is left to do goes on the week's plan (2026-12-31): asked for in the same thread, and the plan as its page lists it. */
+const TRIP_PLAN = "put booking the flights on Thursday";
+const TRIP_PLANNED = "On Thursday's list: book the flights.";
+const TRIP_WEEK: [string, string[]][] = [
+  ["Any day", ["Renew the passports"]],
+  ["Thursday", ["Book the flights"]],
+];
 const TRIP_ANSWER = "The Philosopher's Path for the blossoms, Fushimi Inari early, Nishiki market, and Nara for your day trip. Want a day-by-day plan?";
 
 /** One post of a demo: its time, who wrote it (an agent's name, or mine), whether it is typed out or shows at once, and whether it is a reply. */
@@ -271,6 +278,8 @@ type DemoPost = {
   earlier?: boolean;
   /** Not a post: a note as the agent keeps it, its title and its lines. */
   note?: { title: string; lines: [string, string][] };
+  /** Not a post: the week's plan, its lists by their headings, each line a box. */
+  plan?: [string, string[]][];
 };
 
 /**
@@ -356,6 +365,27 @@ function LogDemo({ posts, label, playing }: { posts: DemoPost[]; label: string; 
               </div>
             );
           }
+          if (post.plan) {
+            return (
+              <div key={i} className="rounded border border-line bg-panel p-2.5" data-demo="plan">
+                <p className="mb-1 flex items-baseline gap-2">
+                  <span className="font-semibold">This week</span>
+                  <span className="text-xs text-muted">the plan</span>
+                </p>
+                {post.plan.map(([list, rows]) => (
+                  <div key={list} className="pt-1">
+                    <p className="text-xs font-semibold text-muted">{list}</p>
+                    {rows.map((row) => (
+                      <p key={row} className="flex items-center gap-2">
+                        <span className="inline-block h-3 w-3 shrink-0 rounded-sm border border-muted" />
+                        <span>{row}</span>
+                      </p>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            );
+          }
           const text = i < at || !post.typed ? post.text : post.text.slice(0, typed);
           const head = (
             <p>
@@ -389,14 +419,31 @@ function LogDemo({ posts, label, playing }: { posts: DemoPost[]; label: string; 
 /**
  * Said once the agent is named, in a dialog of pages that slide (the developer's try, 2026-12-01: the banner
  * over today held it all in two long lines, "sorta ugly"). The basics first: writing, with the little markdown
- * the log uses, then adding to an earlier post in its thread; then who the agent is and how to ask it; then the
- * free credits, the welcome's lessons if the pod added them (beta-first-start.md, "The lessons"), and a first
- * question, which starts its tour (core/guides/tour.md).
+ * the log uses, then adding to an earlier post in its thread; then who the agent is and how to ask it; the thread
+ * become a note, and what is left to do put on the week's plan; then the free credits, the welcome's lessons if
+ * the pod added them (beta-first-start.md, "The lessons"), and a first question, which starts its tour
+ * (core/guides/tour.md).
+ *
+ * A local journal's agent has it too, once a program is picked for it (`LocalAgentOffer`, LocalAgent.tsx): the
+ * same story, with no character (its instructions give it none), no credits and no lessons, which a pod has.
  */
-function MeetDialog({ name, info, lessons, onClose }: { name: string; info: AgentInfo; lessons: boolean; onClose: () => void }) {
+export function MeetDialog({
+  name,
+  character,
+  credit,
+  lessons,
+  onClose,
+}: {
+  name: string;
+  /** Its character in a line; empty where it has none to tell of. */
+  character: string;
+  /** The free credits it starts with, as a sentence; empty for none. */
+  credit: string;
+  lessons: boolean;
+  onClose: () => void;
+}) {
   const [page, setPage] = useState(0);
   const called = name.toLowerCase();
-  const credit = startCredits(info);
   const first = `${called}, what can this app do for me?`;
   const pages = [
     // The basics first (the developer, 2026-12-01): writing, with the little markdown the log uses, then threads.
@@ -426,7 +473,7 @@ function MeetDialog({ name, info, lessons, onClose }: { name: string; info: Agen
     </>,
     <>
       <h2 className="text-lg font-semibold">Meet {name}</h2>
-      <p className="text-muted">{characterLine(info)}</p>
+      {character && <p className="text-muted">{character}</p>}
       <p data-agent="how">
         Start a post with <span className="font-semibold">{called}</span> or <span className="font-mono">//</span> to ask {name}.
       </p>
@@ -458,6 +505,21 @@ function MeetDialog({ name, info, lessons, onClose }: { name: string; info: Agen
           { time: "14:43", typed: true, reply: true, text: TRIP_KEEP },
           { time: "14:43", agent: name, reply: true, text: TRIP_KEPT },
           { time: "", text: "", note: { title: "Kyoto trip", lines: TRIP_NOTE } },
+        ]}
+      />
+    </>,
+    // What is left to do (2026-12-31): the week's plan, asked for in the same thread and shown as its page lists it.
+    <>
+      <h2 className="text-lg font-semibold">Plan the week</h2>
+      <p data-agent="plan">What's left to do goes on the week's plan: a list for each day, and today's shows on today.</p>
+      <LogDemo
+        playing={page === 4}
+        label={`The thread goes on: ${called}, ${TRIP_PLAN} ${name} answers: ${TRIP_PLANNED} The week's plan then holds: ${TRIP_WEEK.map(([list, rows]) => `${list}: ${rows.join(", ")}`).join("; ")}.`}
+        posts={[
+          { time: "09:12", earlier: true, text: "Thinking about Kyoto this spring" },
+          { time: "14:45", typed: true, reply: true, text: `${called}, ${TRIP_PLAN}` },
+          { time: "14:45", agent: name, reply: true, text: TRIP_PLANNED },
+          { time: "", text: "", plan: TRIP_WEEK },
         ]}
       />
     </>,
@@ -550,7 +612,7 @@ export function AgentNameBanner(props: { onInfo?: (info: AgentInfo) => void }) {
     }
   }
 
-  if (met && info) return <MeetDialog name={met} info={info} lessons={lessons} onClose={() => setMet(null)} />;
+  if (met && info) return <MeetDialog name={met} character={characterLine(info)} credit={startCredits(info)} lessons={lessons} onClose={() => setMet(null)} />;
   if (!info || info.named) return null;
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-2 border-y border-line bg-panel px-4 py-2 text-muted" data-agent="name">

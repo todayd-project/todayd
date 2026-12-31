@@ -54,6 +54,9 @@ const EFFORTS: &str = "local_agent_efforts";
 /// Whether the agent may run Python on this computer (`run_python`, in a
 /// sandbox: `todayd_mcp`'s `python`): off until I turn it on.
 const PYTHON: &str = "local_python";
+/// Whether the offer of an agent was answered on this computer, with a
+/// pick or with "Not now": it is made once (`offer`).
+const ASKED: &str = "local_agent_asked";
 /// Its name until I give it one: the one a pod has (`DEFAULT_NAME` in `pod/src/agent/mod.rs`).
 const DEFAULT_NAME: &str = "Ada";
 
@@ -548,7 +551,7 @@ fn folder(app: &AppHandle, root: &Path) -> Result<PathBuf> {
 }
 
 /// What settings shows of one program: found here or not.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, PartialEq)]
 pub struct ProgramFound {
     id: &'static str,
     title: &'static str,
@@ -571,6 +574,50 @@ pub struct LocalAgentSettings {
     models: Vec<String>,
     effort: Option<&'static str>,
     efforts: &'static [&'static str],
+}
+
+/// The offer of an agent in a local journal with none (the developer,
+/// 2026-12-31: someone who starts writing with no pod never opens settings,
+/// so the app finds the programs and asks on today's page): the programs
+/// found on this computer, the name the agent would have, and whether the
+/// offer was answered before, a pick or "Not now". Answered, it isn't made
+/// again by itself, and a post that asks with no one to answer still leads
+/// to it (`send.ts`).
+#[derive(Debug, Serialize, PartialEq)]
+pub struct LocalAgentOffer {
+    programs: Vec<ProgramFound>,
+    name: String,
+    asked: bool,
+}
+
+/// The offer to make where `found` says which programs are here: none
+/// while a program is picked, or where none is found.
+fn offer(dir: &Path, found: impl Fn(Program) -> bool) -> Option<LocalAgentOffer> {
+    if picked(dir).is_some() {
+        return None;
+    }
+    let programs: Vec<ProgramFound> = Program::ALL.into_iter().filter(|p| found(*p)).map(|p| ProgramFound { id: p.id(), title: p.title(), provider: p.provider(), found: true, sign_in: p.sign_in() }).collect();
+    if programs.is_empty() {
+        return None;
+    }
+    Some(LocalAgentOffer { programs, name: name(dir), asked: prefs::value(dir, ASKED).and_then(|v| v.as_bool()).unwrap_or(false) })
+}
+
+/// The offer for the open journal: nothing for a pod's, whose agent is the
+/// pod's.
+#[tauri::command(async)]
+pub fn local_agent_offer(app: AppHandle, state: State<AppState>) -> Result<Option<LocalAgentOffer>> {
+    let dir = config_dir(&app)?;
+    if pod::has_pod(&dir, state.journal()?.root()) {
+        return Ok(None);
+    }
+    Ok(offer(&dir, |program| local::find(program).is_some()))
+}
+
+/// "Not now": the offer isn't made by itself again on this computer.
+#[tauri::command(async)]
+pub fn local_agent_offer_answered(app: AppHandle) -> Result<()> {
+    prefs::set_value(&config_dir(&app)?, ASKED, json!(true))
 }
 
 /// Python on this computer, as settings shows it: whether I turned it on,
@@ -637,6 +684,10 @@ pub async fn local_agent_set(app: AppHandle, program: Option<String>, name: Opti
         Some(id) => Some(Program::from_id(id).ok_or_else(|| Error::new("invalid", format!("Not an agent program Todayd knows: {id}")))?),
     };
     prefs::set_value(&dir, PROGRAM, program.map_or(Value::Null, |program| json!(program.id())))?;
+    if program.is_some() {
+        // A pick answers the offer: turned off later, it isn't made again.
+        prefs::set_value(&dir, ASKED, json!(true))?;
+    }
     if let Some(name) = name {
         prefs::set_value(&dir, NAME, json!(name.trim()))?;
     }
@@ -660,6 +711,24 @@ pub async fn local_agent_set(app: AppHandle, program: Option<String>, name: Opti
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_agent_is_offered_once_where_a_program_is_found_and_none_is_picked() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        // Nothing found: nothing to offer.
+        assert_eq!(offer(dir, |_| false), None);
+        // Only those found, in the programs' order, with the name it would have.
+        let made = offer(dir, |p| matches!(p, Program::Codex | Program::Claude)).unwrap();
+        assert_eq!(made.programs.iter().map(|p| p.id).collect::<Vec<_>>(), ["claude", "codex"]);
+        assert_eq!((made.name.as_str(), made.asked), ("Ada", false));
+        // "Not now" is kept: still there to pick from, and said to be answered.
+        prefs::set_value(dir, ASKED, json!(true)).unwrap();
+        assert!(offer(dir, |_| true).unwrap().asked);
+        // One picked: no offer.
+        prefs::set_value(dir, PROGRAM, json!(Program::Claude.id())).unwrap();
+        assert_eq!(offer(dir, |_| true), None);
+    }
 
     #[test]
     fn the_apps_own_program_is_found_after_it_was_replaced_while_running() {

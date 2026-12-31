@@ -112,7 +112,7 @@ describe("naming the agent", () => {
   const next = async (n: number) => {
     for (let i = 0; i < n; i++) await click("Next");
   };
-  it("names it with one tap, then shows the basics, who it is and what it is for in a dialog of five pages", async () => {
+  it("names it with one tap, then shows the basics, who it is and what it is for in a dialog of six pages", async () => {
     await render(<AgentNameBanner />);
     // One name offered, and any of my own (Iris and Salai were offered with it until 2026-12-25).
     expect(text()).toContain("AdaOther…");
@@ -141,11 +141,14 @@ describe("naming the agent", () => {
     expect(shown()).toContain("Quick thoughts become what you know");
     expect(document.querySelector("[data-agent=idea]")?.textContent).toBe("Ada turns bursts like these into notes: a knowledge base of your own, that grows as you write.");
     await next(1);
+    // Then what is left to do: the week's plan.
+    expect(shown()).toContain("Plan the week");
+    await next(1);
     // No credits on keys of one's own.
     expect(document.querySelector("[data-agent=start]")?.textContent).toBe('Try now: "ada, what can this app do for me?" Copy');
     expect(document.querySelector("[data-agent=how]")!.closest("[aria-hidden]")!.getAttribute("aria-hidden")).toBe("true");
     await click("Back");
-    expect(shown()).toContain("Quick thoughts");
+    expect(shown()).toContain("Plan the week");
     await next(1);
     await click("Done");
     expect(dialog()).toBeNull();
@@ -162,7 +165,7 @@ describe("naming the agent", () => {
       const play = async () => {
         for (let i = 0; i < 150; i++) await act(async () => void vi.advanceTimersByTime(100));
       };
-      expect(demos().length).toBe(4);
+      expect(demos().length).toBe(5);
       // The first post isn't there at once: it is typed.
       expect(demos()[0].textContent).not.toContain("Kyoto");
       await play();
@@ -186,6 +189,14 @@ describe("naming the agent", () => {
       await play();
       expect(demos()[3].textContent).toContain("Yes. And keep all of this in a note.");
       expect(demos()[3].querySelector("[data-demo=note]")!.textContent).toBe("Kyoto tripa noteWhen the week of March 28, 4 nightsStay near the old townSee the Philosopher's Path, Fushimi Inari, Nishiki marketDay trip Nara");
+      // What is left to do goes on the week's plan: asked for in the thread, then the plan as its page lists it.
+      await click("Next");
+      expect(document.querySelector("[data-agent=plan]")?.textContent).toBe("What's left to do goes on the week's plan: a list for each day, and today's shows on today.");
+      expect(demos()[4].querySelector("[data-demo=plan]")).toBeNull();
+      await play();
+      expect(demos()[4].textContent).toContain("ada, put booking the flights on Thursday");
+      expect(demos()[4].textContent).toContain("Ada14:45On Thursday's list: book the flights.");
+      expect(demos()[4].querySelector("[data-demo=plan]")!.textContent).toBe("This weekthe planAny dayRenew the passportsThursdayBook the flights");
     } finally {
       vi.useRealTimers();
     }
@@ -200,14 +211,14 @@ describe("naming the agent", () => {
     pod = { ...unnamed!, offers_todayds: true, cost: { today: 0, month: 0, credits: { left: 100, granted: 100 } } };
     await render(<AgentNameBanner />);
     await click("Ada");
-    await next(4);
+    await next(5);
     expect(document.querySelector("[data-agent=start]")?.textContent).toContain('You start with 100 Todayd credits, free.Try now: "ada, what can this app do for me?" Copy');
     act(() => root.unmount());
     root = createRoot(document.body.appendChild(document.createElement("div")));
     pod = { ...unnamed!, offers_todayds: true };
     await render(<AgentNameBanner />);
     await click("Ada");
-    await next(4);
+    await next(5);
     expect(document.querySelector("[data-agent=start]")?.textContent).toContain("You start with free Todayd credits.Try now");
   });
 
@@ -216,7 +227,7 @@ describe("naming the agent", () => {
     pod = { ...unnamed!, offers_todayds: true, lessons: true, cost: { today: 0, month: 0, credits: { left: 100, granted: 100 } } };
     await render(<AgentNameBanner />);
     await click("Ada");
-    await next(4);
+    await next(5);
     expect([...document.querySelectorAll("[data-agent=start] p")].map((p) => p.textContent)).toEqual([
       "You start with 100 Todayd credits, free.",
       "Each morning this week at 8, Ada shows you one thing Todayd can do.",

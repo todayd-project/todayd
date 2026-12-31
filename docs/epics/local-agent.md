@@ -12,7 +12,7 @@ Why (the developer, 2026-11-25 and 2026-12-23): the model APIs' cost is the barr
 
 In: a local journal on a computer (Linux, the Mac); what I Send in a thread; Claude Code, Devin and Codex; settings that show which agent answers and what it can do here.
 
-Out, for now: a pod journal (its agent stays the pod's); a phone; anything that runs without my Send (sections the agent fills, jobs, reminders by the agent), but past days' subtitles (LOCAL-21); other users (a product on other people's subscriptions is what the providers' terms aim at, below); Todayd's own loop on an API key with no pod.
+Out, for now: a pod journal (its agent stays the pod's); a phone; anything that runs without my Send (sections the agent fills, jobs, reminders by the agent), but past days' subtitles (LOCAL-21); other users (a product on other people's subscriptions is what the providers' terms aim at, below; since 2026-12-31 the app offers the agent to whoever starts a local journal, LOCAL-22, and the terms are still to be read before a release says so); Todayd's own loop on an API key with no pod.
 
 ## The two modes
 
@@ -403,6 +403,20 @@ Why 14 days and not the whole journal (the developer): each day is a run on my a
 Done when: the day list of a local journal shows past days' two words, and a past day's header its summary, without a Send.
 
 Status: built 2026-12-25; by tests (the runs' flags with stand-ins, the retry, the days wanted and the write) and one run of the real Claude Code with the same flags on a made-up day (no tools, no server, two lines). Not yet seen in the app.
+
+### LOCAL-22 The agent is offered, and the welcome follows
+
+The developer, 2026-12-31: the welcome's tutorial (`epics/beta-first-start.md`) should work in this mode; and since someone who starts writing with no pod never opens settings, "have the app discover the local claude, codex, agy, devin and ask the user to pick one when they first open today view".
+
+- **The offer** (`LocalAgentOffer` in `src/LocalAgent.tsx`; `offer` in `src-tauri/src/local.rs`): on today's page of a journal with no pod, on a computer where a program is found and none is picked, a dialog, "An agent for your journal": the programs found (one found is named in a sentence, with no list), the name (Ada until changed), and a line that follows the pick, "It runs on your account with it. What it reads from your journal goes to <provider>." "Use <program>" saves the pick as settings does. "Not now" is kept (`local_agent_asked`), as a pick is, so it is made by itself once on a computer; a click outside closes it until the app next runs. Nothing is offered where no program is found. Whether a program is signed in isn't known without a run, as in settings.
+- **A post that asks with no one to answer** leads to the offer where a program is found ("Pick an AI assistant…" in the place of "The AI assistant needs a pod…", `setWayToPod` in `src/send.ts`), also after "Not now".
+- **The welcome's dialog follows a pick** (`MeetDialog` in `src/Agent.tsx`): the pod's six pages, without the character (a local run's instructions give it none), the credits and the lessons.
+- **The tour** ("what can this app do for me?"): the guide works in both modes now. Its steps for a journal with no pod are a text of their own, `core/guides/tour-here.md` (`skills::TOUR_HERE`): what works here and that the rest needs a pod, answers on my account with the program, the journal on this computer only, and what a request reads going to the program's company, named. A local run reads it with `read_skill tour` (`mcp/src/skill.rs`), the one built-in text read there: a run's instructions hold a line a guide, and the tour is too long for them. A skill of mine named `tour` takes its place.
+- **No lessons**: they are jobs, and a job needs a pod. Each tour step ends with a thing to try instead. Rejected: the app posting one each morning it is open (a run on my account I didn't Send), and lessons on request (the tour under a second name).
+
+Done when: a new local journal on a computer with Claude Code offers it on today's page, a pick opens the dialog, and "ada, what can this app do for me?" is answered with the local tour's first step.
+
+Status: built 2026-12-31 by tests (`an_agent_is_offered_once_where_a_program_is_found_and_none_is_picked`, `src/localagent.test.tsx`, `src/send.test.ts`, `mcp`'s `skill`). Not seen in the app, and the tour not run with a real program.
 
 ## Open questions
 

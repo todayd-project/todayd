@@ -358,7 +358,7 @@ pub fn instructions(name: &str, python: bool) -> String {
         text.push('\n');
     }
     text.push_str("\nWhat needs a pod, which this journal doesn't have. If I ask for one of these, say it needs a pod and don't try it another way:\n");
-    for skill in skills::all().iter().filter(|s| s.mode() == Mode::Pod && s.name != "tour") {
+    for skill in skills::all().iter().filter(|s| s.mode() == Mode::Pod) {
         text.push_str(&format!("- {}. {}\n", skill.title, skill.pod_only));
     }
     text

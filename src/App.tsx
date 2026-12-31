@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { LOCAL_AGENT_CHANGED } from "./LocalAgent";
+import { LOCAL_AGENT_CHANGED, LocalAgentOffer } from "./LocalAgent";
 import { shortTitle } from "./daytitle";
 import { Starting } from "./Starting";
 import { createPortal } from "react-dom";
@@ -36,6 +36,7 @@ import {
   type Settings as JournalSettings,
   type TemplateProblem,
   type AgentInfo,
+  type LocalAgentOffer as LocalAgentOfferInfo,
   type ReminderList,
   type Logged,
   type MergeHow,
@@ -216,6 +217,14 @@ export default function App() {
   const [authors, setAuthors] = useState<Record<string, string>>({});
   /** The open journal is a local one with an agent program picked: Send asks it, so no way to a pod is offered. */
   const localAgent = useRef(false);
+  /**
+   * The offer of an agent in a local journal with none (LocalAgent.tsx, `LocalAgentOffer`): what could be offered,
+   * for a post that asks with no one to answer (`podWay`), and the one shown, on today's page. Shown by itself once
+   * for a journal while the app runs, and never after it was answered (`asked`, kept in Rust).
+   */
+  const agentOffer = useRef<LocalAgentOfferInfo | null>(null);
+  const offeredFor = useRef<string | null>(null);
+  const [offerShown, setOfferShown] = useState<LocalAgentOfferInfo | null>(null);
   const tookAgent = useCallback(
     // Not in a local journal with an agent of its own: the pod's agent, which settings' Agent pane tells of, isn't
     // who answers there (found 2026-12-24: after settings was opened, Ask and "writing…" named the pod's agent).
@@ -232,8 +241,24 @@ export default function App() {
             if (!current) return;
             localAgent.current = agent !== null;
             setAuthors(agent ? { [agent.id]: agent.name } : {});
+            agentOffer.current = null;
             // With none picked, a `//` post is shown the way to a pod again.
             podWay(false);
+            if (agent) return;
+            // Or the way to a program found on this computer, which is offered once on today's page.
+            void api.localAgentOffer().then(
+              (offer) => {
+                if (!current || localAgent.current) return;
+                agentOffer.current = offer;
+                podWay(false);
+                const root = journal?.root ?? null;
+                if (offer && !offer.asked && root && offeredFor.current !== root) {
+                  offeredFor.current = root;
+                  setOfferShown(offer);
+                }
+              },
+              () => {},
+            );
           },
           () => {},
         );
@@ -1827,7 +1852,10 @@ export default function App() {
 
   /** With no pod, a `//` post is shown the way to one (send.ts): settings' Pod, the join's form on a device with none. */
   function podWay(connected: boolean) {
-    setWayToPod(connected || localAgent.current ? null : () => openSettingsRef.current("join"));
+    const offer = agentOffer.current;
+    if (connected || localAgent.current) setWayToPod(null);
+    else if (offer) setWayToPod(() => setOfferShown(offer), "Pick an AI assistant…");
+    else setWayToPod(() => openSettingsRef.current("join"));
   }
 
   /**
@@ -3740,6 +3768,8 @@ export default function App() {
             )}
             {/* Asked once the pod is reached; mounted again for another journal, which may have another pod. */}
             {isToday && podLink.connected && podLink.online && <AgentNameBanner key={journal?.root} onInfo={tookAgent} />}
+            {/* A journal with no pod, on a computer with an agent program and none picked: offered on today's page, then the welcome's dialog. */}
+            {isToday && !podLink.connected && offerShown && <LocalAgentOffer key={journal?.root} offer={offerShown} onClose={() => setOfferShown(null)} />}
             {newDay && (
               <Banner>
                 <span className="flex-1">

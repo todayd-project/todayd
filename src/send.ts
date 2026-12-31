@@ -38,10 +38,17 @@ export type Unsent = { entry: number; created: string; post: number; asked: bool
  * quiet row says the assistant needs a pod and this opens the way to one
  * (App.tsx: settings' Pod, the join's form). `null`: the journal has a pod,
  * or it isn't known yet.
+ *
+ * Where an agent program is found on this computer the way is to one of
+ * those instead, with words of its own (`words`; App.tsx opens the offer,
+ * `LocalAgentOffer`): it needs no pod.
  */
+const NEEDS_POD = "The AI assistant needs a pod…";
 let wayToPod: (() => void) | null = null;
-export function setWayToPod(open: (() => void) | null) {
+let wayWords = NEEDS_POD;
+export function setWayToPod(open: (() => void) | null, words: string = NEEDS_POD) {
   wayToPod = open;
+  wayWords = words;
 }
 /** Whom the requests are found for with no pod: the first agent's id, with no name, so only a `//` line asks. */
 const NO_ONE = "a1";
@@ -90,7 +97,7 @@ class SendWidget extends WidgetType {
       const button = row.appendChild(document.createElement("button"));
       button.className = "cm-send cm-send-offline";
       // No tooltip: it stayed over the settings the click opens (seen in the window, 2026-11-30).
-      button.textContent = "The AI assistant needs a pod…";
+      button.textContent = wayWords;
       button.dataset.post = postKey(this.unsent);
       button.addEventListener("mousedown", (e) => e.preventDefault());
       button.addEventListener("click", () => wayToPod?.());

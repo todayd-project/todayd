@@ -1,7 +1,8 @@
 //! The welcome's lessons (docs/epics/beta-first-start.md, "The lessons"):
 //! the tutorial as the first jobs, so a person learns what a job is by
-//! getting some. When the agent is named on a new pod's first journal, six
-//! one-time jobs are added there, at 08:00 on the next six mornings, each
+//! getting some. When the agent is named on a new pod's first journal, seven
+//! one-time jobs are added there, at 08:00 on the next seven mornings (a
+//! week of them, the week's plan among them since 2026-12-31), each
 //! a lesson the agent teaches from the tour guide (`core/guides/tour.md`,
 //! "Lessons"). One job a lesson, not one repeating: a job has no end after
 //! n runs, and the agent would have to keep count. They end by themselves,
@@ -19,9 +20,10 @@ use crate::{
 };
 
 /// What each lesson is about, in its job's words.
-pub const LESSONS: [&str; 6] = [
+pub const LESSONS: [&str; 7] = [
     "the day log",
     "notes and reminders",
+    "the week's plan",
     "asking you",
     "calculating and charting with Python",
     "my files, and who can see them",
@@ -65,12 +67,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn six_lessons_at_eight_on_the_next_six_mornings_each_once() {
+    fn seven_lessons_at_eight_on_the_next_seven_mornings_each_once() {
         let now = NaiveDateTime::parse_from_str("2026-12-01 21:40", "%Y-%m-%d %H:%M").unwrap();
         let jobs = jobs(now);
-        assert_eq!(jobs.len(), 6);
-        assert_eq!(jobs[0], "- [ ] 2026-12-02 08:00 Todayd lesson 1 of 6: the day log. Read the tour guide (read_skill tour) and teach me its lesson 1.");
-        assert!(jobs[5].starts_with("- [ ] 2026-12-07 08:00 Todayd lesson 6 of 6: jobs, like these lessons."));
+        assert_eq!(jobs.len(), 7);
+        assert_eq!(jobs[0], "- [ ] 2026-12-02 08:00 Todayd lesson 1 of 7: the day log. Read the tour guide (read_skill tour) and teach me its lesson 1.");
+        assert!(jobs[2].starts_with("- [ ] 2026-12-04 08:00 Todayd lesson 3 of 7: the week's plan."));
+        assert!(jobs[6].starts_with("- [ ] 2026-12-08 08:00 Todayd lesson 7 of 7: jobs, like these lessons."));
         // Each reads back as a job that doesn't repeat.
         for (n, job) in jobs.iter().enumerate() {
             let read = reminders::parse_line(job, n + 1).unwrap();

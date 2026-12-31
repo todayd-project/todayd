@@ -91,6 +91,15 @@ const GUIDES: [&str; 23] = [
     include_str!("../guides/tour.md"),
 ];
 
+/// The tour as a local journal's agent gives it (`guides/tour.md` is the
+/// pod's: credits, the password, the pod's seal and the lessons, none of
+/// which a journal with no pod has). The one built-in text a local run
+/// reads whole, with `read_skill tour` (`todayd-mcp`'s `skill`), since a
+/// run's instructions hold a line a guide and no guide's body.
+pub const TOUR_HERE: &str = include_str!("../guides/tour-here.md");
+/// The name `read_skill` gives it by.
+pub const TOUR: &str = "tour";
+
 /// The skills, in the order settings lists them.
 const SKILLS: [&str; 2] = [
     include_str!("../skills/research/SKILL.md"),
@@ -467,7 +476,7 @@ mod tests {
     fn settings_says_what_a_local_agent_can_do_and_what_needs_a_pod() {
         let said = super::local_abilities();
         let titles: Vec<&str> = said.works.iter().map(|a| a.title.as_str()).collect();
-        assert_eq!(titles, ["Earlier days", "Search my notes", "My calendar", "The markets", "Edit my text", "Post in my log", "Remember me", "Know my notes", "My daily template", "My skills", "Delete from my day", "Look at my photos", "Day subtitles and summaries", "Later notes on past days", "Search the web", "Run Python", "Run a task of several steps", "Keep my week's plan"]);
+        assert_eq!(titles, ["Earlier days", "Search my notes", "My calendar", "The markets", "Edit my text", "Post in my log", "Remember me", "Know my notes", "My daily template", "My skills", "Delete from my day", "Look at my photos", "Day subtitles and summaries", "Later notes on past days", "Search the web", "Run Python", "Run a task of several steps", "Keep my week's plan", "Show me around"]);
         // The one with a switch is known by its guide's name; what of it still needs a pod is said.
         let python = said.works.iter().find(|a| a.name == "python").unwrap();
         assert!(python.title == "Run Python" && python.here.contains("no network") && python.short.ends_with("a chart.") && all().iter().any(|s| s.name == "python" && s.short.ends_with("data fetched from the web.")) && python.pod_only.contains("needs a pod"), "{python:?}");
@@ -522,8 +531,8 @@ mod tests {
     #[test]
     fn every_guide_and_skill_says_where_it_works() {
         let of = |mode| all().iter().filter(|s| s.mode() == mode).map(|s| s.name.as_str()).collect::<Vec<_>>();
-        assert_eq!(of(Mode::Both), ["earlier-days", "search-notes", "calendar", "markets", "edit-text", "post", "memory", "notes", "templates", "skills", "delete-posts", "photos", "day-subtitle", "addendum", "web", "python", "workflows", "plan"]);
-        assert_eq!(of(Mode::Pod), ["mail", "reminders", "jobs", "files", "tour", "research", "yesterday"]);
+        assert_eq!(of(Mode::Both), ["earlier-days", "search-notes", "calendar", "markets", "edit-text", "post", "memory", "notes", "templates", "skills", "delete-posts", "photos", "day-subtitle", "addendum", "web", "python", "workflows", "plan", "tour"]);
+        assert_eq!(of(Mode::Pod), ["mail", "reminders", "jobs", "files", "research", "yesterday"]);
         for skill in all() {
             match skill.mode() {
                 // Work with no tool of ours is said in words: the web's, which the program does itself.

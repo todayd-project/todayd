@@ -20,10 +20,11 @@ vi.mock("./api", () => ({
       kept = { ...kept, picked: program, name: name.trim() || "Iris", model: more?.model ?? kept.model, effort: more?.effort ?? kept.effort };
       return Promise.resolve(kept);
     },
+    localAgentOfferAnswered: () => Promise.resolve(void calls.push("not now")),
   },
 }));
 
-import { LocalAgentSettings } from "./LocalAgent";
+import { LOCAL_AGENT_CHANGED, LocalAgentOffer, LocalAgentSettings } from "./LocalAgent";
 
 let root: Root;
 const text = () => document.body.textContent ?? "";
@@ -154,5 +155,56 @@ describe("the agent of this computer in settings", () => {
     await type(modelField()!, "swe-1-6-fast");
     expect(calls).toEqual(['set devin Iris {"model":"swe-1-6-fast"}']);
     expect(text()).not.toContain("Pick a model");
+  });
+});
+
+// The offer of an agent in a journal with no pod (`LocalAgentOffer`; the developer, 2026-12-31): made on today's
+// page where a program is found and none is picked, then the welcome's dialog.
+describe("the offer of an agent in a local journal", () => {
+  const found = [
+    { id: "claude", title: "Claude Code", provider: "Anthropic", found: true, sign_in: "claude, then /login" },
+    { id: "codex", title: "Codex", provider: "OpenAI", found: true, sign_in: "codex login" },
+  ];
+  const button = (label: string) => [...document.querySelectorAll("button")].find((b) => b.textContent === label);
+  const click = (label: string) => act(async () => button(label)!.click());
+  const offered = () => document.querySelector('[role="dialog"][aria-label="An agent for your journal"]');
+
+  it("lists the programs found, says where the journal's words go by the one picked, and saves the pick", async () => {
+    let closed = 0;
+    let changed = 0;
+    const heard = () => void changed++;
+    window.addEventListener(LOCAL_AGENT_CHANGED, heard);
+    await act(async () => root.render(<LocalAgentOffer offer={{ programs: found, name: "Ada", asked: false }} onClose={() => void closed++} />));
+    expect(offered()!.textContent).toContain("Todayd found these on this computer. Pick one, and it answers when you ask in your log.");
+    const radios = [...document.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+    expect(radios.map((r) => `${r.parentElement!.textContent}${r.checked ? " *" : ""}`)).toEqual(["Claude Code *", "Codex"]);
+    expect(nameField()!.value).toBe("Ada");
+    expect(document.querySelector("[data-agent=offer-goes]")!.textContent).toBe("It runs on your account with it. What it reads from your journal goes to Anthropic.");
+    // The provider and the button follow the pick.
+    await act(async () => radios[1].click());
+    expect(document.querySelector("[data-agent=offer-goes]")!.textContent).toContain("goes to OpenAI.");
+    await click("Use Codex");
+    expect(calls).toEqual(["set codex Ada"]);
+    expect(changed).toBe(1);
+    window.removeEventListener(LOCAL_AGENT_CHANGED, heard);
+    // Then the welcome's dialog, as after naming a pod's agent: no character, credits or lessons to tell of.
+    expect(offered()).toBeNull();
+    const meet = document.querySelector('[role="dialog"][aria-label="Meet Ada"]')!;
+    expect(meet.textContent).toContain("Write as you go");
+    for (let i = 0; i < 5; i++) await click("Next");
+    expect(document.querySelector("[data-agent=start]")!.textContent).toBe('Try now: "ada, what can this app do for me?" Copy');
+    expect(closed).toBe(0);
+    await click("Done");
+    expect(closed).toBe(1);
+  });
+
+  it("names the one program found without a list, and keeps Not now", async () => {
+    let closed = 0;
+    await act(async () => root.render(<LocalAgentOffer offer={{ programs: found.slice(0, 1), name: "Ada", asked: false }} onClose={() => void closed++} />));
+    expect(offered()!.textContent).toContain("Todayd found Claude Code on this computer. It can answer when you ask in your log.");
+    expect(document.querySelector('input[type="radio"]')).toBeNull();
+    await click("Not now");
+    expect(calls).toEqual(["not now"]);
+    expect(closed).toBe(1);
   });
 });

@@ -147,6 +147,13 @@ export type LocalAgentSettings = {
   efforts: string[];
 };
 
+/** The offer of an agent in a local journal with none: the programs found on this computer, the name it would have, and whether the offer was answered before (then it isn't made by itself). */
+export type LocalAgentOffer = {
+  programs: { id: string; title: string; provider: string; found: boolean; sign_in: string }[];
+  name: string;
+  asked: boolean;
+};
+
 export type Prefs = {
   /** The note's text size in CSS pixels (14 to 20). */
   text_size: number;
@@ -1517,6 +1524,10 @@ export const api = {
   localAgent: () => invoke<LocalAgent | null>("local_agent"),
   /** This computer's local agent as settings shows it: the programs Todayd knows, the one picked, the name. */
   localAgentSettings: () => invoke<LocalAgentSettings>("local_agent_settings"),
+  /** The offer of an agent for the open journal: `null` for a pod's, with a program picked, or with none found here. */
+  localAgentOffer: () => invoke<LocalAgentOffer | null>("local_agent_offer"),
+  /** "Not now": the offer isn't made by itself again on this computer. */
+  localAgentOfferAnswered: () => invoke<void>("local_agent_offer_answered"),
   /** What that agent can do in a local journal, and the titles of what needs a pod (the words are Rust's). */
   localAgentAbilities: () => invoke<LocalAbilities>("local_agent_abilities"),
   /** Search by meaning in a local journal, on this computer: the switch and how far its download is (meaning.rs). */

@@ -7259,7 +7259,7 @@ async fn a_discarded_draft_is_dropped_and_a_refused_one_says_why_and_can_be_sent
 }
 
 /// The welcome's lessons (beta-first-start.md, "The lessons"): naming the
-/// agent the first time on a new pod gives its one journal six jobs, one
+/// agent the first time on a new pod gives its one journal seven jobs, one
 /// a morning; a rename doesn't, nor a second journal, nor a journal with
 /// jobs of its own.
 #[tokio::test]
@@ -7288,8 +7288,8 @@ async fn naming_the_agent_on_a_new_pod_gives_its_journal_the_lessons() {
     let info = name(pod.clone(), data.path().to_owned(), "Ada").await;
     assert!(info.lessons);
     let jobs = fs::read_to_string(folder.join("jobs/Jobs.md")).unwrap();
-    assert_eq!(jobs.lines().filter(|l| l.contains("Todayd lesson")).count(), 6, "{jobs}");
-    assert!(jobs.contains("08:00 Todayd lesson 1 of 6: the day log."), "{jobs}");
+    assert_eq!(jobs.lines().filter(|l| l.contains("Todayd lesson")).count(), 7, "{jobs}");
+    assert!(jobs.contains("08:00 Todayd lesson 1 of 7: the day log.") && jobs.contains("08:00 Todayd lesson 3 of 7: the week's plan."), "{jobs}");
     // Renamed: nothing more.
     let info = name(pod, data.path().to_owned(), "Iris").await;
     assert!(!info.lessons);

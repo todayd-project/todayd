@@ -332,11 +332,11 @@ fn all() -> Value {
         },
         {
             "name": "read_skill",
-            "description": "Reads the instructions of one of the skills I wrote for you (`skills/` in my Todayd journal): how to do it well. Read a skill's instructions before you first use it in a conversation. They may name tools you don't have: do what they say with the tools you have.",
+            "description": "Reads the instructions of one of the skills I wrote for you (`skills/` in my Todayd journal): how to do it well. Read a skill's instructions before you first use it in a conversation. They may name tools you don't have: do what they say with the tools you have. One more is Todayd's own: `tour`, the steps for showing me around the app.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "name": { "type": "string", "description": "The skill's name, as your list of my skills gives it." },
+                    "name": { "type": "string", "description": "The skill's name, as your list of my skills gives it, or `tour`." },
                 },
                 "required": ["name"],
             },

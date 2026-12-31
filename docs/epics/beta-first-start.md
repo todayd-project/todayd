@@ -185,6 +185,16 @@ The developer: a job doing a thing at its time is what they like most (their dai
 
 As built: `pod/src/agent/lessons.rs` writes the six jobs (`todayd lesson N of 6: <about>. Read the tour guide (read_skill tour) and teach me its lesson N.`) into `jobs/Jobs.md` when `PUT …/agent` names the agent for the first time, on a pod with one journal whose jobs list doesn't exist yet (a rename, a second journal, or jobs of its own: nothing); the answer carries `lessons: true` and the banner then says "Each morning this week at 8, I'll show you one thing Todayd can do." The lessons' words are the tour guide's "Lessons" section. Tests: `naming_the_agent_on_a_new_pod_gives_its_journal_the_lessons` (pod), the jobs' times (`lessons.rs`), the banner (`src/agent.test.tsx`). Not run with a model.
 
+### The week's plan in the tutorial, and the tutorial in a local journal (2026-12-31, by tests)
+
+The developer: the week's plan (`areas/plan.md`) is new and belongs in the narrative; and a journal with no pod should have the tutorial too.
+
+- **The dialog has six pages**: after "Quick thoughts become what you know" comes "Plan the week": "What's left to do goes on the week's plan: a list for each day, and today's shows on today.", the thread going on ("<name>, put booking the flights on Thursday", "On Thursday's list: book the flights.") and a card of the plan as its page lists it (Any day, Thursday; `plan` in `LogDemo`). A page of its own: the note's page already carries what the app is for.
+- **The tour** says four things (the plan with the day log, notes and reminders), and keeping the week's plan among what the agent does.
+- **Seven lessons, a week of mornings**: the week's plan is lesson 3, between notes and reminders and asking the agent (`LESSONS` in `pod/src/agent/lessons.rs`; the tour guide's "Lessons"). A journal that has its six keeps them.
+- **In a local journal** (`epics/local-agent.md`, LOCAL-22): the same dialog once a program is picked, with no character, credits or lessons; the tour in words of its own (`core/guides/tour-here.md`); no lessons, which are jobs.
+- **The example trip is Kyoto with a day in Nara** again, as first written.
+
 ### The developer's second try (2026-12-01, evening)
 
 On the Fold (the app's data wiped, a new account) and the desktop. Six findings, fixed the same night at their word, by tests:

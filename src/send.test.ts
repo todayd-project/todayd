@@ -390,6 +390,11 @@ describe("A request with no pod", () => {
     expect(button.className).toContain("cm-send-offline");
     button.click();
     expect(opened).toBe(1);
+    // Where an agent program is found on this computer, the way is to it, in its own words.
+    setWayToPod(() => void opened++, "Pick an AI assistant…");
+    const here = await open(find, false);
+    expect(here.dom.querySelector(".cm-send-row")!.textContent).toBe("Just a logPick an AI assistant…");
+    setWayToPod(() => void opened++);
     // Nothing is marked sent: there is no one to answer.
     expect(view.state.doc.toString()).toBe(doc);
     row.querySelector<HTMLButtonElement>(".cm-send-note")!.click();

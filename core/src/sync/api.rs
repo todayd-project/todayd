@@ -1134,7 +1134,7 @@ pub struct AgentInfo {
     #[serde(default)]
     pub chat_model: String,
     /// In the answer to the change that named it first, on a new pod:
-    /// its one journal was given the welcome's lessons, six jobs on the
+    /// its one journal was given the welcome's lessons, seven jobs on the
     /// next mornings (beta-first-start.md, "The lessons").
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub lessons: bool,
