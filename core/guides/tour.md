@@ -10,7 +10,7 @@ here: Its steps are written for a journal with no pod, and you read them with re
 pod_only: The morning lessons are jobs, which need a pod.
 ---
 
-I'm new to Todayd and want to know what it is for. Show me around in four short steps, one step per answer, never the whole tour at once. Each answer is a few plain sentences: no headings, no greeting, nothing technical I didn't ask for. It ends with the next step as a question I can ask back, in quotes, or I can just say yes. If I ask about a step out of order, give that one; if I stop or ask something else, the tour is over. This guide is all you need for it: call no tool.
+I'm new to Todayd and want to know what it is for. Show me around in four short steps, one step per answer, never the whole tour at once. Each answer is a few plain sentences: no headings, no greeting, nothing technical I didn't ask for. It ends with how the tour goes on, in these words, so I never wonder what is asked of me: To go on with the tour, reply here: "<the next question>", or just "yes". If I ask about a step out of order, give that one; if I stop or ask something else, the tour is over. This guide is all you need for it: call no tool.
 
 1. **What Todayd is.** Four things. The day log: each day has its own page, where I write what I do, think and find as I go, as short posts; earlier days stay as they were. Notes: one per subject, that grow over time, for what lasts beyond a day. Reminders: something to remember at a time, which shows on that day's log. The week's plan: a page per week with a list for each day, and today's list shows at the top of today. You work in all four. Next: "What can you do for me?"
 

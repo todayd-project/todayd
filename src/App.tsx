@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { LOCAL_AGENT_CHANGED, LocalAgentOffer } from "./LocalAgent";
+import { LOCAL_AGENT_CHANGED, LocalAgentNudge, LocalAgentOffer } from "./LocalAgent";
+import { setAssistantOffered } from "./emptyday";
 import { shortTitle } from "./daytitle";
 import { Starting } from "./Starting";
 import { createPortal } from "react-dom";
@@ -225,6 +226,8 @@ export default function App() {
   const agentOffer = useRef<LocalAgentOfferInfo | null>(null);
   const offeredFor = useRef<string | null>(null);
   const [offerShown, setOfferShown] = useState<LocalAgentOfferInfo | null>(null);
+  /** The offer was turned down: the row over today that says the agent can be set up, while it is due (`LocalAgentNudge`). */
+  const [agentNudge, setAgentNudge] = useState<LocalAgentOfferInfo | null>(null);
   const tookAgent = useCallback(
     // Not in a local journal with an agent of its own: the pod's agent, which settings' Agent pane tells of, isn't
     // who answers there (found 2026-12-24: after settings was opened, Ask and "writing…" named the pod's agent).
@@ -244,13 +247,20 @@ export default function App() {
             agentOffer.current = null;
             // With none picked, a `//` post is shown the way to a pod again.
             podWay(false);
-            if (agent) return;
+            if (agent) {
+              setAgentNudge(null);
+              setAssistantOffered(false);
+              return;
+            }
             // Or the way to a program found on this computer, which is offered once on today's page.
             void api.localAgentOffer().then(
               (offer) => {
                 if (!current || localAgent.current) return;
                 agentOffer.current = offer;
                 podWay(false);
+                // An empty day's line says how one is asked, and the row over today says one can be set up.
+                setAssistantOffered(offer !== null);
+                setAgentNudge(offer?.nudge ? offer : null);
                 const root = journal?.root ?? null;
                 if (offer && !offer.asked && root && offeredFor.current !== root) {
                   offeredFor.current = root;
@@ -268,6 +278,8 @@ export default function App() {
       return () => {
         current = false;
         localAgent.current = false;
+        setAgentNudge(null);
+        setAssistantOffered(false);
         window.removeEventListener("focus", ask);
         window.removeEventListener(LOCAL_AGENT_CHANGED, ask);
       };
@@ -3769,7 +3781,28 @@ export default function App() {
             {/* Asked once the pod is reached; mounted again for another journal, which may have another pod. */}
             {isToday && podLink.connected && podLink.online && <AgentNameBanner key={journal?.root} onInfo={tookAgent} />}
             {/* A journal with no pod, on a computer with an agent program and none picked: offered on today's page, then the welcome's dialog. */}
-            {isToday && !podLink.connected && offerShown && <LocalAgentOffer key={journal?.root} offer={offerShown} onClose={() => setOfferShown(null)} />}
+            {isToday && !podLink.connected && offerShown && (
+              <LocalAgentOffer
+                key={journal?.root}
+                offer={offerShown}
+                onClose={() => {
+                  setOfferShown(null);
+                  // Turned down or picked: the row over today follows from what is kept now.
+                  window.dispatchEvent(new Event(LOCAL_AGENT_CHANGED));
+                }}
+              />
+            )}
+            {/* The offer turned down: one line over today says the agent is there to set up, until its × (back after a while: Rust's `nudge`). */}
+            {isToday && !podLink.connected && agentNudge && !offerShown && (
+              <LocalAgentNudge
+                offer={agentNudge}
+                onSetUp={() => setOfferShown(agentNudge)}
+                onClose={() => {
+                  setAgentNudge(null);
+                  void api.localAgentNudgeClosed().catch(() => {});
+                }}
+              />
+            )}
             {newDay && (
               <Banner>
                 <span className="flex-1">

@@ -152,6 +152,8 @@ export type LocalAgentOffer = {
   programs: { id: string; title: string; provider: string; found: boolean; sign_in: string }[];
   name: string;
   asked: boolean;
+  /** The offer was turned down and the row over today that says the agent can be set up is due (1, 3, 7, 14 and 30 days after each close, in Rust). */
+  nudge: boolean;
 };
 
 export type Prefs = {
@@ -1528,6 +1530,8 @@ export const api = {
   localAgentOffer: () => invoke<LocalAgentOffer | null>("local_agent_offer"),
   /** "Not now": the offer isn't made by itself again on this computer. */
   localAgentOfferAnswered: () => invoke<void>("local_agent_offer_answered"),
+  /** The × of the row over today: it is back after the next of its waits. */
+  localAgentNudgeClosed: () => invoke<void>("local_agent_nudge_closed"),
   /** What that agent can do in a local journal, and the titles of what needs a pod (the words are Rust's). */
   localAgentAbilities: () => invoke<LocalAbilities>("local_agent_abilities"),
   /** Search by meaning in a local journal, on this computer: the switch and how far its download is (meaning.rs). */

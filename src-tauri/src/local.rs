@@ -57,6 +57,14 @@ const PYTHON: &str = "local_python";
 /// Whether the offer of an agent was answered on this computer, with a
 /// pick or with "Not now": it is made once (`offer`).
 const ASKED: &str = "local_agent_asked";
+/// The row over today that says an agent can be set up, once the offer
+/// was turned down (`nudge_due`): how many times its × was pressed
+/// (`closed`) and the day of the last (`at`, `YYYY-MM-DD`).
+const NUDGE: &str = "local_agent_nudge";
+/// The days after each × at which the row is back, each counted from that
+/// ×; after the last it stays away (the developer, 2026-12-31: "a few
+/// reminders: 1 days later, 3 days, 7 days, 14 days, and 30 days later").
+const NUDGE_WAITS: [i64; 5] = [1, 3, 7, 14, 30];
 /// Its name until I give it one: the one a pod has (`DEFAULT_NAME` in `pod/src/agent/mod.rs`).
 const DEFAULT_NAME: &str = "Ada";
 
@@ -588,11 +596,35 @@ pub struct LocalAgentOffer {
     programs: Vec<ProgramFound>,
     name: String,
     asked: bool,
+    /// The offer was turned down and the row over today is due: it says
+    /// the agent can be set up, and leads to the offer.
+    nudge: bool,
+}
+
+/// Whether the row over today is due on `today`: from the offer being
+/// turned down until its × is pressed, then again `NUDGE_WAITS` days after
+/// each ×, and not after the last of them. However long the app stayed
+/// shut, it comes back once.
+fn nudge_due(dir: &Path, today: chrono::NaiveDate) -> bool {
+    let kept = prefs::value(dir, NUDGE).unwrap_or(Value::Null);
+    let closed = kept.get("closed").and_then(Value::as_u64).unwrap_or(0) as usize;
+    if closed == 0 {
+        return true;
+    }
+    let Some(wait) = NUDGE_WAITS.get(closed - 1) else { return false };
+    // A day that doesn't read: shown, and its × writes a good one.
+    kept.get("at").and_then(Value::as_str).and_then(|at| at.parse::<chrono::NaiveDate>().ok()).is_none_or(|at| today >= at + chrono::Duration::days(*wait))
+}
+
+/// The row's × on `today`: one more of them, and the day.
+fn close_nudge(dir: &Path, today: chrono::NaiveDate) -> Result<()> {
+    let closed = prefs::value(dir, NUDGE).and_then(|kept| kept.get("closed").and_then(Value::as_u64)).unwrap_or(0);
+    prefs::set_value(dir, NUDGE, json!({ "closed": closed + 1, "at": today.to_string() }))
 }
 
 /// The offer to make where `found` says which programs are here: none
 /// while a program is picked, or where none is found.
-fn offer(dir: &Path, found: impl Fn(Program) -> bool) -> Option<LocalAgentOffer> {
+fn offer(dir: &Path, found: impl Fn(Program) -> bool, today: chrono::NaiveDate) -> Option<LocalAgentOffer> {
     if picked(dir).is_some() {
         return None;
     }
@@ -600,15 +632,20 @@ fn offer(dir: &Path, found: impl Fn(Program) -> bool) -> Option<LocalAgentOffer>
     if programs.is_empty() {
         return None;
     }
-    Some(LocalAgentOffer { programs, name: name(dir), asked: prefs::value(dir, ASKED).and_then(|v| v.as_bool()).unwrap_or(false) })
+    let asked = prefs::value(dir, ASKED).and_then(|v| v.as_bool()).unwrap_or(false);
+    Some(LocalAgentOffer { programs, name: name(dir), asked, nudge: asked && nudge_due(dir, today) })
 }
 
 /// Keeps the program picked, or none. Either answers the offer: someone
 /// who turns the agent off in settings knows it is there, and isn't asked
 /// (the developer, 2026-12-31: "when I turned the agent off, it immediately
-/// started the tutorial").
+/// started the tutorial"), nor reminded by the row over today, which is
+/// for someone who turned the offer down and may not know.
 fn keep_pick(dir: &Path, program: Option<Program>) -> Result<()> {
     prefs::set_value(dir, PROGRAM, program.map_or(Value::Null, |program| json!(program.id())))?;
+    if program.is_none() {
+        prefs::set_value(dir, NUDGE, json!({ "closed": NUDGE_WAITS.len() + 1 }))?;
+    }
     prefs::set_value(dir, ASKED, json!(true))
 }
 
@@ -620,7 +657,13 @@ pub fn local_agent_offer(app: AppHandle, state: State<AppState>) -> Result<Optio
     if pod::has_pod(&dir, state.journal()?.root()) {
         return Ok(None);
     }
-    Ok(offer(&dir, |program| local::find(program).is_some()))
+    Ok(offer(&dir, |program| local::find(program).is_some(), Local::now().date_naive()))
+}
+
+/// The × of the row over today: it is back after the next of its waits.
+#[tauri::command(async)]
+pub fn local_agent_nudge_closed(app: AppHandle) -> Result<()> {
+    close_nudge(&config_dir(&app)?, Local::now().date_naive())
 }
 
 /// "Not now": the offer isn't made by itself again on this computer.
@@ -721,12 +764,14 @@ mod tests {
     fn an_agent_is_offered_once_where_a_program_is_found_and_none_is_picked() {
         let dir = tempfile::tempdir().unwrap();
         let dir = dir.path();
+        let today = "2026-12-31".parse().unwrap();
+        let offer = |dir: &Path, found: fn(Program) -> bool| offer(dir, found, today);
         // Nothing found: nothing to offer.
         assert_eq!(offer(dir, |_| false), None);
         // Only those found, in the programs' order, with the name it would have.
         let made = offer(dir, |p| matches!(p, Program::Codex | Program::Claude)).unwrap();
         assert_eq!(made.programs.iter().map(|p| p.id).collect::<Vec<_>>(), ["claude", "codex"]);
-        assert_eq!((made.name.as_str(), made.asked), ("Ada", false));
+        assert_eq!((made.name.as_str(), made.asked, made.nudge), ("Ada", false, false));
         // "Not now" is kept: still there to pick from, and said to be answered.
         prefs::set_value(dir, ASKED, json!(true)).unwrap();
         assert!(offer(dir, |_| true).unwrap().asked);
@@ -741,8 +786,34 @@ mod tests {
         let dir = dir.path();
         keep_pick(dir, Some(Program::Claude)).unwrap();
         keep_pick(dir, None).unwrap();
-        // There to pick from, for a post that asks, and not made by itself.
-        assert!(offer(dir, |_| true).unwrap().asked);
+        // There to pick from, for a post that asks, and not made by itself, nor reminded of over today.
+        let made = offer(dir, |_| true, "2026-12-31".parse().unwrap()).unwrap();
+        assert!(made.asked && !made.nudge);
+    }
+
+    #[test]
+    fn the_row_over_today_is_back_one_three_seven_fourteen_and_thirty_days_after_each_close() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        let day = |n: i64| "2026-12-31".parse::<chrono::NaiveDate>().unwrap() + chrono::Duration::days(n);
+        let due = |n: i64| offer(dir, |_| true, day(n)).unwrap().nudge;
+        // Not while the offer itself is still to be made.
+        assert!(!due(0));
+        // Turned down: the row, until its × is pressed.
+        prefs::set_value(dir, ASKED, json!(true)).unwrap();
+        assert!(due(0) && due(40));
+        // Each × hides it for the next wait, counted from that ×.
+        let mut at = 0;
+        for wait in NUDGE_WAITS {
+            close_nudge(dir, day(at)).unwrap();
+            assert!(!due(at) && !due(at + wait - 1), "{wait} days after day {at}");
+            assert!(due(at + wait) && due(at + wait + 100), "{wait} days after day {at}");
+            // Closed late, a week after it came back: the next wait runs from then.
+            at += wait + 7;
+        }
+        // The last one closed: never again.
+        close_nudge(dir, day(at)).unwrap();
+        assert!(!due(at) && !due(at + 1000));
     }
 
     #[test]

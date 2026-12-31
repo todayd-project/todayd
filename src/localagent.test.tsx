@@ -24,7 +24,7 @@ vi.mock("./api", () => ({
   },
 }));
 
-import { LOCAL_AGENT_CHANGED, LocalAgentOffer, LocalAgentSettings } from "./LocalAgent";
+import { LOCAL_AGENT_CHANGED, LocalAgentNudge, LocalAgentOffer, LocalAgentSettings } from "./LocalAgent";
 
 let root: Root;
 const text = () => document.body.textContent ?? "";
@@ -174,7 +174,7 @@ describe("the offer of an agent in a local journal", () => {
     let changed = 0;
     const heard = () => void changed++;
     window.addEventListener(LOCAL_AGENT_CHANGED, heard);
-    await act(async () => root.render(<LocalAgentOffer offer={{ programs: found, name: "Ada", asked: false }} onClose={() => void closed++} />));
+    await act(async () => root.render(<LocalAgentOffer offer={{ programs: found, name: "Ada", asked: false, nudge: false }} onClose={() => void closed++} />));
     expect(offered()!.textContent).toContain("Todayd found these on this computer. Pick one, and it answers when you ask in your log.");
     const radios = [...document.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
     expect(radios.map((r) => `${r.parentElement!.textContent}${r.checked ? " *" : ""}`)).toEqual(["Claude Code *", "Codex"]);
@@ -200,11 +200,23 @@ describe("the offer of an agent in a local journal", () => {
 
   it("names the one program found without a list, and keeps Not now", async () => {
     let closed = 0;
-    await act(async () => root.render(<LocalAgentOffer offer={{ programs: found.slice(0, 1), name: "Ada", asked: false }} onClose={() => void closed++} />));
+    await act(async () => root.render(<LocalAgentOffer offer={{ programs: found.slice(0, 1), name: "Ada", asked: false, nudge: false }} onClose={() => void closed++} />));
     expect(offered()!.textContent).toContain("Todayd found Claude Code on this computer. It can answer when you ask in your log.");
     expect(document.querySelector('input[type="radio"]')).toBeNull();
     await click("Not now");
     expect(calls).toEqual(["not now"]);
     expect(closed).toBe(1);
+  });
+
+  it("says in a line over today that the programs found can answer, with the way to the offer and a close", async () => {
+    let [setUp, closed] = [0, 0];
+    const row = () => document.querySelector("[data-agent=nudge]")!;
+    await act(async () => root.render(<LocalAgentNudge offer={{ programs: found, name: "Ada", asked: true, nudge: true }} onSetUp={() => void setUp++} onClose={() => void closed++} />));
+    expect(row().querySelector("span")!.textContent).toBe("Claude Code and Codex are on this computer and can answer in your journal.");
+    await click("Set it up");
+    await act(async () => row().querySelector<HTMLButtonElement>('button[aria-label="Not now"]')!.click());
+    expect([setUp, closed]).toEqual([1, 1]);
+    await act(async () => root.render(<LocalAgentNudge offer={{ programs: found.slice(0, 1), name: "Ada", asked: true, nudge: true }} onSetUp={() => {}} onClose={() => {}} />));
+    expect(row().querySelector("span")!.textContent).toBe("Claude Code is on this computer and can answer in your journal.");
   });
 });
