@@ -603,6 +603,15 @@ fn offer(dir: &Path, found: impl Fn(Program) -> bool) -> Option<LocalAgentOffer>
     Some(LocalAgentOffer { programs, name: name(dir), asked: prefs::value(dir, ASKED).and_then(|v| v.as_bool()).unwrap_or(false) })
 }
 
+/// Keeps the program picked, or none. Either answers the offer: someone
+/// who turns the agent off in settings knows it is there, and isn't asked
+/// (the developer, 2026-12-31: "when I turned the agent off, it immediately
+/// started the tutorial").
+fn keep_pick(dir: &Path, program: Option<Program>) -> Result<()> {
+    prefs::set_value(dir, PROGRAM, program.map_or(Value::Null, |program| json!(program.id())))?;
+    prefs::set_value(dir, ASKED, json!(true))
+}
+
 /// The offer for the open journal: nothing for a pod's, whose agent is the
 /// pod's.
 #[tauri::command(async)]
@@ -683,11 +692,7 @@ pub async fn local_agent_set(app: AppHandle, program: Option<String>, name: Opti
         None => None,
         Some(id) => Some(Program::from_id(id).ok_or_else(|| Error::new("invalid", format!("Not an agent program Todayd knows: {id}")))?),
     };
-    prefs::set_value(&dir, PROGRAM, program.map_or(Value::Null, |program| json!(program.id())))?;
-    if program.is_some() {
-        // A pick answers the offer: turned off later, it isn't made again.
-        prefs::set_value(&dir, ASKED, json!(true))?;
-    }
+    keep_pick(&dir, program)?;
     if let Some(name) = name {
         prefs::set_value(&dir, NAME, json!(name.trim()))?;
     }
@@ -728,6 +733,16 @@ mod tests {
         // One picked: no offer.
         prefs::set_value(dir, PROGRAM, json!(Program::Claude.id())).unwrap();
         assert_eq!(offer(dir, |_| true), None);
+    }
+
+    #[test]
+    fn turning_the_agent_off_in_settings_answers_the_offer() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        keep_pick(dir, Some(Program::Claude)).unwrap();
+        keep_pick(dir, None).unwrap();
+        // There to pick from, for a post that asks, and not made by itself.
+        assert!(offer(dir, |_| true).unwrap().asked);
     }
 
     #[test]

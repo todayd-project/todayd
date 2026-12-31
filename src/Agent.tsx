@@ -338,13 +338,13 @@ function LogDemo({ posts, label, playing }: { posts: DemoPost[]; label: string; 
     return () => window.clearTimeout(next);
   }, [at, typed, posts, still, playing]);
   return (
-    <div className="mt-1 rounded border border-line bg-bg p-3 text-sm" data-agent="demo" aria-label={label}>
+    <div className="mt-1 rounded border border-line bg-bg p-3 text-sm lg:p-4 lg:text-base" data-agent="demo" aria-label={label}>
       <div aria-hidden className="flex flex-col gap-2">
         {posts.map((post, i) => {
           if (i > at) return null;
           if (post.earlier) {
             return (
-              <p key={i} className="truncate text-xs text-muted">
+              <p key={i} className="truncate text-xs lg:text-sm text-muted">
                 <span className="font-semibold">{post.time}</span> {post.text} …
               </p>
             );
@@ -354,7 +354,7 @@ function LogDemo({ posts, label, playing }: { posts: DemoPost[]; label: string; 
               <div key={i} className="rounded border border-line bg-panel p-2.5" data-demo="note">
                 <p className="mb-1 flex items-baseline gap-2">
                   <span className="font-semibold">{post.note.title}</span>
-                  <span className="text-xs text-muted">a note</span>
+                  <span className="text-xs lg:text-sm text-muted">a note</span>
                 </p>
                 {/* What each line is about, then what the posts said of it: drawn plain, the log's marks left to the log. */}
                 {post.note.lines.map(([about, said]) => (
@@ -370,11 +370,11 @@ function LogDemo({ posts, label, playing }: { posts: DemoPost[]; label: string; 
               <div key={i} className="rounded border border-line bg-panel p-2.5" data-demo="plan">
                 <p className="mb-1 flex items-baseline gap-2">
                   <span className="font-semibold">This week</span>
-                  <span className="text-xs text-muted">the plan</span>
+                  <span className="text-xs lg:text-sm text-muted">the plan</span>
                 </p>
                 {post.plan.map(([list, rows]) => (
                   <div key={list} className="pt-1">
-                    <p className="text-xs font-semibold text-muted">{list}</p>
+                    <p className="text-xs lg:text-sm font-semibold text-muted">{list}</p>
                     {rows.map((row) => (
                       <p key={row} className="flex items-center gap-2">
                         <span className="inline-block h-3 w-3 shrink-0 rounded-sm border border-muted" />
@@ -390,7 +390,7 @@ function LogDemo({ posts, label, playing }: { posts: DemoPost[]; label: string; 
           const head = (
             <p>
               {post.agent && <span className="mr-1.5 font-semibold text-link">{post.agent}</span>}
-              <span className="text-xs font-semibold text-accent">{post.time}</span>
+              <span className="text-xs lg:text-sm font-semibold text-accent">{post.time}</span>
             </p>
           );
           const body = (
@@ -448,9 +448,9 @@ export function MeetDialog({
   const pages = [
     // The basics first (the developer, 2026-12-01): writing, with the little markdown the log uses, then threads.
     <>
-      <h2 className="text-lg font-semibold">Write as you go</h2>
+      <h2 className="text-lg font-semibold lg:text-2xl">Write as you go</h2>
       <p>Jot thoughts down as they come. Each one gets its time.</p>
-      <p className="text-xs text-muted">
+      <p className="text-xs lg:text-sm text-muted">
         Plain text, with two marks: <span className="font-mono">**bold**</span> and <span className="font-mono">- </span>for a list.
       </p>
       <LogDemo
@@ -460,7 +460,7 @@ export function MeetDialog({
       />
     </>,
     <>
-      <h2 className="text-lg font-semibold">Add to it later</h2>
+      <h2 className="text-lg font-semibold lg:text-2xl">Add to it later</h2>
       <p>Come back to a thought any time: Reply… adds to it, right under it.</p>
       <LogDemo
         playing={page === 1}
@@ -472,7 +472,7 @@ export function MeetDialog({
       />
     </>,
     <>
-      <h2 className="text-lg font-semibold">Meet {name}</h2>
+      <h2 className="text-lg font-semibold lg:text-2xl">Meet {name}</h2>
       {character && <p className="text-muted">{character}</p>}
       <p data-agent="how">
         Start a post with <span className="font-semibold">{called}</span> or <span className="font-mono">//</span> to ask {name}.
@@ -493,7 +493,7 @@ export function MeetDialog({
     // What the app is for (the developer, 2026-12-01: "An agent that turns quick bursts of thought into a living
     // knowledge base"): the story's end is the thread become a note.
     <>
-      <h2 className="text-lg font-semibold">Quick thoughts become what you know</h2>
+      <h2 className="text-lg font-semibold lg:text-2xl">Quick thoughts become what you know</h2>
       <p data-agent="idea">
         {name} turns bursts like these into notes: a knowledge base of your own, that grows as you write.
       </p>
@@ -510,7 +510,7 @@ export function MeetDialog({
     </>,
     // What is left to do (2026-12-31): the week's plan, asked for in the same thread and shown as its page lists it.
     <>
-      <h2 className="text-lg font-semibold">Plan the week</h2>
+      <h2 className="text-lg font-semibold lg:text-2xl">Plan the week</h2>
       <p data-agent="plan">What's left to do goes on the week's plan: a list for each day, and today's shows on today.</p>
       <LogDemo
         playing={page === 4}
@@ -524,7 +524,7 @@ export function MeetDialog({
       />
     </>,
     <>
-      <h2 className="text-lg font-semibold">To start</h2>
+      <h2 className="text-lg font-semibold lg:text-2xl">To start</h2>
       <div className="flex flex-col gap-2" data-agent="start">
         {credit && <p>{credit}</p>}
         {lessons && <p>Each morning this week at 8, {name} shows you one thing Todayd can do.</p>}
@@ -551,26 +551,27 @@ export function MeetDialog({
   }, [page]);
   return (
     <Modal onCancel={onClose} className="items-center p-6 max-sm:p-3">
-      <div role="dialog" aria-label={`Meet ${name}`} className="w-full max-w-sm overflow-hidden rounded-lg border border-line bg-panel" data-agent="name">
+      {/* In a wide window it is wider, its text larger (the developer, 2026-12-31: at a phone's size it was lost in a wide desktop window; that size fits a phone and a window half the screen). */}
+      <div role="dialog" aria-label={`Meet ${name}`} className="w-full max-w-sm overflow-hidden rounded-lg border border-line bg-panel lg:max-w-2xl lg:text-lg" data-agent="name">
         {/* The pages side by side, the track moved by one page's width: a slide, with no library. */}
         {/* Never taller than the screen: on a small phone the tallest page scrolls inside, the buttons staying in view. */}
         <div className="max-h-[calc(100dvh-7rem)] overflow-x-hidden overflow-y-auto transition-[height] duration-300 ease-out" style={height ? { height } : undefined}>
           <div className="flex items-start transition-transform duration-300 ease-out" style={{ transform: `translateX(-${page * 100}%)` }}>
             {pages.map((content, i) => (
-              <div key={i} ref={i === page ? shownPage : undefined} className="flex w-full shrink-0 flex-col gap-3 p-5" aria-hidden={i !== page} inert={i !== page}>
+              <div key={i} ref={i === page ? shownPage : undefined} className="flex w-full shrink-0 flex-col gap-3 p-5 lg:gap-4 lg:p-8" aria-hidden={i !== page} inert={i !== page}>
                 {content}
               </div>
             ))}
           </div>
         </div>
-        <div className="flex items-center gap-3 border-t border-line px-5 py-3">
+        <div className="flex items-center gap-3 border-t border-line px-5 py-3 lg:px-8 lg:text-base">
           <div className="flex gap-1.5" aria-label={`Page ${page + 1} of ${pages.length}`}>
             {pages.map((_, i) => (
               <span key={i} className={`h-1.5 w-1.5 rounded-full ${i === page ? "bg-accent" : "bg-line"}`} />
             ))}
           </div>
           {page > 0 && (
-            <button className="ml-auto text-xs text-muted hover:text-fg" onClick={() => setPage(page - 1)}>
+            <button className="ml-auto text-xs text-muted hover:text-fg lg:text-sm" onClick={() => setPage(page - 1)}>
               Back
             </button>
           )}

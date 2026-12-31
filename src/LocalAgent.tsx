@@ -178,8 +178,8 @@ export function LocalAgentOffer({ offer, onClose }: { offer: Offer; onClose: () 
   if (met) return <MeetDialog name={met} character="" credit="" lessons={false} onClose={onClose} />;
   return (
     <Modal onCancel={onClose} className="items-center p-6 max-sm:p-3">
-      <div role="dialog" aria-label="An agent for your journal" className="flex w-full max-w-sm flex-col gap-3 rounded-lg border border-line bg-panel p-5" data-agent="offer">
-        <h2 className="text-lg font-semibold">An agent for your journal</h2>
+      <div role="dialog" aria-label="An agent for your journal" className="flex w-full max-w-sm flex-col gap-3 rounded-lg border border-line bg-panel p-5 lg:max-w-md lg:gap-4 lg:p-7" data-agent="offer">
+        <h2 className="text-lg font-semibold lg:text-xl">An agent for your journal</h2>
         {one ? (
           <p>Todayd found {program.title} on this computer. It can answer when you ask in your log.</p>
         ) : (
