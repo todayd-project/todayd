@@ -212,11 +212,11 @@ describe("the offer of an agent in a local journal", () => {
     let [setUp, closed] = [0, 0];
     const row = () => document.querySelector("[data-agent=nudge]")!;
     await act(async () => root.render(<LocalAgentNudge offer={{ programs: found, name: "Ada", asked: true, nudge: true }} onSetUp={() => void setUp++} onClose={() => void closed++} />));
-    expect(row().querySelector("span")!.textContent).toBe("Claude Code and Codex are on this computer and can answer in your journal.");
+    expect(row().querySelector("span")!.textContent).toBe("Claude Code or Codex can answer you here.");
     await click("Set it up");
     await act(async () => row().querySelector<HTMLButtonElement>('button[aria-label="Not now"]')!.click());
     expect([setUp, closed]).toEqual([1, 1]);
     await act(async () => root.render(<LocalAgentNudge offer={{ programs: found.slice(0, 1), name: "Ada", asked: true, nudge: true }} onSetUp={() => {}} onClose={() => {}} />));
-    expect(row().querySelector("span")!.textContent).toBe("Claude Code is on this computer and can answer in your journal.");
+    expect(row().querySelector("span")!.textContent).toBe("Claude Code can answer you here.");
   });
 });

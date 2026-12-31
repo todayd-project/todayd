@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Sparkles, X } from "lucide-react";
 import { api, type LocalAgentOffer as Offer, type LocalAgentSettings as Info } from "./api";
 import { MeetDialog, TriggersField } from "./Agent";
 import { Modal } from "./dialog";
@@ -216,9 +217,9 @@ export function LocalAgentOffer({ offer, onClose }: { offer: Offer; onClose: () 
   );
 }
 
-/** The programs' names as a sentence's subject: "Claude Code", "Claude Code and Codex", "Claude Code, Codex and Devin". */
+/** The programs' names as one of them to pick: "Claude Code", "Claude Code or Codex", "Claude Code, Codex or Devin". */
 function named(titles: string[]): string {
-  return titles.length < 2 ? titles.join("") : `${titles.slice(0, -1).join(", ")} and ${titles[titles.length - 1]}`;
+  return titles.length < 2 ? titles.join("") : `${titles.slice(0, -1).join(", ")} or ${titles[titles.length - 1]}`;
 }
 
 /**
@@ -226,19 +227,21 @@ function named(titles: string[]): string {
  * knowing the app can do this isn't): the programs found on this computer can answer in the journal, with the way
  * to the offer. Its × takes it away for a while: when it is back is Rust's (`nudge` in the offer; 1, 3, 7, 14 and
  * 30 days after each ×, then never).
+ *
+ * A quiet line in the text's column, under the day's title: no bar (the developer, 2026-12-31, of a bar across
+ * the page with its button at the far edge: "too ugly"). Its two controls follow its words.
  */
 export function LocalAgentNudge({ offer, onSetUp, onClose }: { offer: Offer; onSetUp: () => void; onClose: () => void }) {
   const titles = offer.programs.map((p) => p.title);
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-2 border-y border-line bg-panel px-4 py-2 text-muted" data-agent="nudge">
-      <span className="flex-1">
-        {named(titles)} {titles.length > 1 ? "are" : "is"} on this computer and can answer in your journal.
-      </span>
-      <button className="rounded border border-line px-2 py-0.5 text-fg hover:bg-bg" onClick={onSetUp}>
+    <div className="mx-auto flex w-full max-w-(--page-width) shrink-0 flex-wrap items-center gap-x-2 pr-(--page-gutter-text) pb-2 pl-(--page-gutter) text-sm text-muted max-sm:px-4" data-agent="nudge">
+      <Sparkles size={14} className="shrink-0 text-link" aria-hidden />
+      <span>{named(titles)} can answer you here.</span>
+      <button className="text-link hover:underline" onClick={onSetUp}>
         Set it up
       </button>
-      <button className="px-1 text-muted hover:text-fg" aria-label="Not now" title="Not now" onClick={onClose}>
-        ×
+      <button className="rounded p-0.5 text-muted hover:bg-hover hover:text-fg" aria-label="Not now" title="Not now" onClick={onClose}>
+        <X size={13} />
       </button>
     </div>
   );
