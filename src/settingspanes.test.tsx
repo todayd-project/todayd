@@ -111,6 +111,8 @@ afterEach(() => {
 
 const aPod = { address: "https://pod.example", name: "pod.example", device: "desk", private: false, insecure: false, journals: 1 };
 const headings = () => [...document.querySelectorAll("[data-pane-group]")].map((p) => p.textContent);
+/** The half of the groups' switch that is chosen. */
+const chosen = () => [...document.querySelectorAll("[data-pane-group][aria-pressed=true]")].map((p) => p.textContent);
 
 describe("settings' sections", () => {
   // First: no section has been picked yet in this window (`lastPane`).
@@ -139,27 +141,29 @@ describe("settings' sections", () => {
     expect(headings()).toEqual([]);
   });
 
-  it("show one group's with both, flat, and the other as a row under Appearance that leads to it", async () => {
+  it("show one group's with both, flat, under a switch of two halves that says which and leads to the other", async () => {
     phone = false;
     has = { known: [local("Garden log", true), podded("My Journal")], device: aPod };
     await open();
-    const caption = () => document.querySelector("[data-pane-caption]")?.textContent ?? null;
-    // The open journal's group, with no heading over it; the other is one row, last.
+    // The open journal's group; the switch is first in the list, over the sections.
     expect(tabs()).toEqual(["Journals", "Day", "Agent", "Tools", "Appearance"]);
-    expect(headings()).toEqual(["The pod"]);
-    expect(caption()).toBeNull();
-    expect(document.querySelector('nav[aria-label="Sections"]')!.lastElementChild!.textContent).toBe("The pod");
+    expect(headings()).toEqual(["This computer", "The pod"]);
+    expect(chosen()).toEqual(["This computer"]);
+    expect(document.querySelector('nav[aria-label="Sections"]')!.firstElementChild!.hasAttribute("data-pane-groups")).toBe(true);
+    expect(document.querySelector('nav[aria-label="Sections"]')!.lastElementChild!.textContent).toBe("Appearance");
     const heading = (name: string) => [...document.querySelectorAll<HTMLElement>("[data-pane-group]")].find((b) => b.textContent === name)!;
     await act(async () => heading("The pod").click());
-    // The other group's, which says whose it is, and the way back.
     expect(tabs()).toEqual(["Pod", "Journals", "Day", "Agent", "Tools", "Appearance"]);
     expect(shown()).toEqual(["pod"]);
-    expect(caption()).toBe("The pod");
-    expect(headings()).toEqual(["This computer"]);
+    expect(chosen()).toEqual(["The pod"]);
+    // The chosen half again leaves the section as it is.
+    await pick("Agent");
+    await act(async () => heading("The pod").click());
+    expect(shown()).toEqual(["pod-agent"]);
     // Appearance leaves the group that was shown as it is.
     await pick("Appearance");
     expect(tabs()).toEqual(["Pod", "Journals", "Day", "Agent", "Tools", "Appearance"]);
-    expect(headings()).toEqual(["This computer"]);
+    expect(chosen()).toEqual(["The pod"]);
   });
 
   it("comes back to the section last shown for the same journal, and with another open starts in that one's group", async () => {
@@ -180,7 +184,7 @@ describe("settings' sections", () => {
     has = { known: [local("Garden log", true), podded("My Journal")], device: aPod };
     await open({ root: "/j/Garden log" });
     expect(shown()).toEqual(["journals"]);
-    expect(document.querySelector("[data-pane-caption]")).toBeNull();
+    expect(chosen()).toEqual(["This computer"]);
   });
 
   it("shows the app's version and its update on a computer, not on a phone: a phone's app isn't updated from here", async () => {
@@ -218,9 +222,9 @@ describe("settings' sections", () => {
     await open();
     const connect = [...document.querySelectorAll('[data-pane="journals"] button')].find((b) => b.textContent === "Connect to a pod…") as HTMLElement;
     await act(async () => connect.click());
-    // The pod's group is the open one now, this computer's its name alone.
+    // The pod's group is the open one now.
     expect(tabs()).toEqual(["Pod", "Appearance"]);
-    expect(headings()).toEqual(["This computer"]);
+    expect(chosen()).toEqual(["The pod"]);
     expect(shown()).toContain("pod");
   });
 
