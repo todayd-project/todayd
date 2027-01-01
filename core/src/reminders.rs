@@ -518,7 +518,7 @@ pub fn clock(t: NaiveDateTime, twelve: bool) -> String {
 }
 
 /// A time in words, from `now`: `Today 18:00`, `Tomorrow 9:00`,
-/// `Yesterday 9:00`, `Mon 9 Nov 9:00`, with the year when not this one;
+/// `Yesterday 9:00`, `Mon 9 Nov 9:00`, with the year where the date alone could be another year's (`journal::says_year`);
 /// the time on the 12-hour clock with `twelve` (`clock`).
 pub fn label(t: NaiveDateTime, now: NaiveDateTime, twelve: bool) -> String {
     use chrono::Datelike;
@@ -527,8 +527,8 @@ pub fn label(t: NaiveDateTime, now: NaiveDateTime, twelve: bool) -> String {
         0 => format!("Today {time}"),
         1 => format!("Tomorrow {time}"),
         -1 => format!("Yesterday {time}"),
-        _ if t.year() == now.year() => format!("{} {time}", t.format("%a %-d %b")),
-        _ => format!("{} {time}", t.format("%a %-d %b %Y")),
+        _ if crate::journal::says_year(t.date(), now.date()) => format!("{} {time}", t.format("%a %-d %b %Y")),
+        _ => format!("{} {time}", t.format("%a %-d %b")),
     }
 }
 
@@ -946,6 +946,9 @@ mod tests {
         assert_eq!(clock(at("2026-11-06 09:00"), true), "9:00 am");
         assert_eq!(clock(at("2026-11-06 09:00"), false), "9:00");
         assert_eq!(label(at("2026-11-07 17:00"), at("2026-11-06 12:00"), true), "Tomorrow 5:00 pm");
+        // The year only where the date alone could be another year's: next year and more than half a year away.
+        assert_eq!(label(at("2027-01-04 09:00"), at("2026-11-06 12:00"), false), "Mon 4 Jan 9:00");
+        assert_eq!(label(at("2027-07-01 09:00"), at("2026-11-06 12:00"), false), "Thu 1 Jul 2027 9:00");
         // Only the words: the file keeps the 24-hour time.
         let row = &rows("- [ ] 2026-11-06 18:00 tonight\n", at("2026-11-06 12:00"), true)[0];
         assert_eq!((row.label.as_str(), row.when.as_deref()), ("Today 6:00 pm", Some("2026-11-06 18:00")));
@@ -963,7 +966,7 @@ mod tests {
                 ("overdue", "Today 9:00", "late"),
                 ("today", "Today 18:00", "tonight"),
                 ("tomorrow", "Tomorrow 9:00", "tomorrow"),
-                ("later", "Mon 4 Jan 2027 9:00", "next year"),
+                ("later", "Mon 4 Jan 9:00", "next year"),
                 ("no_time", "", "someday"),
                 ("done", "Sun 1 Nov 9:00", "done"),
             ]

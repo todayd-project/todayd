@@ -20,6 +20,7 @@ import { type Command, Decoration, type DecorationSet, EditorView, ViewPlugin, t
 import { isPhone } from "./device";
 import { keysHere } from "./keys";
 import { ask } from "./dialog";
+import { saysYear } from "./daytitle";
 import { locale, t, tc } from "./i18n";
 import { answerSources, sourcesEnding, sourcesOpen, toggleSources } from "./answersources";
 import { clockFacet, clockTime } from "./clock";
@@ -1865,7 +1866,7 @@ export function sinceText(stamp: string, now = new Date()): string {
   if (minutes < 60) return t("{n}m ago", { n: minutes });
   if (minutes < 24 * 60) return t("{n}h ago", { n: Math.floor(minutes / 60) });
   if (minutes < 7 * 24 * 60) return t("{n}d ago", { n: Math.floor(minutes / (24 * 60)) });
-  return then.toLocaleDateString(locale(), { month: "short", day: "numeric", ...(y === now.getFullYear() ? {} : { year: "numeric" }) });
+  return then.toLocaleDateString(locale(), { month: "short", day: "numeric", ...(saysYear(then, now) ? { year: "numeric" } : {}) });
 }
 
 /**

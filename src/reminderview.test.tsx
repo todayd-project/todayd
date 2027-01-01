@@ -8,6 +8,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReminderRow } from "./api";
+import { saysYear } from "./daytitle";
 
 const row = (text: string, group: ReminderRow["group"], label: string, more: Partial<ReminderRow> = {}): ReminderRow => ({
   line: `- [${group === "done" ? "x" : " "}] 2026-11-07 09:00 ${text}`,
@@ -145,8 +146,8 @@ describe("the Reminders view", () => {
     // (Calendar.tsx, ClockFace.tsx), not the webview's fields.
     const date = host.querySelector<HTMLButtonElement>('button[aria-label="Date"]')!;
     const time = () => host.querySelector<HTMLButtonElement>('button[aria-label="Time"]')!;
-    // A day of another year than this one is said with its year.
-    const day = new Date().getFullYear() === 2026 ? "Wed 25 Nov" : "Wed 25 Nov 2026";
+    // A day of another year than this one, more than half a year away, is said with its year (`saysYear`).
+    const day = saysYear(new Date(2026, 10, 25), new Date()) ? "Wed 25 Nov 2026" : "Wed 25 Nov";
     expect([date.textContent, time().textContent]).toEqual([day, "15:00"]);
     // The clock, as the phone's: 3 lit with PM, an hour turning it to the minutes, a minute closing it.
     await act(async () => time().click());

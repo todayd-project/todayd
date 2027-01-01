@@ -161,16 +161,29 @@ fn day_of(now: NaiveDateTime, day_start: u32) -> NaiveDate {
     }
 }
 
-/// Header text for a day, e.g. `Tuesday, October 13`; with its year when that isn't `today`'s, and the month short to leave it room: `Monday, Oct 13, 2025`.
+/// A day more than this far from today, in another year, says its year (`says_year`).
+const YEAR_SAID_AFTER_DAYS: i64 = 183;
+
+/// Whether `day` is said with its year, seen on `today`: only where the date alone could be another year's, in a year that isn't today's
+/// and more than half a year away. The rule of every date the app words: a day's title, a reminder's time, and the page's own
+/// (`saysYear` in `src/daytitle.ts`, the same rule).
+pub fn says_year(day: NaiveDate, today: NaiveDate) -> bool {
+    day.year() != today.year() && (day - today).num_days().abs() > YEAR_SAID_AFTER_DAYS
+}
+
+/// Header text for a day, e.g. `Tuesday, October 13`; with its year, and the month short to leave it room (`Monday, Oct 13, 2025`), only
+/// where the date alone could be another year's (`says_year`). The days around New Year
+/// go without (the developer, 2027-01-01: the year on yesterday's title, December 31, was unnecessary).
 /// In Korean (`language` is "ko", as `locale::t` takes it) `10월 13일 화요일` and `2025년 10월 13일 월요일`; any other language reads as English.
 pub fn day_title(date: &str, today: &str, language: &str) -> Result<String> {
     let day = parse_date(date)?;
+    let says_year = says_year(day, parse_date(today)?);
     if language == "ko" {
         let weekday = ["월", "화", "수", "목", "금", "토", "일"][day.weekday().num_days_from_monday() as usize];
-        let year = if day.year() == parse_date(today)?.year() { String::new() } else { format!("{}년 ", day.year()) };
+        let year = if says_year { format!("{}년 ", day.year()) } else { String::new() };
         return Ok(format!("{year}{}월 {}일 {weekday}요일", day.month(), day.day()));
     }
-    let format = if day.year() == parse_date(today)?.year() { "%A, %B %-d" } else { "%A, %b %-d, %Y" };
+    let format = if says_year { "%A, %b %-d, %Y" } else { "%A, %B %-d" };
     Ok(day.format(format).to_string())
 }
 
@@ -1966,13 +1979,19 @@ mod tests {
         }
         assert_eq!(day_title("2026-10-13", "2026-10-14", "en").unwrap(), "Tuesday, October 13");
         assert_eq!(day_title("2026-10-03", "2026-10-14", "en").unwrap(), "Saturday, October 3");
-        // Another year's day says which, the day before New Year's too.
-        assert_eq!(day_title("2025-12-31", "2026-01-01", "en").unwrap(), "Wednesday, Dec 31, 2025");
-        assert_eq!(day_title("2027-01-01", "2026-12-31", "en").unwrap(), "Friday, Jan 1, 2027");
+        // Another year's day says which only when it is more than half a year away: not the days around New Year.
+        assert_eq!(day_title("2025-12-31", "2026-01-01", "en").unwrap(), "Wednesday, December 31");
+        assert_eq!(day_title("2027-01-01", "2026-12-31", "en").unwrap(), "Friday, January 1");
+        assert_eq!(day_title("2026-08-15", "2027-01-01", "en").unwrap(), "Saturday, August 15");
+        assert_eq!(day_title("2026-06-15", "2027-01-01", "en").unwrap(), "Monday, Jun 15, 2026");
+        assert_eq!(day_title("2025-10-13", "2026-10-14", "en").unwrap(), "Monday, Oct 13, 2025");
+        // This year's day never does, however far.
+        assert_eq!(day_title("2026-01-02", "2026-12-30", "en").unwrap(), "Friday, January 2");
         // In Korean the date comes first and the weekday last; a language with no wording of its own reads as English.
         assert_eq!(day_title("2026-10-13", "2026-10-14", "ko").unwrap(), "10월 13일 화요일");
         assert_eq!(day_title("2027-01-03", "2027-01-01", "ko").unwrap(), "1월 3일 일요일");
-        assert_eq!(day_title("2025-12-31", "2026-01-01", "ko").unwrap(), "2025년 12월 31일 수요일");
+        assert_eq!(day_title("2025-12-31", "2026-01-01", "ko").unwrap(), "12월 31일 수요일");
+        assert_eq!(day_title("2025-06-15", "2026-01-01", "ko").unwrap(), "2025년 6월 15일 일요일");
         assert_eq!(day_title("2026-10-13", "2026-10-14", "system").unwrap(), "Tuesday, October 13");
     }
 

@@ -9,6 +9,7 @@
 
 import { useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { saysYear } from "./daytitle";
 import { currentLanguage, locale, t } from "./i18n";
 
 const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"];
@@ -24,14 +25,14 @@ export function parseDay(day: string): Date | null {
   return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12) : null;
 }
 
-/** A day in the app's words, "Sun 22 Nov", with its year when it isn't this year's. */
+/** A day in the app's words, "Sun 22 Nov", with its year where the date alone could be another year's (`saysYear`). */
 export function dayWords(day: string, now = new Date()): string {
   const d = parseDay(day);
   if (!d) return t("Pick a day");
   // Korean has its own order, "11월 22일 (일)", the year first.
-  if (currentLanguage() === "ko") return d.toLocaleDateString(locale(), { ...(d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }), month: "short", day: "numeric", weekday: "short" });
+  if (currentLanguage() === "ko") return d.toLocaleDateString(locale(), { ...(saysYear(d, now) ? { year: "numeric" } : {}), month: "short", day: "numeric", weekday: "short" });
   const words = `${d.toLocaleDateString("en-GB", { weekday: "short" })} ${d.getDate()} ${d.toLocaleDateString("en-GB", { month: "short" })}`;
-  return d.getFullYear() === now.getFullYear() ? words : `${words} ${d.getFullYear()}`;
+  return saysYear(d, now) ? `${words} ${d.getFullYear()}` : words;
 }
 
 /** The weeks of `month`'s grid, Sunday first: each day, or `null` for a blank before the 1st or after the last. */

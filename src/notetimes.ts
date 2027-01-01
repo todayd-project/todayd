@@ -1,5 +1,6 @@
 import { type Extension, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType } from "@codemirror/view";
+import { saysYear } from "./daytitle";
 import { currentLanguage, locale, t } from "./i18n";
 
 /**
@@ -22,14 +23,16 @@ export function noteTimes(created: string | null | undefined, updated: string | 
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/** `3 Nov`, or `3 Nov 2025` in another year than today's. */
+/** `3 Nov`, or `3 Nov 2025` where the date alone could be another year's (`saysYear`). */
 function onDay(day: string, today: string): string {
   const [y, m, d] = day.split("-").map(Number);
   if (!y || !m || !d) return day;
+  const [ty, tm, td] = today.split("-").map(Number);
+  const year = saysYear(new Date(y, m - 1, d), new Date(ty, tm - 1, td));
   // Korean's own order: "11월 3일", "2025년 11월 3일".
-  if (currentLanguage() === "ko") return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(locale(), { ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }), month: "long", day: "numeric", timeZone: "UTC" });
+  if (currentLanguage() === "ko") return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(locale(), { ...(year ? { year: "numeric" } : {}), month: "long", day: "numeric", timeZone: "UTC" });
   const words = `${d} ${MONTHS[m - 1]}`;
-  return day.slice(0, 4) === today.slice(0, 4) ? words : `${words} ${y}`;
+  return year ? `${words} ${y}` : words;
 }
 
 /** Days from `day` to `today`, by the calendar (no time zone or clock change in it). */

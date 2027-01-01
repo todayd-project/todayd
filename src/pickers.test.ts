@@ -12,10 +12,12 @@ describe("the calendar", () => {
     expect(monthGrid(2027, 1)[0].slice(0, 2)).toEqual([null, "2027-02-01"]);
   });
 
-  it("words a day as the list does, with a year only when it isn't this one", () => {
+  it("words a day as the list does, with a year only where the date alone could be another year's", () => {
     const now = new Date(2026, 10, 21);
     expect(dayWords("2026-11-22", now)).toBe("Sun 22 Nov");
-    expect(dayWords("2027-04-01", now)).toBe("Thu 1 Apr 2027");
+    // Another year's, but near: no year. More than half a year away: its year.
+    expect(dayWords("2027-04-01", now)).toBe("Thu 1 Apr");
+    expect(dayWords("2027-07-01", now)).toBe("Thu 1 Jul 2027");
   });
 });
 
