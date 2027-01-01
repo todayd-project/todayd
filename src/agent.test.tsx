@@ -381,13 +381,10 @@ describe("the agent in settings", () => {
     const fold = document.querySelector<HTMLButtonElement>('[data-fold="agent-advanced"] > button')!;
     expect(fold.textContent).toBe("AdvancedKeys · Models");
     expect(fold.getAttribute("aria-expanded")).toBe("false");
-    // In it, all of them Todayd's, the keys are one row: Change… shows a row for each.
-    expect(fold.parentElement!.querySelector("[data-key]")).toBeNull();
-    expect(fold.parentElement!.querySelector("[data-agent=keys]")!.textContent).toBe("KeysTodayd'sChange…");
+    expect(fold.parentElement!.querySelector("[data-key=anthropic]")).not.toBeNull();
+    expect(fold.parentElement!.querySelector("[aria-label='Reasoning model']")).not.toBeNull();
     await act(async () => fold.click());
     expect(fold.getAttribute("aria-expanded")).toBe("true");
-    await act(async () => fold.parentElement!.querySelector<HTMLButtonElement>("[data-agent=keys] button")!.click());
-    expect(document.querySelector("[data-agent=keys]")).toBeNull();
     // A row for Anthropic and one for Brave, the web's search, both Todayd's.
     const checked = (provider: string) => document.querySelector(`[data-key=${provider}] [aria-checked=true]`)?.textContent;
     expect([checked("anthropic"), checked("brave"), checked("x")]).toEqual(["Todayd's", "Todayd's", "Todayd's"]);
@@ -426,40 +423,6 @@ describe("the agent in settings", () => {
     expect(calls.slice(-2)).toEqual([`change {"key_sources":{"x":"own"}}`, `change {"x_key":"x-bearer-secret"}`]);
     expect(document.querySelector("[data-key=x]")!.textContent).toContain("Saved on the pod");
     expect(document.body.innerHTML).not.toContain("x-bearer-secret");
-  });
-
-  it("says the models in one row while all are Recommended on Todayd's keys, and shows the pickers on Change…", async () => {
-    pod = {
-      ...unnamed,
-      named: true,
-      has_key: true,
-      offers_todayds: true,
-      in_credits: true,
-      keys: [{ provider: "google", name: "Google", has_key: false, todayds: true }],
-      model: "recommended",
-      chat_model: "recommended",
-      decision_model: "recommended",
-      models: [{ id: "recommended", label: "Recommended: Gemini Helium (about 0.6 credits an answer)" }, { id: "claude-haiku-5-5", label: "Claude Haiku 5.5 (under 0.1 credit an answer)" }],
-      chat_models: [{ id: "recommended", label: "Recommended: Claude Haiku 5.5 (under 0.1 credit an answer)" }],
-      decision_models: [{ id: "recommended", label: "Recommended: Gemini Decision 2 (under 0.1 credit a decision)" }],
-      decision_required: true,
-    };
-    await render(<AgentSettings />);
-    const row = () => document.querySelector("[data-agent=models]");
-    expect(row()!.textContent).toBe("ModelsRecommendedChange…");
-    expect(document.querySelector("[aria-label='Reasoning model']")).toBeNull();
-    expect(text()).not.toContain("Judges whether what you ask needs a tool");
-    await act(async () => row()!.querySelector("button")!.click());
-    expect(row()).toBeNull();
-    expect(document.querySelector("select[aria-label='Reasoning model']")).not.toBeNull();
-    expect(document.querySelector("[aria-label='Decision model']")!.textContent).toContain("Gemini Decision 2");
-    // A model I picked myself keeps the pickers in view from the start.
-    act(() => root.unmount());
-    root = createRoot(document.body.appendChild(document.createElement("div")));
-    pod = { ...pod, model: "claude-haiku-5-5" };
-    await render(<AgentSettings />);
-    expect(row()).toBeNull();
-    expect(document.querySelector("select[aria-label='Reasoning model']")).not.toBeNull();
   });
 
   it("shows the balance in a row of its own above the keys and the models, warning when few are left and at none", async () => {

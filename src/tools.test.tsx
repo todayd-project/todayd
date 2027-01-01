@@ -121,6 +121,16 @@ describe("settings' Tools section", () => {
     expect(calls).toEqual([`change {"skills":{"web":false}}`]);
   });
 
+  it("changes a switch only at its box: a click on the row's words changes nothing", async () => {
+    await render();
+    await click("[data-skill=web] span");
+    await click("[data-skill=python] span");
+    expect(calls).toEqual([]);
+    expect(document.querySelector("label input[type=checkbox]")).toBeNull();
+    // The box still says what it is for.
+    expect(one("[data-skill=python] input").getAttribute("aria-label")).toBe("Run Python");
+  });
+
   it("has Python and workflows as rows of their own under the web's, with no fold to open", async () => {
     await render();
     expect(document.querySelector("[data-fold=advanced]")).toBeNull();
@@ -224,14 +234,11 @@ describe("settings' Tools section", () => {
     await act(async () => button("Connect").click());
     expect(one("[data-gmail-status]").textContent).toBe("me@gmail.com · all mail");
     expect(box().querySelector("input")).toBeNull();
-    // Connected, the row is all there is: how to get a password is for giving one.
-    expect(document.querySelector("[data-gmail-risk]")).toBeNull();
     expect(text()).not.toContain("abcdefghijklmnop");
     expect(summary("connections")).toBe("Calendar · Markets · Gmail");
 
     // The label alone is changed with the password that is saved.
     await act(async () => button("Change…").click());
-    expect(one("[data-gmail-risk]").textContent).toContain("myaccount.google.com/apppasswords");
     expect([field(0).value, field(1).value, field(1).placeholder]).toEqual(["me@gmail.com", "", "Leave empty to keep the one saved"]);
     await type(field(2), "todayd");
     await act(async () => button("Connect").click());
@@ -241,8 +248,7 @@ describe("settings' Tools section", () => {
     expect(calls).toEqual(["mail me@gmail.com a password null", "mail me@gmail.com a password null", "mail me@gmail.com no password todayd", "mail removed"]);
   });
 
-  it("says under the calendar's addresses where they are kept, before any is saved: on the pod too, with what that risks, or on this computer only", async () => {
-    groups = connections(0);
+  it("says under the calendar's addresses where they are kept: on the pod too, with what that risks, or on this computer only", async () => {
     await render();
     const calendar = () => one("[data-connection=calendar]").textContent!;
     expect(calendar()).toContain("Shared with your pod, so the agent and your day can read it. The pod is built so that no one else can read what it holds, but that can't be guaranteed absolutely.");
@@ -250,21 +256,11 @@ describe("settings' Tools section", () => {
     act(() => root.unmount());
     root = createRoot(document.body.appendChild(document.createElement("div")));
     pod = null;
-    groups = connections(0);
     await render();
     expect(calendar()).toContain("Kept on this computer only, never in the journal folder.");
     expect(calendar()).not.toContain("Shared with your pod");
     // No pod, no Gmail: its password would have nowhere to be kept.
     expect(document.querySelector("[data-connection=gmail]")).toBeNull();
-  });
-
-  it("says of a calendar that is set up only that it is, and how to get an address again while it is replaced", async () => {
-    await render();
-    const box = () => one("[data-connection=calendar]");
-    expect(box().textContent).toContain("1 saved");
-    expect(box().querySelector("[data-help]")).toBeNull();
-    await act(async () => [...box().querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Replace…")!.click());
-    expect(box().querySelector("[data-help]")!.textContent).toContain("Shared with your pod");
   });
 
   it("shows only Connections for a journal with no pod, with a line for the rest", async () => {

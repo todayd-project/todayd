@@ -872,16 +872,17 @@ function DayRules(props: {
       </label>
       <p className="mt-1.5 text-xs text-muted">{t("For the day list's weeks and the week's plan.")}</p>
       {/* The agent's two words and summary of each past day, which some would rather not see (the developer, 2027-01-01): off, none is shown and a day's row says its counts; they are still written, for the agent's list of days. */}
-      <label className="mt-4 flex items-center gap-3">
+      <div className="mt-4 flex items-center gap-3">
         <span className="flex-1">{t("Day summaries")}</span>
         <input
           type="checkbox"
+          aria-label={t("Day summaries")}
           data-day="summaries"
           checked={settings?.day_summaries ?? true}
           disabled={!settings}
           onChange={(e) => (isOpen ? onDaySummaries(e.target.checked) : change("day_summaries", e.target.checked))}
         />
-      </label>
+      </div>
       <p className="mt-1.5 text-xs text-muted">{t("Two words and a short summary on each past day. Off, a day shows its counts; the agent still keeps them for itself.")}</p>
       {/* The daily template, once a section of its own: with the day's start and the week's, it is how a day is set up (the developer, 2026-11-12). */}
       <label className="mt-4 flex items-center gap-3">
@@ -1996,13 +1997,14 @@ export function DevicePodSection({
           return (
             <div key={journal.id} className="mt-1 first:mt-0" data-journal-id={journal.id}>
               <div className="flex items-center gap-3">
-                <label className="flex min-w-0 flex-1 items-center gap-2 max-sm:py-1">
+                <div className="flex min-w-0 flex-1 items-center gap-2 max-sm:py-1">
                   {doing ? (
                     <LoaderCircle size={14} className="shrink-0 animate-spin text-muted" aria-label={doing} />
                   ) : (
                     <input
                       type="checkbox"
                       className="shrink-0"
+                      aria-label={journal.name}
                       checked={!!journal.ticked}
                       onChange={() => void (journal.ticked ? askUntick(journal) : askTick(journal))}
                     />
@@ -2011,7 +2013,7 @@ export function DevicePodSection({
                   {doing && <span className="shrink-0 text-xs text-muted">{doing}</span>}
                   {!doing && trouble && <span className="shrink-0 text-xs text-danger">{trouble}</span>}
                   {!doing && journal.path === open && <span className="shrink-0 text-xs text-muted">{t("in use")}</span>}
-                </label>
+                </div>
                 {/* The way to it from here too, as a local journal's row has. */}
                 {!doing && journal.ticked && journal.path && journal.path !== open && (
                   <button className={`${rowAction} shrink-0 text-xs`} onClick={() => onOpen(journal.path!)}>

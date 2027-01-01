@@ -699,9 +699,6 @@ export function AgentSettings(props: {
   const [costShown, setCostShown] = useState(false);
   /** Advanced, on a pod with Todayd's keys: opened by me. */
   const [advanced, setAdvanced] = useState(false);
-  /** In it, the keys' rows and the models' pickers, each one row while all are as they came: opened by Change…. */
-  const [keysOpen, setKeysOpen] = useState(false);
-  const [modelsOpen, setModelsOpen] = useState(false);
   useUnsaved(!!key?.trim());
   const { onInfo } = props;
   function took(next: AgentInfo) {
@@ -792,27 +789,6 @@ export function AgentSettings(props: {
     [SEARCH]: ["BSA…", t("A Brave Search key, from api-dashboard.search.brave.com (a free plan has about 2,000 searches a month); $5 per 1,000 searches on a paid one.")],
     [X]: ["Bearer token", t("An X API bearer token, from console.x.com, with credits bought there. A post on X is read free; only a long one, which X cuts short, is read whole with this key, at $0.005 a post.")],
   };
-  // On Todayd's keys with nothing changed, the keys are one row and the models one (the developer, 2027-01-01:
-  // four rows of "Todayd's / My own key" and three models with a paragraph each, all saying "as it came").
-  // A key of my own, a model I picked, or Change… shows them all, as a pod of my own always does.
-  const keysAsOne = !!info.offers_todayds && !keysOpen && key === null && keys.every((k) => k.todayds);
-  const asCame = (value: string | undefined, choices: { id: string }[] | undefined) => !choices?.length || choices.length === 1 || value === "recommended";
-  const modelsAsOne =
-    !!info.offers_todayds &&
-    !modelsOpen &&
-    !info.to_recommended?.length &&
-    asCame(info.model, info.models) &&
-    asCame(info.chat_model || info.model, info.chat_models?.length ? info.chat_models : info.models) &&
-    (!info.decision_models?.length || (info.decision_required && info.decision_models.length === 1) || info.decision_model === "recommended");
-  const asOne = (id: string, label: string, value: string, open: () => void) => (
-    <div className="mt-3 flex items-center gap-3" data-agent={id}>
-      <span className="w-24 shrink-0">{label}</span>
-      <span className="min-w-0 flex-1 text-muted">{value}</span>
-      <button className={buttonClass} aria-expanded={false} onClick={open}>
-        {t("Change…")}
-      </button>
-    </div>
-  );
   return (
     <>
     {/* What used the credits, on a page of its own in the section's place (the developer, 2027-01-01: two tables
@@ -869,8 +845,7 @@ export function AgentSettings(props: {
         </div>
       )}
       <Advanced fold={!!info.offers_todayds} open={advanced || !!check?.error} onToggle={() => setAdvanced(!advanced)}>
-      {keysAsOne && asOne("keys", t("Keys"), t("Todayd's"), () => setKeysOpen(true))}
-      {!keysAsOne && keys.map((k) => {
+      {keys.map((k) => {
         const open = key !== null && keyFor === k.provider;
         const [placeholder, help] = keyHelp[k.provider] ?? ["", t("{name}'s API key.", { name: k.name })];
         return (
@@ -935,9 +910,6 @@ export function AgentSettings(props: {
         </p>
       )}
 
-      {modelsAsOne && asOne("models", t("Models"), t("Recommended"), () => setModelsOpen(true))}
-      {!modelsAsOne && (
-      <>
       {/* Two models (the developer, 2026-11-05): the conversation model answers
           first; an answer that needs a tool goes to the reasoning model. */}
       {(
@@ -1018,8 +990,6 @@ export function AgentSettings(props: {
           {info.decision_model && <p className="mt-1.5 text-xs text-muted">{t("Judges whether what you ask needs a tool: if so, the reasoning model answers at once, without the conversation model trying first.")}</p>}
         </>
       )}
-      </>
-      )}
 
       <div className="mt-3 flex items-center gap-3 text-xs" data-agent="check">
         <span className={`min-w-0 flex-1 select-text ${check?.error ? "text-danger" : "text-muted"}`}>
@@ -1099,10 +1069,10 @@ export function AgentSettings(props: {
       </p>
       {/* For a developer who wants to read them (CRED-8): rare, so small and muted; on a computer, where they are kept. */}
       {!isPhone && props.onKeepPrompts && !info.offers_todayds && (
-        <label className="mt-2 flex items-center gap-1.5 text-xs text-muted" data-agent="keep-prompts" title={t("Lines of JSON, a part per session: docs/areas/prompts.md in Todayd's repo says how to read them")}>
-          <input type="checkbox" checked={props.keepPrompts ?? false} onChange={(e) => props.onKeepPrompts?.(e.target.checked)} />
+        <div className="mt-2 flex items-center gap-1.5 text-xs text-muted" data-agent="keep-prompts" title={t("Lines of JSON, a part per session: docs/areas/prompts.md in Todayd's repo says how to read them")}>
+          <input type="checkbox" aria-label={t("Keep the prompts sent to the models")} checked={props.keepPrompts ?? false} onChange={(e) => props.onKeepPrompts?.(e.target.checked)} />
           {t("Keep the prompts sent to the models: 7 days, in this journal's .todayd/prompts/, on your computers")}
-        </label>
+        </div>
       )}
     </Section>
     </div>

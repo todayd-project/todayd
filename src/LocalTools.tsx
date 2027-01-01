@@ -71,10 +71,10 @@ export function LocalTools({ switches, connections }: { switches?: ReactNode; co
     <section className="pt-4" data-local-tools>
       <h3 className="pb-2 text-xs font-semibold tracking-wide text-muted uppercase">{t("Tools")}</h3>
       {switches}
-      <label className="mt-2 flex items-center gap-3" data-python-switch>
+      <div className="mt-2 flex items-center gap-3" data-python-switch>
         <span className="flex-1">{t("Run Python")}</span>
-        {!python.unavailable && <input type="checkbox" checked={python.on} onChange={(e) => api.localPythonSet(e.target.checked).then(setSaid, () => {})} />}
-      </label>
+        {!python.unavailable && <input type="checkbox" aria-label={t("Run Python")} checked={python.on} onChange={(e) => api.localPythonSet(e.target.checked).then(setSaid, () => {})} />}
+      </div>
       <p className="mt-1 pl-4 text-xs text-muted" data-python-line>
         {python.unavailable ?? t("In a sandbox on this computer: no network, none of your files.")}
       </p>

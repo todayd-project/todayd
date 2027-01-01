@@ -12,8 +12,6 @@
 //
 // A fold slides open in place. What needs me (a key or an address not yet
 // given) shows on the folded row, so nothing that matters is a click away.
-// A connection that is set up says only that: how to set it up, and what
-// the pod's keeping it means, show before it is and while it is changed.
 //
 // The switches and the search key are the pod's agent's (`agentChange`);
 // the calendar's and the markets' settings are the journal's
@@ -218,20 +216,7 @@ export function ToolsSettings({ template, onInfo, own, connections: withConnecti
               {group.tool === "stocks" && <Markets group={group} />}
               {(group.tool === "stocks" ? [] : group.fields).map((field, i) => (
                 <div key={field.key} className={i > 0 ? "mt-4" : undefined}>
-                  <ToolInput
-                    field={field}
-                    save={(value) => save(group.tool, field.key, value)}
-                    help={
-                      <p className="mt-1.5 text-xs text-muted" data-help>
-                        {field.help}{" "}
-                        {field.secret
-                          ? pod
-                            ? `${t("Shared with your pod, so the agent and your day can read it.")} ${t(POD_RISK)}`
-                            : t("Kept on this computer only, never in the journal folder.")
-                          : t("Saved with this journal; used from the next refresh.")}
-                      </p>
-                    }
-                  />
+                  <ToolInput field={field} save={(value) => save(group.tool, field.key, value)} />
                   {[field.problem, errors[`${group.tool}.${field.key}`]].map(
                     (message) =>
                       message && (
@@ -240,6 +225,14 @@ export function ToolsSettings({ template, onInfo, own, connections: withConnecti
                         </p>
                       ),
                   )}
+                  <p className="mt-1.5 text-xs text-muted">
+                    {field.help}{" "}
+                    {field.secret
+                      ? pod
+                        ? `${t("Shared with your pod, so the agent and your day can read it.")} ${t(POD_RISK)}`
+                        : t("Kept on this computer only, never in the journal folder.")
+                      : t("Saved with this journal; used from the next refresh.")}
+                  </p>
                 </div>
               ))}
             </ToolBox>
@@ -358,14 +351,18 @@ function Slide({ open, children }: { open: boolean; children: React.ReactNode })
   );
 }
 
-/** One switch. Its description shows on hovering it. */
+/**
+ * One switch. Its description shows on hovering it. The row is no `<label>`:
+ * only the box changes it, in every settings switch, since a click on the
+ * words, a row's width from the box, turned a tool off unmeant (the developer, 2027-01-01).
+ */
 function Switch(props: { skill: AgentInfo["skills"][number]; disabled: boolean; onChange: (on: boolean) => void }) {
   const { skill } = props;
   return (
-    <label className="mt-2 flex items-center gap-3" data-skill={skill.name} title={skill.description}>
+    <div className="mt-2 flex items-center gap-3" data-skill={skill.name} title={skill.description}>
       <span className="flex-1">{skill.title}</span>
-      <input type="checkbox" checked={skill.on} disabled={props.disabled} onChange={(e) => props.onChange(e.target.checked)} />
-    </label>
+      <input type="checkbox" aria-label={skill.title} checked={skill.on} disabled={props.disabled} onChange={(e) => props.onChange(e.target.checked)} />
+    </div>
   );
 }
 
@@ -527,8 +524,6 @@ function Gmail({ mail, onMail }: { mail: MailInfo | "unreachable"; onMail: (mail
         </div>
       )}
       {error && <p className="mt-1.5 text-xs text-danger select-text">{error}</p>}
-      {/* How to get the password and what it can do: said before it is given and while it is changed, not under a mailbox that is connected. */}
-      {(form !== null || (info && !info.connected)) && (
       <p className="mt-1.5 text-xs text-muted" data-gmail-risk>
         {tr("An app password is made at {link}, with 2-Step Verification on. Kept on your pod only. {risk} Anyone who got it could read, send and delete your mail; revoke it in your Google Account at any time.", {
           link: (
@@ -539,44 +534,27 @@ function Gmail({ mail, onMail }: { mail: MailInfo | "unreachable"; onMail: (mail
           risk: t(POD_RISK),
         })}
       </p>
-      )}
     </div>
   );
 }
 
 type Save = (value: string | boolean | number | null) => Promise<boolean>;
 
-/**
- * The field for one setting, by its kind, and under it `help`: how to fill it and where it is kept. A secret
- * that is saved shows its help only while it is replaced (`SecretLines`).
- */
-function ToolInput({ field, save, help }: { field: ToolField; save: Save; help: React.ReactNode }) {
-  if (field.secret) return <SecretLines field={field} save={save} help={help} />;
+/** The field for one setting, by its kind. */
+function ToolInput({ field, save }: { field: ToolField; save: Save }) {
+  if (field.secret) return <SecretLines field={field} save={save} />;
   switch (field.kind) {
     case "lines":
-      return (
-        <>
-          <Lines field={field} save={save} />
-          {help}
-        </>
-      );
+      return <Lines field={field} save={save} />;
     case "bool":
       return (
-        <>
-          <label className="flex items-center gap-3">
-            <span className="flex-1">{field.label}</span>
-            <input type="checkbox" checked={field.value === true} onChange={(e) => void save(e.target.checked)} />
-          </label>
-          {help}
-        </>
+        <div className="flex items-center gap-3">
+          <span className="flex-1">{field.label}</span>
+          <input type="checkbox" aria-label={field.label} checked={field.value === true} onChange={(e) => void save(e.target.checked)} />
+        </div>
       );
     case "number":
-      return (
-        <>
-          <NumberInput field={field} save={save} />
-          {help}
-        </>
-      );
+      return <NumberInput field={field} save={save} />;
   }
 }
 
@@ -628,18 +606,14 @@ function Lines({ field, save }: { field: ToolField; save: Save }) {
 /**
  * A secret list (the calendar's addresses). What is saved is never shown
  * again, only counted, so the panel can be on screen without giving it away.
- * Once some is saved the row is all there is: `help`, how to get one and what
- * the pod's keeping it means, is for setting it up and for replacing it (the
- * developer, 2027-01-01: five lines under a calendar that had worked for weeks).
  */
-function SecretLines({ field, save, help }: { field: ToolField; save: Save; help: React.ReactNode }) {
+function SecretLines({ field, save }: { field: ToolField; save: Save }) {
   /** The text being typed, while changing it. */
   const [draft, setDraft] = useState<string | null>(null);
   useUnsaved(!!draft?.trim());
   const saved = field.saved ?? 0;
   const status = saved === 0 ? t("None saved yet") : saved === 1 ? t("1 saved") : t("{n} saved", { n: saved });
   return draft === null ? (
-    <>
     <div className="flex items-center gap-2">
       <span className="flex-1">
         {field.label}: <span className="text-muted">{status}</span>
@@ -653,8 +627,6 @@ function SecretLines({ field, save, help }: { field: ToolField; save: Save; help
         {saved > 0 ? t("Replace…") : t("Add…")}
       </button>
     </div>
-    {saved === 0 && help}
-    </>
   ) : (
     <>
       <span className="mb-1.5 block">{field.label}</span>
@@ -680,7 +652,6 @@ function SecretLines({ field, save, help }: { field: ToolField; save: Save; help
           {t("Save")}
         </button>
       </div>
-      {help}
     </>
   );
 }
