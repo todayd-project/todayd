@@ -442,7 +442,8 @@ export function Settings({
                     <button
                       key={group}
                       aria-pressed={i === openGroup}
-                      className={`min-w-0 flex-1 truncate rounded px-1 py-1 text-center ${i === openGroup ? "bg-bg text-fg shadow-sm" : "text-muted hover:text-fg"}`}
+                      // As wide as its words, not a half each: "This computer" was cut short at half the list's width.
+                      className={`flex-auto rounded px-1 py-1 text-center whitespace-nowrap ${i === openGroup ? "bg-bg text-fg shadow-sm" : "text-muted hover:text-fg"}`}
                       data-pane-group
                       onClick={() => i !== openGroup && setPane(panes[0][0])}
                     >
