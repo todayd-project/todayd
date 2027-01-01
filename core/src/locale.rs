@@ -1,5 +1,5 @@
 //! The app's words in another language, for what Rust words itself (an
-//! image's native menu). The catalog is the page's (`src/i18n.tsx`), one file
+//! image's native menu, a day's row in counts: `daystats`). The catalog is the page's (`src/i18n.tsx`), one file
 //! for both: `locales/ko.json`, the English text as the key. A text with no
 //! line in it stays English, which is how a word that reads better in English
 //! is left alone.

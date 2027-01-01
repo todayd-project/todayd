@@ -21,6 +21,8 @@ export type Day = {
   summary?: string;
   /** False when the day holds only the template's sections: shown muted. True for a day not read (`detailed`). */
   has_log: boolean;
+  /** The row's words while the journal's day summaries are off (`day_summaries`): its counts ("6 posts · 1 note": its posts and the notes made that day), or a few words for a day with no log. Empty otherwise; `subtitle` and `summary` are empty while it is off. */
+  stats?: string;
   /** False for a day known by its file's name alone: no preview, subtitle or summary. Rust reads only the days the list shows (`listDays`). */
   detailed?: boolean;
 };
@@ -219,6 +221,8 @@ export type Settings = {
   triggers: string[];
   /** Whether the pod keeps the prompts sent to the models in `.todayd/prompts/` (CRED-8): off unless set. */
   keep_prompts: boolean;
+  /** Whether the app shows past days' two words and summaries: on unless turned off. Off, a day's row says its counts (`Day.stats`); they are still written. */
+  day_summaries: boolean;
   /** Problems found in the file, in plain words. */
   warnings: string[];
 };
@@ -1602,12 +1606,12 @@ export const api = {
   openKnownJournal: (path: string) => invoke<JournalInfo>("open_known_journal", { path }),
   /** Remove from this device (PJ-4): off the list and disconnected; its folder stays, and the pod keeps its copy. Whether it was the open one. */
   forgetJournal: (path: string) => invoke<boolean>("forget_journal", { path }),
-  setSetting: <K extends "day_start" | "template" | "week_start" | "name" | "triggers" | "keep_prompts">(key: K, value: Settings[K]) =>
+  setSetting: <K extends "day_start" | "template" | "week_start" | "name" | "triggers" | "keep_prompts" | "day_summaries">(key: K, value: Settings[K]) =>
     invoke<Settings>("set_setting", { key, value }),
   /** The settings of a journal this device knows, by its folder: settings' Day shows one that isn't the open journal. */
   settingsAt: (path: string) => invoke<Settings>("settings_at", { path }),
   /** Changes one of them, at once. */
-  setSettingAt: <K extends "day_start" | "template" | "week_start">(path: string, key: K, value: Settings[K]) =>
+  setSettingAt: <K extends "day_start" | "template" | "week_start" | "day_summaries">(path: string, key: K, value: Settings[K]) =>
     invoke<Settings>("set_setting_at", { path, key, value }),
 };
 

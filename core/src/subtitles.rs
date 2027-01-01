@@ -46,7 +46,9 @@ pub fn wanted(log: &DayLog) -> Option<bool> {
 
 /// The days of the journal from `back` days before `today` to yesterday
 /// that want a subtitle or a summary, the latest first, each with whether
-/// its subtitle is kept (`wanted`).
+/// its subtitle is kept (`wanted`). Whether the page shows them is not
+/// asked (`day_summaries` in the journal's settings): hidden, they are
+/// still written, as the agent's list of days reads them (`journal::day_line`).
 pub fn wanting(journal: &Journal, today: NaiveDate, back: u32) -> Vec<(NaiveDate, bool)> {
     (1..=i64::from(back))
         .filter_map(|n| today.checked_sub_signed(chrono::TimeDelta::days(n)))
@@ -183,6 +185,9 @@ mod tests {
         let date = |d: u32| NaiveDate::from_ymd_opt(2026, 12, d).unwrap();
         assert_eq!(wanting(&journal, today, 14), [(date(24), false), (date(22), true)]);
         assert_eq!(wanting(&journal, today, 30).last(), Some(&(date(1), false)));
+        // Day summaries hidden in the journal's settings: the days want theirs all the same, for the agent's list of days.
+        crate::settings::set(dir.path(), "day_summaries", serde_json::json!(false)).unwrap();
+        assert_eq!(wanting(&journal, today, 14), [(date(24), false), (date(22), true)]);
 
         assert!(write(&journal, date(24), Some("Bulb Season"), "You ordered tulip bulbs.").unwrap());
         assert_eq!(std::fs::read_to_string(dir.path().join("2026-12-24.md")).unwrap(), format!("<!-- subtitle Bulb Season -->\n<!-- summary You ordered tulip bulbs. -->\n{log}"));

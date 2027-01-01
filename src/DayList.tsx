@@ -213,7 +213,7 @@ export function DayList({ journal, today, weekStart, activeDate, onOpen, onOpenS
       {/* A day of only the template's sections is muted: still there, but quiet. */}
       <span className={`w-16 shrink-0 whitespace-nowrap tabular-nums ${day.has_log ? "font-medium text-fg" : ""}`}>{day.label}</span>
       {/* The day's words are muted, so the dates lead down the list (the developer, 2026-12-28: too much to read in the pane). A day not read yet (its month just unfolded): its words come with the next refresh. */}
-      <span className={`truncate ${day.has_log ? "text-muted" : "italic opacity-70"}`}>{day.detailed === false ? "…" : day.has_log ? day.subtitle || day.preview : t("no log")}</span>
+      <span className={`truncate ${day.has_log ? "text-muted" : "italic opacity-70"}`}>{dayWords(day)}</span>
     </Row>
   );
   const rows = useRef<HTMLDivElement>(null);
@@ -490,6 +490,17 @@ function PaneTabs({ tab, onTab, today, overdue, toCheck }: { tab: PaneTab; onTab
       {item("reminders", t("Reminders"), <BellDot size={isPhone ? 24 : 15} />, today, t("{n} due now or soon", { n: today }), overdue)}
     </div>
   );
+}
+
+/**
+ * A day's words in its row: its two words, else its first line; "no log"
+ * for a day of only the template's sections; "…" for a day not read yet. With
+ * the journal's day summaries off, Rust's `stats` in their place: the day's
+ * counts, or a few words of its own for a day with no log. Exported for checks.
+ */
+export function dayWords(day: Day): string {
+  if (day.detailed === false) return "…";
+  return day.stats || (day.has_log ? day.subtitle || day.preview : t("no log"));
 }
 
 /** How long a touch rests on a row before it counts as held: 500 ms felt long (the developer, 2026-11-06). */

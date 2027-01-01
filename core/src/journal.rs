@@ -65,6 +65,8 @@ fn day_row(stem: String, date: NaiveDate, path: Option<&Path>) -> Day {
         preview: log.as_ref().map(preview).unwrap_or_default(),
         subtitle: log.as_ref().map(subtitle).unwrap_or_default(),
         summary: log.as_ref().map(summary).unwrap_or_default(),
+        stats: String::new(),
+        posts: log.as_ref().map_or(0, |l| l.entries.len()),
         has_log: log.as_ref().is_none_or(|l| l.has_log()),
         detailed: log.is_some(),
     }
@@ -89,6 +91,13 @@ pub struct Day {
     /// The day in a sentence or two, from its `<!-- summary ... -->` line;
     /// empty if it has none.
     pub summary: String,
+    /// The row's words while the journal's day summaries are off
+    /// (`Journal::without_summaries`): the day in counts, or a few light
+    /// words for a day with no log. Empty otherwise.
+    pub stats: String,
+    /// The day's posts, which `stats` counts.
+    #[serde(skip)]
+    pub posts: usize,
     /// Whether the day has a log (entries or free preamble text) rather than
     /// only the template's sections. Days without one are shown muted.
     /// `true` for a day whose file wasn't read (`detailed`).
@@ -267,6 +276,32 @@ impl Journal {
             let read = listed(i, &stem);
             day_row(stem, date, read.then_some(path.as_path()))
         }).collect())
+    }
+
+    /// `days` as the page shows them while the journal's day summaries are
+    /// off (`Settings::day_summaries`): no day has its two words or its
+    /// summary, so nothing on the page shows them, and each day read has its
+    /// `stats` instead, in `language` (`daystats`): its posts and the notes
+    /// made that day, or a day with no log's few words. The lines
+    /// in the files are left as they are, and still written.
+    pub fn without_summaries(&self, days: &mut [Day], language: &str) {
+        let mut made: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+        for (_, text) in self.note_files() {
+            let meta = crate::notes::meta(&text);
+            // A note I made: not an index, nor a copy of a file kept elsewhere.
+            if let Some(day) = meta.created.filter(|_| !meta.index && meta.source.is_none()) {
+                *made.entry(day).or_default() += 1;
+            }
+        }
+        for day in days.iter_mut().filter(|d| d.detailed) {
+            day.subtitle.clear();
+            day.summary.clear();
+            day.stats = match parse_date(&day.date) {
+                Ok(_) if day.has_log => crate::daystats::counts(day.posts, made.get(&day.date).copied().unwrap_or(0), language),
+                Ok(date) => crate::daystats::quiet(date, language).to_owned(),
+                Err(_) => String::new(),
+            };
+        }
     }
 
     /// The days from `from` to `to` that have a file, newest first, by
@@ -1631,6 +1666,40 @@ mod tests {
         assert_eq!(days[0].preview, "2026-11-22");
         // The months before today's wrap a year's start.
         assert_eq!((recent_from("2026-11-22"), recent_from("2026-02-10"), recent_from("2026-03-31")), ("2026-08-01".to_owned(), "2025-11-01".to_owned(), "2025-12-01".to_owned()));
+    }
+
+    /// Day summaries off: a day's row has its counts and none of the agent's
+    /// words; a day with no log has a few words of its own; a day not read
+    /// stays as it was, and no file is touched.
+    #[test]
+    fn with_day_summaries_off_a_day_is_said_in_counts() {
+        let (dir, journal) = journal();
+        let busy = "<!-- subtitle Bulb Season -->\n<!-- summary You ordered tulip bulbs. -->\n<!-- entry 09:00 -->\nBought bulbs.\n<!-- reply 09:05 -->\nWhich ones?\n<!-- entry 10:00 -->\nPlanted them.\n";
+        fs::write(dir.path().join("2026-11-22.md"), busy).unwrap();
+        fs::write(dir.path().join("2026-11-21.md"), "<!-- section todo -->\n- [ ] water\n").unwrap();
+        fs::write(dir.path().join("2026-11-20.md"), "Only a line above any post.\n").unwrap();
+        fs::write(dir.path().join("2025-12-24.md"), busy).unwrap();
+        fs::create_dir_all(dir.path().join("notes")).unwrap();
+        fs::write(dir.path().join("notes/Tulips.md"), "---\ncreated: 2026-11-22\nupdated: 2026-11-22\n---\n").unwrap();
+        fs::write(dir.path().join("notes/Garden.md"), "---\nkind: index\ncreated: 2026-11-22\n---\n").unwrap();
+        fs::write(dir.path().join("notes/Old.md"), "No dates.\n").unwrap();
+
+        let mut days = journal.days_listed("2026-11-22", 0, &[]).unwrap();
+        assert_eq!((days[0].subtitle.as_str(), days[0].stats.as_str()), ("Bulb Season", ""));
+        journal.without_summaries(&mut days, "en");
+        let row = |d: &Day| (d.subtitle.clone(), d.summary.clone(), d.stats.clone());
+        assert_eq!(row(&days[0]), (String::new(), String::new(), "2 posts · 1 note".to_owned()));
+        // No log: its few words, the same at each look.
+        assert!(!days[1].has_log && !days[1].stats.is_empty());
+        assert_eq!(days[1].stats, crate::daystats::quiet(NaiveDate::from_ymd_opt(2026, 11, 21).unwrap(), "en"));
+        // Text above any post: nothing to count, so its first line shows as before.
+        assert_eq!((days[2].stats.as_str(), days[2].preview.as_str()), ("", "Only a line above any post."));
+        // A day not read says nothing yet.
+        assert_eq!((days[3].detailed, days[3].stats.as_str()), (false, ""));
+        assert_eq!(fs::read_to_string(dir.path().join("2026-11-22.md")).unwrap(), busy);
+
+        journal.without_summaries(&mut days, "ko");
+        assert_eq!(days[0].stats, "기록 2개 · 노트 1개");
     }
 
     #[test]

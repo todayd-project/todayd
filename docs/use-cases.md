@@ -26,7 +26,7 @@ What Todayd should let me do, as a backlog. Each entry is one thing I want to be
 - **Merge entries.** Select across consecutive entries and merge them (the Merge button in the first one's header).
 - **Reply to an entry, as in a Slack thread.** Replies stay under their entry in the day's file, a long thread cut to its last replies, any thread folded to one line (epic `done/threads.md`).
 - **Start each day from my template, with sections that fill themselves.** My sections at the top of today; this week's to-dos carry over the week; tools (the calendar, the markets) and a skill (a summary of yesterday) fill theirs, each showing at most ten lines with the rest folded; a section's marker says what it is called with (`days=7`, `symbols=…`, `lines=12`) (epic `done/daily-template.md`, checks left).
-- **Feel what a day was like at a glance.** The agent gives each day a two-word, poetic subtitle beside its date, and a one or two sentence summary on hover (on the phone, holding the day).
+- **Feel what a day was like at a glance.** The agent gives each day a two-word, poetic subtitle beside its date, and a one or two sentence summary on hover (on the phone, holding the day). I can hide them for a journal: a day's row then says how much the day held, and the agent still keeps them for its own list of days.
 - **Past days closed, with addenda** (epic `done/past-days.md`). A past day's log can't be changed in place, only deleted from; one more thread at the end of a past day, the addendum, open at any time for my replies, drawn apart from the log; the agent can start, change or delete it when asked from today.
 
 ### Writing

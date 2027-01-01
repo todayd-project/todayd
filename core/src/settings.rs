@@ -28,6 +28,7 @@ const WEEK_START: &str = "week_start";
 const PLUGINS: &str = "plugins";
 const TRIGGERS: &str = "triggers";
 const KEEP_PROMPTS: &str = "keep_prompts";
+const DAY_SUMMARIES: &str = "day_summaries";
 /// In `triggers`, the agent's name as it is now: a rename carries it along.
 pub const NAME_TRIGGER: &str = "{name}";
 /// The most triggers a journal may have.
@@ -81,6 +82,11 @@ pub struct Settings {
     /// journal, in `.todayd/prompts/` (`epics/beta-credits.md`, CRED-8):
     /// off unless set, for a developer who wants to read them.
     pub keep_prompts: bool,
+    /// Whether the app shows past days' two words and summaries
+    /// (`areas/day-log.md`): on unless set to `false`. Off, the day list
+    /// says a day in counts (`daystats`); they are still written, as the
+    /// agent's list of days reads them.
+    pub day_summaries: bool,
     /// Problems found in the file, in plain words. Empty when all is well.
     pub warnings: Vec<String>,
 }
@@ -97,6 +103,7 @@ impl Default for Settings {
             name: None,
             triggers: ["//", NAME_TRIGGER, "Hey"].map(str::to_owned).to_vec(),
             keep_prompts: false,
+            day_summaries: true,
             warnings: Vec::new(),
         }
     }
@@ -159,6 +166,11 @@ pub fn read(root: &Path) -> Settings {
         Some(Value::Bool(on)) => settings.keep_prompts = *on,
         Some(value) => settings.warnings.push(format!("{KEEP_PROMPTS} in {FILE_NAME} should be true or false, not {value}; not keeping them")),
     }
+    match map.get(DAY_SUMMARIES) {
+        None | Some(Value::Null) => {}
+        Some(Value::Bool(on)) => settings.day_summaries = *on,
+        Some(value) => settings.warnings.push(format!("{DAY_SUMMARIES} in {FILE_NAME} should be true or false, not {value}; keeping them on")),
+    }
     settings
 }
 
@@ -190,7 +202,7 @@ pub fn set(root: &Path, key: &str, value: Value) -> Result<Settings> {
         WEEK_START => week_start(&value).is_some(),
         NAME => value.as_str().is_some_and(|name| check_name(name).is_ok()),
         TRIGGERS => triggers(&value).is_some(),
-        KEEP_PROMPTS => value.is_boolean() || value.is_null(),
+        KEEP_PROMPTS | DAY_SUMMARIES => value.is_boolean() || value.is_null(),
         _ => return Err(Error::new("invalid", format!("Unknown setting {key}"))),
     };
     if !valid {
@@ -484,6 +496,19 @@ mod tests {
         fs::write(file(&dir), r#"{"triggers": "//"}"#).unwrap();
         let settings = read(dir.path());
         assert_eq!((settings.triggers.len(), settings.warnings.len()), (3, 1));
+    }
+
+    /// Day summaries are on until turned off, and a value that is neither is a warning.
+    #[test]
+    fn day_summaries_are_on_until_turned_off() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(read(dir.path()).day_summaries);
+        assert!(!set(dir.path(), DAY_SUMMARIES, json!(false)).unwrap().day_summaries);
+        assert!(set(dir.path(), DAY_SUMMARIES, json!(true)).unwrap().day_summaries);
+        assert_eq!(set(dir.path(), DAY_SUMMARIES, json!("off")).unwrap_err().kind, "invalid");
+        fs::write(file(&dir), r#"{"day_summaries": "off"}"#).unwrap();
+        let settings = read(dir.path());
+        assert_eq!((settings.day_summaries, settings.warnings.len()), (true, 1));
     }
 
     #[test]

@@ -36,7 +36,7 @@ vi.mock("./api", () => ({
   onPodWork: () => Promise.resolve(() => {}),
   listTitle: (name: string, agent?: string) => (name === "@jobs" ? `${agent ?? "The agent"}'s jobs` : name),
 }));
-const { DayList, weekOf } = await import("./DayList");
+const { DayList, weekOf, dayWords } = await import("./DayList");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -392,6 +392,37 @@ describe("go to a date", () => {
     readDate = null;
     await type("someday");
     expect(document.body.textContent).toContain("Not a date I know");
+  });
+});
+
+// With the journal's day summaries off, Rust sends each day's counts as `stats`, and no two words or summary.
+describe("a day's row with day summaries off", () => {
+  const day = { date: "2026-10-25", label: "Sun 25", month: "October 2026", preview: "rain", subtitle: "", has_log: true };
+  const row = (label: string) => [...document.querySelectorAll<HTMLButtonElement>("[data-row]")].find((r) => r.textContent?.includes(label))!;
+
+  it("says a day's words: its counts first, then its two words, then its first line", () => {
+    expect(dayWords({ ...day, subtitle: "Drowsy Rain" })).toBe("Drowsy Rain");
+    expect(dayWords(day)).toBe("rain");
+    expect(dayWords({ ...day, stats: "6 posts · 1 note" })).toBe("6 posts · 1 note");
+    expect(dayWords({ ...day, has_log: false })).toBe("no log");
+    expect(dayWords({ ...day, has_log: false, stats: "Gone fishing" })).toBe("Gone fishing");
+    expect(dayWords({ ...day, detailed: false, stats: "" })).toBe("…");
+  });
+
+  it("shows the counts in the row, and no card on hover", async () => {
+    vi.useFakeTimers();
+    try {
+      await render({ ...journal, days: [{ ...day, stats: "6 posts · 1 note" }, { ...day, date: "2026-10-24", label: "Sat 24", has_log: false, stats: "Gone fishing" }] });
+      expect(row("Sun 25").textContent).toContain("6 posts · 1 note");
+      expect(row("Sat 24").textContent).toContain("Gone fishing");
+      await act(async () => {
+        row("Sun 25").dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+        vi.advanceTimersByTime(1000);
+      });
+      expect(document.querySelector("[data-summary]")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

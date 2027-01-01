@@ -60,7 +60,7 @@ let root: Root;
 const prefs: Prefs = { text_size: 16, theme: "system", city: "" } as Prefs;
 const none = () => {};
 
-async function open(over: { settings?: unknown; onEditTemplate?: (name: string) => void; onSwitchJournal?: (...args: unknown[]) => void; update?: boolean } = {}) {
+async function open(over: { settings?: unknown; onEditTemplate?: (name: string) => void; onDaySummaries?: (on: boolean) => void; onSwitchJournal?: (...args: unknown[]) => void; update?: boolean } = {}) {
   await act(async () =>
     root.render(
       <Settings
@@ -73,6 +73,7 @@ async function open(over: { settings?: unknown; onEditTemplate?: (name: string) 
         onEditTemplate={over.onEditTemplate ?? none}
         onOpenMemory={none}
         onWeekStart={none}
+        onDaySummaries={over.onDaySummaries ?? none}
         onName={none}
         onTriggers={none}
         onKeepPrompts={none}
@@ -420,6 +421,28 @@ describe("a group's Day", () => {
     });
     expect(setAt).toEqual([["/j/Garden log", "day_start", 5]]);
     expect(select("A new day starts at").value).toBe("5");
+  });
+
+  it("turns day summaries off: the open journal's through the app, another's at once", async () => {
+    phone = false;
+    setAt.length = 0;
+    has = { known: [local("Garden log"), local("My Journal", true)], device: null };
+    others["/j/Garden log"] = { day_start: 0, week_start: "sunday", template: null, templates: [], warnings: [], day_summaries: false };
+    const heard: boolean[] = [];
+    await open({ settings: { day_start: 0, week_start: "sunday", template: null, templates: [], warnings: [], day_summaries: true }, onDaySummaries: (on) => heard.push(on) });
+    await pick("Day");
+    const box = () => document.querySelector<HTMLInputElement>('[data-pane="day"] [data-day="summaries"]')!;
+    expect(box().checked).toBe(true);
+    await act(async () => box().click());
+    expect([heard, setAt]).toEqual([[false], []]);
+    await act(async () => {
+      select("Journal").value = "/j/Garden log";
+      select("Journal").dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(box().checked).toBe(false);
+    await act(async () => box().click());
+    expect(setAt).toEqual([["/j/Garden log", "day_summaries", true]]);
+    expect(box().checked).toBe(true);
   });
 
   it("has no pick with one journal in the group", async () => {

@@ -128,6 +128,8 @@ type Props = {
   /** Opens one of the agent's memory files in the editor, in place of the day (MEM-4). */
   onOpenMemory: (name: string) => void;
   onWeekStart: (day: JournalSettings["week_start"]) => void;
+  /** Sets whether the app shows past days' two words and summaries (`day_summaries` in `.todayd.json`). */
+  onDaySummaries: (on: boolean) => void;
   /** Renames the journal (`name` in `.todayd.json`, which syncs). */
   onName: (name: string) => void;
   /** Sets what starts a log that asks the agent (`triggers` in `.todayd.json`). */
@@ -172,6 +174,7 @@ export function Settings({
   onEditTemplate,
   onOpenMemory,
   onWeekStart,
+  onDaySummaries,
   onName,
   onTriggers,
   onKeepPrompts,
@@ -383,7 +386,7 @@ export function Settings({
   );
 
   const dayRules = (journals: KnownJournal[]) => (
-    <DayRules journals={journals} open={journal.root} settings={settings} dayStart={dayStart} onDayStart={onDayStart} onWeekStart={onWeekStart} onTemplate={onTemplate} onEditTemplate={onEditTemplate} agentName={agentName} />
+    <DayRules journals={journals} open={journal.root} settings={settings} dayStart={dayStart} onDayStart={onDayStart} onWeekStart={onWeekStart} onDaySummaries={onDaySummaries} onTemplate={onTemplate} onEditTemplate={onEditTemplate} agentName={agentName} />
   );
 
   return (
@@ -772,11 +775,12 @@ function DayRules(props: {
   dayStart: number;
   onDayStart: (hour: number) => void;
   onWeekStart: (day: JournalSettings["week_start"]) => void;
+  onDaySummaries: (on: boolean) => void;
   onTemplate: (name: string | null) => void;
   onEditTemplate: (name: string) => void;
   agentName: string | null;
 }) {
-  const { open, dayStart, onDayStart, onWeekStart, onTemplate, onEditTemplate, agentName } = props;
+  const { open, dayStart, onDayStart, onWeekStart, onDaySummaries, onTemplate, onEditTemplate, agentName } = props;
   const listed = [...props.journals.filter((k) => k.path === open), ...props.journals.filter((k) => k.path !== open && k.found)];
   const [picked, setPicked] = useState<string | null>(null);
   // Before the list is known, or for a journal it lacks, the open one.
@@ -790,7 +794,7 @@ function DayRules(props: {
     if (!isOpen) api.settingsAt(path).then(setOther, (e) => setError(errorText(e)));
   }, [path, isOpen]);
   const settings = isOpen ? props.settings : other;
-  const change = <K extends "day_start" | "template" | "week_start">(key: K, value: JournalSettings[K]) =>
+  const change = <K extends "day_start" | "template" | "week_start" | "day_summaries">(key: K, value: JournalSettings[K]) =>
     void api.setSettingAt(path, key, value).then(
       (now) => (setOther(now), setError(null)),
       (e) => setError(errorText(e)),
@@ -855,6 +859,18 @@ function DayRules(props: {
         </select>
       </label>
       <p className="mt-1.5 text-xs text-muted">{t("For the day list's weeks and the week's plan.")}</p>
+      {/* The agent's two words and summary of each past day, which some would rather not see (the developer, 2027-01-01): off, none is shown and a day's row says its counts; they are still written, for the agent's list of days. */}
+      <label className="mt-4 flex items-center gap-3">
+        <span className="flex-1">{t("Day summaries")}</span>
+        <input
+          type="checkbox"
+          data-day="summaries"
+          checked={settings?.day_summaries ?? true}
+          disabled={!settings}
+          onChange={(e) => (isOpen ? onDaySummaries(e.target.checked) : change("day_summaries", e.target.checked))}
+        />
+      </label>
+      <p className="mt-1.5 text-xs text-muted">{t("Two words and a short summary on each past day. Off, a day shows its counts; the agent still keeps them for itself.")}</p>
       {/* The daily template, once a section of its own: with the day's start and the week's, it is how a day is set up (the developer, 2026-11-12). */}
       <label className="mt-4 flex items-center gap-3">
         <span className="flex-1 shrink-0">{t("New days start with")}</span>

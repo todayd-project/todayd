@@ -49,6 +49,7 @@ core/src/
   lib.rs     the module list
   articles.rs an article kept from the web (`areas/reader.md`): its file in `articles/`, the list, an address's key, the addresses never read in the app + unit tests
   attachments.rs images copied into `attachments/<day>/` + unit tests
+  daystats.rs  a day's row in the day list with the journal's day summaries off: its counts, or a day with no log's few words, in the page's language
   daylog.rs  the day log format: splits a day's text into free preamble, sections and entries (with their replies) and back; pure text, no I/O
   journal.rs all filesystem access, date parsing and formatting + unit tests
   links.rs   the one link index (epic `links.md`): what a link is (`parse`: a markdown link to a log, a day, a note or the web, outside code), each file's forward links, backlinks read from the same table; in memory beside the `Journal`, caught up from the files' stamps at each question + unit tests
@@ -148,9 +149,9 @@ The app's own words are in English or Korean (2027-01-01, the developer: Korean,
 - **A Korean line can ask for the particle after a value**: `{name:을/를}`, `{name:이/가}`, `{name:으로/로}`, picked by the value's last sound (`particle`).
 - **Dates and numbers** take `locale()`: `ko-KR` in Korean, and in English the locale the call was written with.
 - **The language** is the device's preference (`language` in `prefs.rs`: `en`, the default, `ko`, or `system`; `system` is Korean on a device set to Korean and English on any other, read from the web view's `navigator.language`). A device where none has been chosen is asked first, before the welcome screen and the tutorial (`LanguagePick.tsx`, drawn by `main.tsx` in the app's place: "English" and "한국어", the question in both languages; `language_chosen` in `prefs.rs` says whether the file holds a choice). It is read before the first render (`main.tsx`), and a change saves the text and loads the page again, so nothing drawn has to follow a change: a constant and a CodeMirror widget call `t` as a component does.
-- **Rust reads the same catalog** (`todayd_core::locale::t`) for the little it words itself and the page doesn't draw: an image's native menu, the page handing it the language in use. A day's title is worded in Rust too (`journal::day_title`, `10월 13일 화요일`): the page tells Rust its language once as it starts (`set_language`, before the app is drawn), since "the same as the computer" is settled in the page.
+- **Rust reads the same catalog** (`todayd_core::locale::t`) for the little it words itself: an image's native menu, the page handing it the language in use, and a day's row in counts with its day summaries off (`daystats.rs`, `areas/day-log.md`). A day's title is worded in Rust too (`journal::day_title`, `10월 13일 화요일`): the page tells Rust its language once as it starts (`set_language`, before the app is drawn), since "the same as the computer" is settled in the page.
 - **What is not translated**: what is written into the journal's files (section names, templates, the tutorial), what is sent to the agent (its guides are prompts; it answers in the language it is written to), and, so far, errors worded in Rust or on the pod and the pod's shared-note page.
-- **Tests** run in English and read the English texts as before. `i18n.test.tsx` holds the catalog to the source: every key is a text some `t`, `tr` or `msg` (or the native menu) still names, with the same placeholders and edges; `core/src/locale.rs` checks the same file from Rust.
+- **Tests** run in English and read the English texts as before. `i18n.test.tsx` holds the catalog to the source: every key is a text some `t`, `tr` or `msg` (or the native menu, or `daystats.rs`) still names, with the same placeholders and edges; `core/src/locale.rs` checks the same file from Rust.
 
 The Korean's voice: 해요체 for sentences, plain noun phrases for buttons and labels ("이번 주 계획", not "계획하기"), worded as a Korean app would say it, not after the English.
 

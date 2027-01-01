@@ -1728,11 +1728,13 @@ export default function App() {
    * Saves a setting that applies at once: unlike the day start, these don't
    * change which day is open. The template applies from the next new day.
    */
-  async function changeSetting<K extends "template" | "week_start" | "name" | "triggers" | "keep_prompts">(key: K, value: JournalSettings[K]) {
+  async function changeSetting<K extends "template" | "week_start" | "name" | "triggers" | "keep_prompts" | "day_summaries">(key: K, value: JournalSettings[K]) {
     try {
       const saved = await api.setSetting(key, value);
       session.current.template = saved.template;
       setSettings(saved);
+      // The day list's rows, and the open day's words under its date, are Rust's by this setting.
+      if (key === "day_summaries") await refreshDays();
     } catch (e) {
       fail(e);
       void loadSettings();
@@ -4284,6 +4286,7 @@ export default function App() {
           onEditTemplate={(name) => void closeSettings().then(() => editTemplate(name))}
           onOpenMemory={(name) => void closeSettings().then(() => openMemory(name))}
           onWeekStart={(day) => void changeSetting("week_start", day)}
+          onDaySummaries={(on) => void changeSetting("day_summaries", on)}
           onTriggers={(list) => void changeSetting("triggers", list)}
           onKeepPrompts={(on) => void changeSetting("keep_prompts", on)}
           onName={(name) => void changeSetting("name", name)}

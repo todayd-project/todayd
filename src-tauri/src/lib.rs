@@ -129,13 +129,24 @@ fn opened_day(journal: &Journal, runner: &Runner, date: &str, file: FileText) ->
     })
 }
 
+/// The day list's rows (`Journal::days_listed`), as the journal's settings have them: with its day summaries hidden
+/// (`day_summaries` off), no day carries its two words or its summary, and each says itself in counts, in the page's language.
+fn listed_days(journal: &Journal, latest: usize, months: &[String]) -> Result<Vec<Day>> {
+    let settings = settings::read(journal.root());
+    let mut days = journal.days_listed(&journal::today(settings.day_start), latest, months)?;
+    if !settings.day_summaries {
+        journal.without_summaries(&mut days, language());
+    }
+    Ok(days)
+}
+
 pub(crate) fn open_journal(app: &AppHandle, state: &AppState, path: &Path) -> Result<JournalInfo> {
     let journal = Journal::open(path)?;
     let info = JournalInfo {
         root: journal.root().to_string_lossy().into_owned(),
         name: display_name(&journal),
         // Read: the days the list shows as it opens (`list_days`).
-        days: journal.days_listed(&journal::today(settings::read(journal.root()).day_start), days_shown(app), &[])?,
+        days: listed_days(&journal, days_shown(app), &[])?,
     };
     remember_journal(app, journal.root());
     // A journal is opened twice at once on start (React runs effects twice
@@ -597,7 +608,7 @@ fn today(state: State<AppState>) -> String {
 #[tauri::command(async)]
 fn list_days(state: State<AppState>, latest: usize, months: Vec<String>) -> Result<Vec<Day>> {
     let journal = state.journal()?;
-    journal.days_listed(&journal::today(settings::read(journal.root()).day_start), latest.min(365), &months)
+    listed_days(&journal, latest.min(365), &months)
 }
 
 /// How many days this device's folded day list shows (`prefs::Prefs::days_shown`).

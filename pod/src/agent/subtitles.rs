@@ -14,7 +14,9 @@
 //! developer's finding, 2026-11-06), and its answer is the two words: no
 //! tool round. An answer that isn't plain words is a failure, and a day
 //! whose subtitle isn't plain words counts as having none, so it gets
-//! another. The skill turned off, or no key, writes nothing. The prompt,
+//! another. The skill turned off, or no key, writes nothing; the journal's
+//! day summaries hidden (`day_summaries` in its settings) changes nothing
+//! here, as the agent's list of days reads them. The prompt,
 //! the answer's reading and which days want one are the core's
 //! (`todayd_core::subtitles`), which a local journal's routine shares.
 

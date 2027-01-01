@@ -522,6 +522,23 @@ async fn past_days_without_a_subtitle_get_one_from_the_conversation_model() {
     assert!(seen[1].1["messages"][0]["content"].as_str().unwrap().contains("rain all day"));
 }
 
+/// Day summaries hidden in the journal's settings: the routine writes them
+/// all the same, as the agent's list of days reads them.
+#[tokio::test]
+async fn with_day_summaries_hidden_past_days_still_get_theirs() {
+    let log = "<!-- entry 09:00 -->\nrain all day, a long nap\n";
+    let pod = answering_full(true, false, &[(1, log)], &[(".todayd.json", r#"{"day_summaries": false}"#)], vec!["Drowsy Rain\nRain all day, and a long nap.".into()]).await;
+    let folder = pod.day.parent().unwrap().to_owned();
+    let day = folder.join(format!("{}.md", days_before(&pod, 1)));
+    for _ in 0..400 {
+        if fs::read_to_string(&day).unwrap().starts_with("<!-- subtitle ") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(fs::read_to_string(&day).unwrap(), format!("<!-- subtitle Drowsy Rain -->\n<!-- summary Rain all day, and a long nap. -->\n{log}"));
+}
+
 #[tokio::test]
 async fn asked_in_a_thread_it_gives_a_day_another_subtitle() {
     let pod = answering_with(false, &[(1, "<!-- subtitle Old Words -->\n<!-- entry 09:00 -->\nshipped it\n")]).await;

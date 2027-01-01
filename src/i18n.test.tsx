@@ -87,8 +87,8 @@ describe("the catalog", () => {
   const sources = readdirSync(src)
     .filter((name) => /\.tsx?$/.test(name) && !name.includes(".test."))
     .map((name) => readFileSync(join(src, name), "utf8"));
-  // What Rust words from the same catalog: an image's native menu.
-  const rust = readFileSync(join(src, "../src-tauri/src/menu.rs"), "utf8");
+  // What Rust words from the same catalog: an image's native menu, and a day's row in counts.
+  const rust = readFileSync(join(src, "../src-tauri/src/menu.rs"), "utf8") + readFileSync(join(src, "../core/src/daystats.rs"), "utf8");
 
   /** Every text the source hands to `t`, `tr` or `msg` as a literal. */
   const named = new Set<string>();
