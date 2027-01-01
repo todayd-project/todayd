@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { buttonClass, codeHint, errorText, journalWhere, onJournalsWorked, PairForm, shortTime } from "./Pairing";
 import { SharedNotes } from "./NoteShare";
-import { ArrowLeftRight, Check, ChevronLeft, ChevronRight, LoaderCircle, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, LoaderCircle, X } from "lucide-react";
 import { ask, Modal, useUnsaved } from "./dialog";
 import { isPhone } from "./device";
 import { StorageSettings } from "./Storage";
@@ -431,28 +431,32 @@ export function Settings({
         <div className="flex min-h-0 flex-1">
         {!isPhone && (
           <nav className="w-44 shrink-0 overflow-y-auto border-r border-line p-2" aria-label={t("Sections")}>
-            {/* With both kinds of journal, one group's sections show, flat: the open journal's at first. The other
-                group is one row over the list, in a frame of its own, which leads to it (the developer,
-                2027-01-01: two groups with the same four names each were eight rows where four apply; then that
-                row right under Appearance read as part of Appearance; a switch of two halves over the list and the
-                row at the list's foot, small and muted, were tried between). A group that isn't the open journal's says whose it is, over its rows. */}
-            {both &&
-              groups.map(([group, panes], i) =>
-                group && i !== openGroup ? (
-                  <button key={group} className="mb-2 flex w-full shrink-0 items-center gap-1.5 rounded border border-line px-2 py-1 text-left text-fg hover:bg-hover" data-pane-group onClick={() => setPane(panes[0][0])}>
-                    <ArrowLeftRight size={13} className="shrink-0 text-muted" />
-                    <span className="min-w-0 flex-1 truncate">{t(group)}</span>
-                  </button>
-                ) : null,
-              )}
+            {/* With both kinds of journal, one group's sections show, flat: the open journal's at first. Which group
+                is a switch of two halves over the list (the developer, 2027-01-01: two groups with the same four
+                names each were eight rows where four apply; then a row under Appearance that led to the other
+                group read as part of Appearance; a single row naming only the other group, at the foot and then
+                over the list, didn't say which group was shown). */}
+            {both && (
+              <div className="mb-2 flex rounded bg-hover p-0.5 text-xs" role="group" aria-label={t("Whose settings")} data-pane-groups>
+                {groups.map(([group, panes], i) =>
+                  group ? (
+                    <button
+                      key={group}
+                      aria-pressed={i === openGroup}
+                      // As wide as its words, not a half each: "This computer" was cut short at half the list's width.
+                      className={`flex-auto rounded px-1 py-1 text-center whitespace-nowrap ${i === openGroup ? "bg-bg text-fg shadow-sm" : "text-muted hover:text-fg"}`}
+                      data-pane-group
+                      onClick={() => i !== openGroup && setPane(panes[0][0])}
+                    >
+                      {t(group)}
+                    </button>
+                  ) : null,
+                )}
+              </div>
+            )}
             {groups.map(([group, panes], i) =>
               both && group && i !== openGroup ? null : (
                 <div key={group} className={both && !group ? "mt-2 border-t border-line pt-2" : "mb-3"} data-group={group}>
-                  {both && group && i !== (openOnPod ? 1 : 0) && (
-                    <p className="px-2 pt-1 pb-1 text-xs font-semibold tracking-wide text-muted uppercase" data-pane-caption>
-                      {t(group)}
-                    </p>
-                  )}
                   {panes.map(([id, title]) => (
                     <button
                       key={id}
