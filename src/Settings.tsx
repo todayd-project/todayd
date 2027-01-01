@@ -430,12 +430,21 @@ export function Settings({
 
         <div className="flex min-h-0 flex-1">
         {!isPhone && (
-          <nav className="flex w-44 shrink-0 flex-col overflow-y-auto border-r border-line p-2" aria-label={t("Sections")}>
+          <nav className="w-44 shrink-0 overflow-y-auto border-r border-line p-2" aria-label={t("Sections")}>
             {/* With both kinds of journal, one group's sections show, flat: the open journal's at first. The other
-                group is one row at the list's foot, apart from the sections, which leads to it (the developer,
+                group is one row over the list, in a frame of its own, which leads to it (the developer,
                 2027-01-01: two groups with the same four names each were eight rows where four apply; then that
-                row right under Appearance read as part of Appearance, and a switch of two halves over the list
-                was tried between). A group that isn't the open journal's says whose it is, over its rows. */}
+                row right under Appearance read as part of Appearance; a switch of two halves over the list and the
+                row at the list's foot, small and muted, were tried between). A group that isn't the open journal's says whose it is, over its rows. */}
+            {both &&
+              groups.map(([group, panes], i) =>
+                group && i !== openGroup ? (
+                  <button key={group} className="mb-2 flex w-full shrink-0 items-center gap-1.5 rounded border border-line px-2 py-1 text-left text-fg hover:bg-hover" data-pane-group onClick={() => setPane(panes[0][0])}>
+                    <ArrowLeftRight size={13} className="shrink-0 text-muted" />
+                    <span className="min-w-0 flex-1 truncate">{t(group)}</span>
+                  </button>
+                ) : null,
+              )}
             {groups.map(([group, panes], i) =>
               both && group && i !== openGroup ? null : (
                 <div key={group} className={both && !group ? "mt-2 border-t border-line pt-2" : "mb-3"} data-group={group}>
@@ -457,15 +466,6 @@ export function Settings({
                 </div>
               ),
             )}
-            {both &&
-              groups.map(([group, panes], i) =>
-                group && i !== openGroup ? (
-                  <button key={group} className="mt-auto flex w-full shrink-0 items-center gap-1.5 rounded px-2 py-1 text-left text-xs text-muted hover:bg-hover hover:text-fg" data-pane-group onClick={() => setPane(panes[0][0])}>
-                    <ArrowLeftRight size={12} className="shrink-0" />
-                    <span className="min-w-0 flex-1 truncate">{t(group)}</span>
-                  </button>
-                ) : null,
-              )}
           </nav>
         )}
         {/* Each section in a box of its own (`data-pane`), one shown at a time. */}
