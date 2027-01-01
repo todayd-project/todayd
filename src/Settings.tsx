@@ -104,6 +104,11 @@ type Outcome = { text: string; bad: boolean };
 let outcomeNow: (Outcome & { at: number }) | null = null;
 /** The section last shown, for the next time settings opens in this window; `null` before any was picked. */
 let lastPane: Pane | null = null;
+/**
+ * The journal that was open when it was shown (its folder). With another journal open the section isn't come
+ * back to: settings opened on the group of the journal I had left, under the other's name (seen 2027-01-01).
+ */
+let lastPaneFor: string | null = null;
 
 const WEEKDAYS: JournalSettings["week_start"][] = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 /** Each as it is said. */
@@ -201,9 +206,12 @@ export function Settings({
   const panel = useRef<HTMLDivElement>(null);
   // The section shown on a computer.
   // On a phone, the page open, `null` the list of them: it opens at the list each time.
-  const [pane, setPane_] = useState<Pane | null>(section === "join" ? "pod" : isPhone ? null : section === "tools" ? "tools" : lastPane);
+  const [pane, setPane_] = useState<Pane | null>(section === "join" ? "pod" : isPhone ? null : section === "tools" ? "tools" : lastPaneFor === journal.root ? lastPane : null);
   const setPane = (to: Pane | null) => {
-    if (!isPhone) lastPane = to;
+    if (!isPhone) {
+      lastPane = to;
+      lastPaneFor = journal.root;
+    }
     setPane_(to);
   };
   const [outcome, setOutcome] = useState<Outcome | null>(() => (outcomeNow && Date.now() - outcomeNow.at < 15_000 ? outcomeNow : null));

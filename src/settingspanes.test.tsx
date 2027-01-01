@@ -60,11 +60,11 @@ let root: Root;
 const prefs: Prefs = { text_size: 16, theme: "system", city: "" } as Prefs;
 const none = () => {};
 
-async function open(over: { settings?: unknown; onEditTemplate?: (name: string) => void; onDaySummaries?: (on: boolean) => void; onSwitchJournal?: (...args: unknown[]) => void; update?: boolean } = {}) {
+async function open(over: { root?: string; settings?: unknown; onEditTemplate?: (name: string) => void; onDaySummaries?: (on: boolean) => void; onSwitchJournal?: (...args: unknown[]) => void; update?: boolean } = {}) {
   await act(async () =>
     root.render(
       <Settings
-        journal={{ root: "/j/My Journal", name: "My Journal", days: [] } as never}
+        journal={{ root: over.root ?? "/j/My Journal", name: "My Journal", days: [] } as never}
         settings={(over.settings ?? null) as never}
         dayStart={0}
         section="general"
@@ -160,6 +160,27 @@ describe("settings' sections", () => {
     await pick("Appearance");
     expect(tabs()).toEqual(["Pod", "Journals", "Day", "Agent", "Tools", "Appearance"]);
     expect(headings()).toEqual(["This computer"]);
+  });
+
+  it("comes back to the section last shown for the same journal, and with another open starts in that one's group", async () => {
+    phone = false;
+    has = { known: [local("Garden log"), podded("My Journal", true)], device: aPod };
+    await open();
+    await pick("Agent");
+    expect(shown()).toEqual(["pod-agent"]);
+    await act(async () => root.unmount());
+    document.body.innerHTML = "";
+    root = createRoot(document.body.appendChild(document.createElement("div")));
+    await open();
+    expect(shown()).toEqual(["pod-agent"]);
+    // The local journal opened since: its own group, not the pod's Agent under "The pod".
+    await act(async () => root.unmount());
+    document.body.innerHTML = "";
+    root = createRoot(document.body.appendChild(document.createElement("div")));
+    has = { known: [local("Garden log", true), podded("My Journal")], device: aPod };
+    await open({ root: "/j/Garden log" });
+    expect(shown()).toEqual(["journals"]);
+    expect(document.querySelector("[data-pane-caption]")).toBeNull();
   });
 
   it("shows the app's version and its update on a computer, not on a phone: a phone's app isn't updated from here", async () => {
