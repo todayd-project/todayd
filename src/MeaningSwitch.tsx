@@ -24,7 +24,7 @@ export function MeaningSwitch() {
       {/* A row as the pod's switches are (Tools.tsx): the name, then the box at the right. */}
       <div className="mt-2 flex items-center gap-3">
         <span className="flex-1">{t("Search by meaning")}</span>
-        <input type="checkbox" aria-label={t("Search by meaning")} checked={said.on} onChange={(e) => void api.meaningSet(e.target.checked).catch(() => {})} />
+        <label className="-m-2 flex shrink-0 p-2" data-box><input type="checkbox" aria-label={t("Search by meaning")} checked={said.on} onChange={(e) => void api.meaningSet(e.target.checked).catch(() => {})} /></label>
       </div>
       <p className="mt-1 pl-4 text-xs text-muted">{t("Finds what you wrote in other words. Downloads a model (about 360 MB) and runs it on this computer.")}</p>
       {said.line && (

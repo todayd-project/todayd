@@ -1070,7 +1070,7 @@ export function AgentSettings(props: {
       {/* For a developer who wants to read them (CRED-8): rare, so small and muted; on a computer, where they are kept. */}
       {!isPhone && props.onKeepPrompts && !info.offers_todayds && (
         <div className="mt-2 flex items-center gap-1.5 text-xs text-muted" data-agent="keep-prompts" title={t("Lines of JSON, a part per session: docs/areas/prompts.md in Todayd's repo says how to read them")}>
-          <input type="checkbox" aria-label={t("Keep the prompts sent to the models")} checked={props.keepPrompts ?? false} onChange={(e) => props.onKeepPrompts?.(e.target.checked)} />
+          <label className="-m-2 flex shrink-0 p-2" data-box><input type="checkbox" aria-label={t("Keep the prompts sent to the models")} checked={props.keepPrompts ?? false} onChange={(e) => props.onKeepPrompts?.(e.target.checked)} /></label>
           {t("Keep the prompts sent to the models: 7 days, in this journal's .todayd/prompts/, on your computers")}
         </div>
       )}

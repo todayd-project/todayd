@@ -355,13 +355,15 @@ function Slide({ open, children }: { open: boolean; children: React.ReactNode })
  * One switch. Its description shows on hovering it. The row is no `<label>`:
  * only the box changes it, in every settings switch, since a click on the
  * words, a row's width from the box, turned a tool off unmeant (the developer, 2027-01-01).
+ * The box sits in a `<label>` of its own with some room around it, so it is
+ * easier to hit than its 13 pixels.
  */
 function Switch(props: { skill: AgentInfo["skills"][number]; disabled: boolean; onChange: (on: boolean) => void }) {
   const { skill } = props;
   return (
     <div className="mt-2 flex items-center gap-3" data-skill={skill.name} title={skill.description}>
       <span className="flex-1">{skill.title}</span>
-      <input type="checkbox" aria-label={skill.title} checked={skill.on} disabled={props.disabled} onChange={(e) => props.onChange(e.target.checked)} />
+      <label className="-m-2 flex shrink-0 p-2" data-box><input type="checkbox" aria-label={skill.title} checked={skill.on} disabled={props.disabled} onChange={(e) => props.onChange(e.target.checked)} /></label>
     </div>
   );
 }
@@ -550,7 +552,7 @@ function ToolInput({ field, save }: { field: ToolField; save: Save }) {
       return (
         <div className="flex items-center gap-3">
           <span className="flex-1">{field.label}</span>
-          <input type="checkbox" aria-label={field.label} checked={field.value === true} onChange={(e) => void save(e.target.checked)} />
+          <label className="-m-2 flex shrink-0 p-2" data-box><input type="checkbox" aria-label={field.label} checked={field.value === true} onChange={(e) => void save(e.target.checked)} /></label>
         </div>
       );
     case "number":

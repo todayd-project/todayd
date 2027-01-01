@@ -126,7 +126,11 @@ describe("settings' Tools section", () => {
     await click("[data-skill=web] span");
     await click("[data-skill=python] span");
     expect(calls).toEqual([]);
-    expect(document.querySelector("label input[type=checkbox]")).toBeNull();
+    // The room around a box counts as the box: a label that holds it and no words.
+    const around = [...document.querySelectorAll("label")].filter((l) => l.querySelector("input[type=checkbox]"));
+    expect(around.map((l) => [l.hasAttribute("data-box"), l.textContent])).toEqual(around.map(() => [true, ""]));
+    await click("[data-skill=workflows] [data-box]");
+    expect(calls).toEqual([`change {"skills":{"workflows":true}}`]);
     // The box still says what it is for.
     expect(one("[data-skill=python] input").getAttribute("aria-label")).toBe("Run Python");
   });

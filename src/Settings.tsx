@@ -874,14 +874,14 @@ function DayRules(props: {
       {/* The agent's two words and summary of each past day, which some would rather not see (the developer, 2027-01-01): off, none is shown and a day's row says its counts; they are still written, for the agent's list of days. */}
       <div className="mt-4 flex items-center gap-3">
         <span className="flex-1">{t("Day summaries")}</span>
-        <input
+        <label className="-m-2 flex shrink-0 p-2" data-box><input
           type="checkbox"
           aria-label={t("Day summaries")}
           data-day="summaries"
           checked={settings?.day_summaries ?? true}
           disabled={!settings}
           onChange={(e) => (isOpen ? onDaySummaries(e.target.checked) : change("day_summaries", e.target.checked))}
-        />
+        /></label>
       </div>
       <p className="mt-1.5 text-xs text-muted">{t("Two words and a short summary on each past day. Off, a day shows its counts; the agent still keeps them for itself.")}</p>
       {/* The daily template, once a section of its own: with the day's start and the week's, it is how a day is set up (the developer, 2026-11-12). */}
@@ -2001,13 +2001,13 @@ export function DevicePodSection({
                   {doing ? (
                     <LoaderCircle size={14} className="shrink-0 animate-spin text-muted" aria-label={doing} />
                   ) : (
-                    <input
+                    <label className="-m-2 flex shrink-0 p-2" data-box><input
                       type="checkbox"
                       className="shrink-0"
                       aria-label={journal.name}
                       checked={!!journal.ticked}
                       onChange={() => void (journal.ticked ? askUntick(journal) : askTick(journal))}
-                    />
+                    /></label>
                   )}
                   <span className="truncate">{journal.name}</span>
                   {doing && <span className="shrink-0 text-xs text-muted">{doing}</span>}

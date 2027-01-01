@@ -73,7 +73,7 @@ export function LocalTools({ switches, connections }: { switches?: ReactNode; co
       {switches}
       <div className="mt-2 flex items-center gap-3" data-python-switch>
         <span className="flex-1">{t("Run Python")}</span>
-        {!python.unavailable && <input type="checkbox" aria-label={t("Run Python")} checked={python.on} onChange={(e) => api.localPythonSet(e.target.checked).then(setSaid, () => {})} />}
+        {!python.unavailable && <label className="-m-2 flex shrink-0 p-2" data-box><input type="checkbox" aria-label={t("Run Python")} checked={python.on} onChange={(e) => api.localPythonSet(e.target.checked).then(setSaid, () => {})} /></label>}
       </div>
       <p className="mt-1 pl-4 text-xs text-muted" data-python-line>
         {python.unavailable ?? t("In a sandbox on this computer: no network, none of your files.")}
