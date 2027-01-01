@@ -2,7 +2,8 @@
 // use, in a few rows rather than a list of every tool.
 //
 // - The web has a row of its own: a switch and its search key.
-// - Advanced folds Python and workflows, each with a switch.
+// - Python and workflows each have a switch under it, in the open (the
+//   developer, 2027-01-01: a fold named Advanced opened to two switches).
 // - Connections folds what comes in from outside: my calendar and the
 //   markets, each with its settings, and on a journal with a pod my Gmail
 //   (docs/epics/gmail.md), whose app password is kept on the pod only.
@@ -11,6 +12,8 @@
 //
 // A fold slides open in place. What needs me (a key or an address not yet
 // given) shows on the folded row, so nothing that matters is a click away.
+// A connection that is set up says only that: how to set it up, and what
+// the pod's keeping it means, show before it is and while it is changed.
 //
 // The switches and the search key are the pod's agent's (`agentChange`);
 // the calendar's and the markets' settings are the journal's
@@ -107,9 +110,6 @@ export const BUILT_IN: Ability[] = [
  */
 export const POD_RISK = msg("The pod is built so that no one else can read what it holds, but that can't be guaranteed absolutely.");
 
-/** A short name for a tool with a switch, for a folded row. */
-const SHORT: Record<string, string> = { python: "Python", workflows: "Workflows" };
-
 /**
  * The section. It keeps its own state and talks to Rust itself, as the
  * Agent section does: both ask the pod for the agent, and `onInfo` tells
@@ -124,7 +124,6 @@ export function ToolsSettings({ template, onInfo, own, connections: withConnecti
   const [info, setInfo] = useState<AgentInfo | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [advanced, setAdvanced] = useState(false);
   const [connections, setConnections] = useState(false);
   // The journal's Gmail on its pod. `undefined`: still asking; `null`: the
   // journal has no pod, so there is no Gmail box; "unreachable": it has
@@ -172,8 +171,7 @@ export function ToolsSettings({ template, onInfo, own, connections: withConnecti
   // Under this computer's Tools the pod's agent has no part, even with a pod connected: the connections alone.
   const switches = own ? [] : (info?.skills.filter((s) => s.tool) ?? []);
   const web = switches.find((s) => s.name === "web");
-  const folded = switches.filter((s) => s.name !== "web");
-  const on = folded.filter((s) => s.on).map((s) => SHORT[s.name] ?? s.title);
+  const others = switches.filter((s) => s.name !== "web");
   // A secret not yet given is what a connection needs before it works.
   const missing = groups.filter((g) => g.fields.some((f) => f.secret && !f.saved)).map((g) => t("{name} isn't set up", { name: g.title }));
   if (info === undefined && groups.length === 0) return null;
@@ -195,21 +193,17 @@ export function ToolsSettings({ template, onInfo, own, connections: withConnecti
       )}
       {error && <p className="mt-1.5 text-xs text-danger select-text">{error}</p>}
 
-      {folded.length > 0 && (
-        <Fold id="advanced" title={t("Advanced")} summary={on.length > 0 ? on.join(" · ") : t("Off")} open={advanced} onToggle={() => setAdvanced(!advanced)}>
-          {folded.map((tool) => (
-            <div key={tool.name}>
-              <Switch skill={tool} disabled={busy} onChange={(to) => void change({ skills: { [tool.name]: to } })} />
-              {/* No sandbox yet (the developer, 2026-11-06): said where it's switched. */}
-              {tool.name === "python" && tool.on && (
-                <p className="mt-1 text-xs text-muted" data-python-note>
-                  {t("Only its instructions keep the code to calculating and to a file you gave it.")}
-                </p>
-              )}
-            </div>
-          ))}
-        </Fold>
-      )}
+      {others.map((tool) => (
+        <div key={tool.name}>
+          <Switch skill={tool} disabled={busy} onChange={(to) => void change({ skills: { [tool.name]: to } })} />
+          {/* No sandbox yet (the developer, 2026-11-06): said where it's switched. */}
+          {tool.name === "python" && tool.on && (
+            <p className="mt-1 text-xs text-muted" data-python-note>
+              {t("Only its instructions keep the code to calculating and to a file you gave it.")}
+            </p>
+          )}
+        </div>
+      ))}
 
       {withConnections && groups.length > 0 && (
         <Fold
@@ -224,7 +218,20 @@ export function ToolsSettings({ template, onInfo, own, connections: withConnecti
               {group.tool === "stocks" && <Markets group={group} />}
               {(group.tool === "stocks" ? [] : group.fields).map((field, i) => (
                 <div key={field.key} className={i > 0 ? "mt-4" : undefined}>
-                  <ToolInput field={field} save={(value) => save(group.tool, field.key, value)} />
+                  <ToolInput
+                    field={field}
+                    save={(value) => save(group.tool, field.key, value)}
+                    help={
+                      <p className="mt-1.5 text-xs text-muted" data-help>
+                        {field.help}{" "}
+                        {field.secret
+                          ? pod
+                            ? `${t("Shared with your pod, so the agent and your day can read it.")} ${t(POD_RISK)}`
+                            : t("Kept on this computer only, never in the journal folder.")
+                          : t("Saved with this journal; used from the next refresh.")}
+                      </p>
+                    }
+                  />
                   {[field.problem, errors[`${group.tool}.${field.key}`]].map(
                     (message) =>
                       message && (
@@ -233,14 +240,6 @@ export function ToolsSettings({ template, onInfo, own, connections: withConnecti
                         </p>
                       ),
                   )}
-                  <p className="mt-1.5 text-xs text-muted">
-                    {field.help}{" "}
-                    {field.secret
-                      ? pod
-                        ? `${t("Shared with your pod, so the agent and your day can read it.")} ${t(POD_RISK)}`
-                        : t("Kept on this computer only, never in the journal folder.")
-                      : t("Saved with this journal; used from the next refresh.")}
-                  </p>
                 </div>
               ))}
             </ToolBox>
@@ -528,6 +527,8 @@ function Gmail({ mail, onMail }: { mail: MailInfo | "unreachable"; onMail: (mail
         </div>
       )}
       {error && <p className="mt-1.5 text-xs text-danger select-text">{error}</p>}
+      {/* How to get the password and what it can do: said before it is given and while it is changed, not under a mailbox that is connected. */}
+      {(form !== null || (info && !info.connected)) && (
       <p className="mt-1.5 text-xs text-muted" data-gmail-risk>
         {tr("An app password is made at {link}, with 2-Step Verification on. Kept on your pod only. {risk} Anyone who got it could read, send and delete your mail; revoke it in your Google Account at any time.", {
           link: (
@@ -538,27 +539,44 @@ function Gmail({ mail, onMail }: { mail: MailInfo | "unreachable"; onMail: (mail
           risk: t(POD_RISK),
         })}
       </p>
+      )}
     </div>
   );
 }
 
 type Save = (value: string | boolean | number | null) => Promise<boolean>;
 
-/** The field for one setting, by its kind. */
-function ToolInput({ field, save }: { field: ToolField; save: Save }) {
-  if (field.secret) return <SecretLines field={field} save={save} />;
+/**
+ * The field for one setting, by its kind, and under it `help`: how to fill it and where it is kept. A secret
+ * that is saved shows its help only while it is replaced (`SecretLines`).
+ */
+function ToolInput({ field, save, help }: { field: ToolField; save: Save; help: React.ReactNode }) {
+  if (field.secret) return <SecretLines field={field} save={save} help={help} />;
   switch (field.kind) {
     case "lines":
-      return <Lines field={field} save={save} />;
+      return (
+        <>
+          <Lines field={field} save={save} />
+          {help}
+        </>
+      );
     case "bool":
       return (
-        <label className="flex items-center gap-3">
-          <span className="flex-1">{field.label}</span>
-          <input type="checkbox" checked={field.value === true} onChange={(e) => void save(e.target.checked)} />
-        </label>
+        <>
+          <label className="flex items-center gap-3">
+            <span className="flex-1">{field.label}</span>
+            <input type="checkbox" checked={field.value === true} onChange={(e) => void save(e.target.checked)} />
+          </label>
+          {help}
+        </>
       );
     case "number":
-      return <NumberInput field={field} save={save} />;
+      return (
+        <>
+          <NumberInput field={field} save={save} />
+          {help}
+        </>
+      );
   }
 }
 
@@ -610,14 +628,18 @@ function Lines({ field, save }: { field: ToolField; save: Save }) {
 /**
  * A secret list (the calendar's addresses). What is saved is never shown
  * again, only counted, so the panel can be on screen without giving it away.
+ * Once some is saved the row is all there is: `help`, how to get one and what
+ * the pod's keeping it means, is for setting it up and for replacing it (the
+ * developer, 2027-01-01: five lines under a calendar that had worked for weeks).
  */
-function SecretLines({ field, save }: { field: ToolField; save: Save }) {
+function SecretLines({ field, save, help }: { field: ToolField; save: Save; help: React.ReactNode }) {
   /** The text being typed, while changing it. */
   const [draft, setDraft] = useState<string | null>(null);
   useUnsaved(!!draft?.trim());
   const saved = field.saved ?? 0;
   const status = saved === 0 ? t("None saved yet") : saved === 1 ? t("1 saved") : t("{n} saved", { n: saved });
   return draft === null ? (
+    <>
     <div className="flex items-center gap-2">
       <span className="flex-1">
         {field.label}: <span className="text-muted">{status}</span>
@@ -631,6 +653,8 @@ function SecretLines({ field, save }: { field: ToolField; save: Save }) {
         {saved > 0 ? t("Replace…") : t("Add…")}
       </button>
     </div>
+    {saved === 0 && help}
+    </>
   ) : (
     <>
       <span className="mb-1.5 block">{field.label}</span>
@@ -656,6 +680,7 @@ function SecretLines({ field, save }: { field: ToolField; save: Save }) {
           {t("Save")}
         </button>
       </div>
+      {help}
     </>
   );
 }

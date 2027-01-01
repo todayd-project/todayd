@@ -139,21 +139,27 @@ describe("settings' sections", () => {
     expect(headings()).toEqual([]);
   });
 
-  it("are in two groups with both, one open at a time, Appearance outside them", async () => {
+  it("show one group's with both, flat, and the other as a row under Appearance that leads to it", async () => {
     phone = false;
     has = { known: [local("Garden log", true), podded("My Journal")], device: aPod };
     await open();
-    expect(headings()).toEqual(["This computer", "The pod"]);
-    // The group of the section shown is open; the other is its name alone.
+    const caption = () => document.querySelector("[data-pane-caption]")?.textContent ?? null;
+    // The open journal's group, with no heading over it; the other is one row, last.
     expect(tabs()).toEqual(["Journals", "Day", "Agent", "Tools", "Appearance"]);
+    expect(headings()).toEqual(["The pod"]);
+    expect(caption()).toBeNull();
+    expect(document.querySelector('nav[aria-label="Sections"]')!.lastElementChild!.textContent).toBe("The pod");
     const heading = (name: string) => [...document.querySelectorAll<HTMLElement>("[data-pane-group]")].find((b) => b.textContent === name)!;
     await act(async () => heading("The pod").click());
+    // The other group's, which says whose it is, and the way back.
     expect(tabs()).toEqual(["Pod", "Journals", "Day", "Agent", "Tools", "Appearance"]);
     expect(shown()).toEqual(["pod"]);
-    // Appearance leaves the group that was open as it is.
+    expect(caption()).toBe("The pod");
+    expect(headings()).toEqual(["This computer"]);
+    // Appearance leaves the group that was shown as it is.
     await pick("Appearance");
     expect(tabs()).toEqual(["Pod", "Journals", "Day", "Agent", "Tools", "Appearance"]);
-    expect(heading("The pod").getAttribute("aria-expanded")).toBe("true");
+    expect(headings()).toEqual(["This computer"]);
   });
 
   it("shows the app's version and its update on a computer, not on a phone: a phone's app isn't updated from here", async () => {
@@ -193,7 +199,7 @@ describe("settings' sections", () => {
     await act(async () => connect.click());
     // The pod's group is the open one now, this computer's its name alone.
     expect(tabs()).toEqual(["Pod", "Appearance"]);
-    expect(headings()).toEqual(["This computer", "The pod"]);
+    expect(headings()).toEqual(["This computer"]);
     expect(shown()).toContain("pod");
   });
 

@@ -10,6 +10,7 @@
 import { MEMORY_FILES, skillFile } from "./memory";
 import { CostDetails } from "./CostDetails";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ChevronLeft } from "lucide-react";
 import { Modal, useUnsaved } from "./dialog";
 import { isPhone } from "./device";
 import { api, type AgentChange, type AgentInfo } from "./api";
@@ -698,6 +699,9 @@ export function AgentSettings(props: {
   const [costShown, setCostShown] = useState(false);
   /** Advanced, on a pod with Todayd's keys: opened by me. */
   const [advanced, setAdvanced] = useState(false);
+  /** In it, the keys' rows and the models' pickers, each one row while all are as they came: opened by Change…. */
+  const [keysOpen, setKeysOpen] = useState(false);
+  const [modelsOpen, setModelsOpen] = useState(false);
   useUnsaved(!!key?.trim());
   const { onInfo } = props;
   function took(next: AgentInfo) {
@@ -788,7 +792,44 @@ export function AgentSettings(props: {
     [SEARCH]: ["BSA…", t("A Brave Search key, from api-dashboard.search.brave.com (a free plan has about 2,000 searches a month); $5 per 1,000 searches on a paid one.")],
     [X]: ["Bearer token", t("An X API bearer token, from console.x.com, with credits bought there. A post on X is read free; only a long one, which X cuts short, is read whole with this key, at $0.005 a post.")],
   };
+  // On Todayd's keys with nothing changed, the keys are one row and the models one (the developer, 2027-01-01:
+  // four rows of "Todayd's / My own key" and three models with a paragraph each, all saying "as it came").
+  // A key of my own, a model I picked, or Change… shows them all, as a pod of my own always does.
+  const keysAsOne = !!info.offers_todayds && !keysOpen && key === null && keys.every((k) => k.todayds);
+  const asCame = (value: string | undefined, choices: { id: string }[] | undefined) => !choices?.length || choices.length === 1 || value === "recommended";
+  const modelsAsOne =
+    !!info.offers_todayds &&
+    !modelsOpen &&
+    !info.to_recommended?.length &&
+    asCame(info.model, info.models) &&
+    asCame(info.chat_model || info.model, info.chat_models?.length ? info.chat_models : info.models) &&
+    (!info.decision_models?.length || (info.decision_required && info.decision_models.length === 1) || info.decision_model === "recommended");
+  const asOne = (id: string, label: string, value: string, open: () => void) => (
+    <div className="mt-3 flex items-center gap-3" data-agent={id}>
+      <span className="w-24 shrink-0">{label}</span>
+      <span className="min-w-0 flex-1 text-muted">{value}</span>
+      <button className={buttonClass} aria-expanded={false} onClick={open}>
+        {t("Change…")}
+      </button>
+    </div>
+  );
   return (
+    <>
+    {/* What used the credits, on a page of its own in the section's place (the developer, 2027-01-01: two tables
+        unrolled in the middle of the agent's settings). The settings stay in the page under it, hidden, so a
+        key half typed isn't lost. */}
+    {costShown && (
+      <section className="pt-4" data-agent="cost-page">
+        <button className="-ml-1 flex items-center gap-1 rounded px-1 py-0.5 text-sm text-muted hover:bg-hover hover:text-fg" data-agent="cost-back" onClick={() => setCostShown(false)}>
+          <ChevronLeft size={14} />
+          {t("Agent")}
+        </button>
+        <h3 className="pt-3 text-xs font-semibold tracking-wide text-muted uppercase">{info.cost.credits || info.offers_todayds ? t("Credits") : t("Cost")}</h3>
+        {info.cost.credits && <p className="pt-1 font-medium">{t("{credits} left", { credits: credits(info.cost.credits.left) })}</p>}
+        <CostDetails inCredits={!!info.cost.credits || !!info.offers_todayds} />
+      </section>
+    )}
+    <div className={costShown ? "hidden" : undefined}>
     <Section>
       <div className="flex items-center gap-3">
         <span className="w-24 shrink-0">{t("Name")}</span>
@@ -817,8 +858,8 @@ export function AgentSettings(props: {
             {t("{credits} left", { credits: credits(info.cost.credits.left) })}
           </span>
           {/* What used them, beside the balance it explains: as a muted line under the check it went unseen (the developer, 2026-11-29). */}
-          <button className="text-sm text-accent hover:underline" aria-expanded={costShown} data-agent="cost" onClick={() => setCostShown(!costShown)}>
-            {costShown ? t("Hide") : t("Details")}
+          <button className="text-sm text-accent hover:underline" data-agent="cost" onClick={() => setCostShown(true)}>
+            {t("Details")}
           </button>
           {lowCredits(info.cost.credits) && (
             <span className={`text-xs ${info.cost.credits.left <= 0 ? "text-danger" : "text-warning"}`} data-agent="credits-low">
@@ -827,9 +868,9 @@ export function AgentSettings(props: {
           )}
         </div>
       )}
-      {info.cost.credits && costShown && <CostDetails inCredits />}
       <Advanced fold={!!info.offers_todayds} open={advanced || !!check?.error} onToggle={() => setAdvanced(!advanced)}>
-      {keys.map((k) => {
+      {keysAsOne && asOne("keys", t("Keys"), t("Todayd's"), () => setKeysOpen(true))}
+      {!keysAsOne && keys.map((k) => {
         const open = key !== null && keyFor === k.provider;
         const [placeholder, help] = keyHelp[k.provider] ?? ["", t("{name}'s API key.", { name: k.name })];
         return (
@@ -894,6 +935,9 @@ export function AgentSettings(props: {
         </p>
       )}
 
+      {modelsAsOne && asOne("models", t("Models"), t("Recommended"), () => setModelsOpen(true))}
+      {!modelsAsOne && (
+      <>
       {/* Two models (the developer, 2026-11-05): the conversation model answers
           first; an answer that needs a tool goes to the reasoning model. */}
       {(
@@ -974,6 +1018,8 @@ export function AgentSettings(props: {
           {info.decision_model && <p className="mt-1.5 text-xs text-muted">{t("Judges whether what you ask needs a tool: if so, the reasoning model answers at once, without the conversation model trying first.")}</p>}
         </>
       )}
+      </>
+      )}
 
       <div className="mt-3 flex items-center gap-3 text-xs" data-agent="check">
         <span className={`min-w-0 flex-1 select-text ${check?.error ? "text-danger" : "text-muted"}`}>
@@ -1002,12 +1048,11 @@ export function AgentSettings(props: {
       {!info.cost.credits && (
         <p className="mt-1.5 flex items-center gap-2 text-xs text-muted" data-agent="cost">
           {spent(info.cost, !!info.offers_todayds) && <span>{spent(info.cost, !!info.offers_todayds)}</span>}
-          <button className="text-accent hover:underline" aria-expanded={costShown} onClick={() => setCostShown(!costShown)}>
-            {costShown ? t("Hide details") : spent(info.cost, !!info.offers_todayds) ? t("Details") : t("What used the credits")}
+          <button className="text-accent hover:underline" onClick={() => setCostShown(true)}>
+            {spent(info.cost, !!info.offers_todayds) ? t("Details") : t("What used the credits")}
           </button>
         </p>
       )}
-      {!info.cost.credits && costShown && <CostDetails inCredits={!!info.offers_todayds} />}
       {error && <p className="mt-1.5 text-xs text-danger select-text">{error}</p>}
 
       {/* What it remembers: each file opens in place of the day. */}
@@ -1060,6 +1105,8 @@ export function AgentSettings(props: {
         </label>
       )}
     </Section>
+    </div>
+    </>
   );
 }
 

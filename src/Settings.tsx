@@ -66,7 +66,8 @@ export type SettingsSection = "general" | "join" | "tools";
  * Settings show one section at a time. On a phone each is a page, from a list (`PAGES`); on a computer they are
  * picked from a list at the panel's left, grouped by where the journals are (docs/epics/local-agent.md, LOCAL-3): this computer's own, and the
  * pod's. A group shows only while it has a journal, so with one kind the list is flat, with no headings.
- * Appearance, the device's, is last and outside the groups.
+ * With both, one group's sections show, the open journal's at first, and the other group is a row under
+ * Appearance, the device's, which is outside the groups.
  */
 type Pane = "journals" | "journal" | "day" | "agent" | "tools" | "pod" | "pod-journals" | "pod-day" | "pod-agent" | "pod-tools" | "appearance";
 type Group = [title: string, panes: [id: Pane, title: string][]];
@@ -262,9 +263,9 @@ export function Settings({
   // A section stays in the page while another shows, hidden, so a half-typed field in it isn't lost and
   // what it asked the pod isn't asked again.
   const paneClass = (id: Pane) => (id === shown ? "empty:hidden" : "hidden");
-  // A computer with both groups: one is open at a time, the other its name alone (2026-12-25: ten rows, two
-  // of each name, to find Appearance under). The one of the section shown; with Appearance, the one before it,
-  // and at first the open journal's.
+  // A computer with both groups: one shows at a time, the other a row that leads to it (2026-12-25: ten rows,
+  // two of each name, to find Appearance under). The one of the section shown; with Appearance, the one
+  // before it, and at first the open journal's.
   const inGroup = groups.findIndex(([title, panes]) => title !== "" && panes.some(([id]) => id === shown));
   const lastGroup = useRef<number | null>(null);
   if (inGroup >= 0) lastGroup.current = inGroup;
@@ -422,37 +423,40 @@ export function Settings({
         <div className="flex min-h-0 flex-1">
         {!isPhone && (
           <nav className="w-44 shrink-0 overflow-y-auto border-r border-line p-2" aria-label={t("Sections")}>
-            {groups.map(([group, panes], i) => (
-              // With both kinds of journal, a group is a level of its own (the developer, 2026-12-24: the two
-              // headings read as two more rows of the list; then, of a name in the text's colour and bold, that it
-              // stood out too much): its name small and muted as a section's title, its sections set in under it,
-              // a line between the groups and before Appearance, which stands at the names' level.
-              <div key={group} className={both ? `pb-2 ${i > 0 ? "mt-2 border-t border-line pt-3" : "pt-1"}` : "mb-3"} data-group={group}>
-                {both && group && (
-                  <button
-                    className="flex w-full items-center gap-1 rounded px-2 py-1 text-left text-xs font-semibold tracking-wide text-muted uppercase hover:text-fg"
-                    aria-expanded={i === openGroup}
-                    data-pane-group
-                    onClick={() => setPane(panes[0][0])}
-                  >
-                    <ChevronRight size={12} className={`shrink-0 transition-transform ${i === openGroup ? "rotate-90" : ""}`} />
-                    {t(group)}
+            {/* With both kinds of journal, one group's sections show, flat: the open journal's at first. The other
+                group is one small row under Appearance, which leads to it (the developer, 2027-01-01: two
+                groups with the same four names each were eight rows where four apply). A group that isn't the
+                open journal's says whose it is, over its rows. */}
+            {groups.map(([group, panes], i) =>
+              both && group && i !== openGroup ? null : (
+                <div key={group} className={both && !group ? "mt-2 border-t border-line pt-2" : "mb-3"} data-group={group}>
+                  {both && group && i !== (openOnPod ? 1 : 0) && (
+                    <p className="px-2 pt-1 pb-1 text-xs font-semibold tracking-wide text-muted uppercase" data-pane-caption>
+                      {t(group)}
+                    </p>
+                  )}
+                  {panes.map(([id, title]) => (
+                    <button
+                      key={id}
+                      aria-current={shown === id}
+                      className={`block w-full rounded py-1 pr-2 pl-2 text-left ${shown === id ? "bg-hover text-fg" : "text-muted hover:bg-hover hover:text-fg"}`}
+                      onClick={() => setPane(id)}
+                    >
+                      {t(title)}
+                    </button>
+                  ))}
+                </div>
+              ),
+            )}
+            {both &&
+              groups.map(([group, panes], i) =>
+                group && i !== openGroup ? (
+                  <button key={group} className="mt-2 flex w-full items-center gap-1 rounded px-2 py-1 text-left text-xs text-muted hover:bg-hover hover:text-fg" data-pane-group onClick={() => setPane(panes[0][0])}>
+                    <span className="min-w-0 flex-1 truncate">{t(group)}</span>
+                    <ChevronRight size={12} className="shrink-0" />
                   </button>
-                )}
-                {(!both || !group || i === openGroup) && panes.map(([id, title]) => (
-                  <button
-                    key={id}
-                    aria-current={shown === id}
-                    className={`block rounded py-1 pr-2 text-left ${both && group ? "ml-4 w-[calc(100%-1rem)] pl-2" : "w-full pl-2"} ${
-                      shown === id ? "bg-hover text-fg" : "text-muted hover:bg-hover hover:text-fg"
-                    }`}
-                    onClick={() => setPane(id)}
-                  >
-                    {t(title)}
-                  </button>
-                ))}
-              </div>
-            ))}
+                ) : null,
+              )}
           </nav>
         )}
         {/* Each section in a box of its own (`data-pane`), one shown at a time. */}
@@ -2044,11 +2048,13 @@ export function DevicePodSection({
         </p>
       )}
       {joined && <JoinedNote joined={joined} putUp={putUp} />}
-      {/* What is done a few times a year, folded away (2026-11-20, late: Add a device… and Switch pod… were
-          the first things on the page, and their panels stacked over the open list). One panel at a time: a
-          code or the pod's form shuts the password's form, and its forms shut them. The folded row's words are
-          kept to what fits a phone's width, and go while it is open. */}
-      <Fold id="manage-pod" title={t("Manage pod")} summary={managing ? "" : device.hosted ? t("Add a device") : device.private ? t("Add a device · Password") : t("Add a device · Switch pod")} open={managing} onToggle={() => setManaging(!managing)}>
+      {/* What is done a few times a year. On a phone folded away (2026-11-20, late: Add a device… and Switch pod…
+          were the first things on the page, and their panels stacked over the open list), the folded row's words
+          kept to what fits its width and gone while it is open. On a computer the pod has a section to itself,
+          so its two or three buttons stand in it as they are (the developer, 2027-01-01: the fold opened to two
+          buttons on an empty page). One panel at a time: a code or the pod's form shuts the password's form,
+          and its forms shut them. */}
+      <ManagePod summary={managing ? "" : device.hosted ? t("Add a device") : device.private ? t("Add a device · Password") : t("Add a device · Switch pod")} open={managing} onToggle={() => setManaging(!managing)}>
         {/* One line of buttons, the password's among them, and under it the one thing open (the developer's
             screenshot, 2026-11-20 22:12, "needs ui clean up": the folded row's words repeated the buttons under
             it, and the password had a row of its own, its name wrapped onto a second line). */}
@@ -2090,11 +2096,11 @@ export function DevicePodSection({
           pairForm(
             t("Switch"),
             isPhone
-              ? t("Scan the new pod's code on a device that has it, or get a code there to enter (settings, Manage pod, Add a device…). The journals of {name} leave {here} first: make a local copy of any to take along.", { name: device.name, here })
-              : t("Get a code on a device that has the new pod (settings, Manage pod, Add a device…). The journals of {name} leave {here} first: make a local copy of any to take along.", { name: device.name, here }),
+              ? t("Scan the new pod's code on a device that has it, or get a code there to enter (settings, Pod, Add a device…). The journals of {name} leave {here} first: make a local copy of any to take along.", { name: device.name, here })
+              : t("Get a code on a device that has the new pod (settings, Pod, Add a device…). The journals of {name} leave {here} first: make a local copy of any to take along.", { name: device.name, here }),
             true,
           )}
-      </Fold>
+      </ManagePod>
       {/* How full the pod is, where it has a limit (a hosted pod): one quiet line, shaped as Manage pod's row, until it is
           nearly full (the developer, 2026-12-21: its bar and percent at 9% made the page heavier than they were worth). */}
       <StorageRow room={room} />
@@ -2485,6 +2491,16 @@ function Pills<T extends string>(props: { label: string; value: T; options: read
         </button>
       ))}
     </div>
+  );
+}
+
+/** The pod's few actions: a fold on a phone, and on a computer, where the pod has a section to itself, in the open. */
+function ManagePod(props: { summary: string; open: boolean; onToggle: () => void; children: React.ReactNode }) {
+  if (!isPhone) return <div data-manage-pod>{props.children}</div>;
+  return (
+    <Fold id="manage-pod" title={t("Manage pod")} summary={props.summary} open={props.open} onToggle={props.onToggle}>
+      {props.children}
+    </Fold>
   );
 }
 

@@ -36,6 +36,7 @@ const FEATURES: Record<string, string> = {
   post: msg("Long posts read on X"),
   page: msg("Reading long pages"),
   decide: msg("Deciding whether tools are needed"),
+  light: msg("Deciding whether a request is a small one"),
   pick: msg("Picking skills"),
 };
 
@@ -82,6 +83,25 @@ function spent(report: UsageReport, inCredits: boolean): string {
   return one ? t("{cost} in 1 call.", { cost: what }) : t("{cost} in {n} calls.", { cost: what, n });
 }
 
+/**
+ * A costly item in words, from the pod's name for it, a journal and a file in it ("My Journal · 2026-03-02.md#09:15",
+ * "My Journal · notes/Garden/threads.md"): a day as its date with the entry's time, a note as its title, and the
+ * journal's name only where the pod has several (the developer, 2027-01-01: file paths in a table for a person).
+ * A name of another shape stays as it is.
+ */
+export function itemName(raw: string, journals: number): string {
+  const cut = raw.indexOf(" · ");
+  const [journal, file] = cut < 0 ? ["", raw] : [raw.slice(0, cut), raw.slice(cut + 3)];
+  const day = /^(\d{4})-(\d{2})-(\d{2})\.md(?:#(\d{2}:\d{2}))?/.exec(file);
+  const note = /^notes\/([^/]+?)(\.md)?(\/.*)?$/.exec(file);
+  const what = day
+    ? [new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3])).toLocaleDateString(locale(), { month: "short", day: "numeric" }), day[4]].filter(Boolean).join(", ")
+    : note
+      ? note[1]
+      : file;
+  return journals > 1 && journal ? `${journal} · ${what}` : what;
+}
+
 export function CostDetails(props: { inCredits?: boolean }) {
   const inCredits = !!props.inCredits;
   const [days, setDays] = useState(1);
@@ -122,7 +142,7 @@ export function CostDetails(props: { inCredits?: boolean }) {
           </p>
           <Table inCredits={inCredits} title={t("By feature")} rows={report.features} name={(n) => (FEATURES[n] ? t(FEATURES[n]) : n)} />
           {report.journals.length > 1 && <Table inCredits={inCredits} title={t("By journal")} rows={report.journals} name={(n) => (n === "(none)" ? t("The pod (checks)") : n)} />}
-          {report.items.length > 0 && <Table inCredits={inCredits} title={t("Costliest")} rows={report.items} name={(n) => n} />}
+          {report.items.length > 0 && <Table inCredits={inCredits} title={t("Costliest")} rows={report.items} name={(n) => itemName(n, report.journals.filter((j) => j.name !== "(none)").length)} />}
         </>
       )}
     </div>

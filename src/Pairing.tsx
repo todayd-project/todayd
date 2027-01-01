@@ -63,7 +63,7 @@ export function onJournalsWorked(then: () => void): () => void {
 /** Where a pairing code comes from: under the fields of every form that asks for one. */
 export const codeHint = (
   <>
-    {tr("Get a code from a device that has the journal (settings, Manage pod, Add a device…), or on the pod with {command}.", { command: <code>todayd-pod pair</code> })}
+    {tr("Get a code from a device that has the journal (settings, Pod, Add a device…), or on the pod with {command}.", { command: <code>todayd-pod pair</code> })}
   </>
 );
 
@@ -246,7 +246,7 @@ export function GetJournal({ onOpen, onBack }: { onOpen: (journal: PodJournal) =
           {isPhone && (
             <div className="flex flex-col gap-1.5">
               <ScanButton label={t("Scan your pod's code")} onDone={refresh} />
-              <p className="text-xs text-muted">{t("On a device that has your pod: settings, Pod, Manage pod, Add a device…")}</p>
+              <p className="text-xs text-muted">{t("On a device that has your pod: settings, Pod, Add a device…")}</p>
             </div>
           )}
           {/* The way that works between any two devices (beta-first-start.md, START-3): what was saved at the join, typed. */}

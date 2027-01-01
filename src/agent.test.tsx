@@ -38,6 +38,7 @@ const unnamed: AgentInfo = {
 vi.mock("./api", () => ({
   api: {
     agentStatus: () => (pod ? Promise.resolve(pod) : Promise.reject({ kind: "not_connected", message: "no pod" })),
+    agentUsage: (days: number) => Promise.resolve({ days, from: "2026-03-02", calls: 2, usd: 0.2, credits: 2, stopped_usd: 0, features: [], journals: [], items: [] }),
     journalSkills: () =>
       Promise.resolve([
         { name: "research", title: "Research a question", mine: false },
@@ -380,10 +381,13 @@ describe("the agent in settings", () => {
     const fold = document.querySelector<HTMLButtonElement>('[data-fold="agent-advanced"] > button')!;
     expect(fold.textContent).toBe("AdvancedKeys · Models");
     expect(fold.getAttribute("aria-expanded")).toBe("false");
-    expect(fold.parentElement!.querySelector("[data-key=anthropic]")).not.toBeNull();
-    expect(fold.parentElement!.querySelector("[aria-label='Reasoning model']")).not.toBeNull();
+    // In it, all of them Todayd's, the keys are one row: Change… shows a row for each.
+    expect(fold.parentElement!.querySelector("[data-key]")).toBeNull();
+    expect(fold.parentElement!.querySelector("[data-agent=keys]")!.textContent).toBe("KeysTodayd'sChange…");
     await act(async () => fold.click());
     expect(fold.getAttribute("aria-expanded")).toBe("true");
+    await act(async () => fold.parentElement!.querySelector<HTMLButtonElement>("[data-agent=keys] button")!.click());
+    expect(document.querySelector("[data-agent=keys]")).toBeNull();
     // A row for Anthropic and one for Brave, the web's search, both Todayd's.
     const checked = (provider: string) => document.querySelector(`[data-key=${provider}] [aria-checked=true]`)?.textContent;
     expect([checked("anthropic"), checked("brave"), checked("x")]).toEqual(["Todayd's", "Todayd's", "Todayd's"]);
@@ -424,6 +428,40 @@ describe("the agent in settings", () => {
     expect(document.body.innerHTML).not.toContain("x-bearer-secret");
   });
 
+  it("says the models in one row while all are Recommended on Todayd's keys, and shows the pickers on Change…", async () => {
+    pod = {
+      ...unnamed,
+      named: true,
+      has_key: true,
+      offers_todayds: true,
+      in_credits: true,
+      keys: [{ provider: "google", name: "Google", has_key: false, todayds: true }],
+      model: "recommended",
+      chat_model: "recommended",
+      decision_model: "recommended",
+      models: [{ id: "recommended", label: "Recommended: Gemini Helium (about 0.6 credits an answer)" }, { id: "claude-haiku-5-5", label: "Claude Haiku 5.5 (under 0.1 credit an answer)" }],
+      chat_models: [{ id: "recommended", label: "Recommended: Claude Haiku 5.5 (under 0.1 credit an answer)" }],
+      decision_models: [{ id: "recommended", label: "Recommended: Gemini Decision 2 (under 0.1 credit a decision)" }],
+      decision_required: true,
+    };
+    await render(<AgentSettings />);
+    const row = () => document.querySelector("[data-agent=models]");
+    expect(row()!.textContent).toBe("ModelsRecommendedChange…");
+    expect(document.querySelector("[aria-label='Reasoning model']")).toBeNull();
+    expect(text()).not.toContain("Judges whether what you ask needs a tool");
+    await act(async () => row()!.querySelector("button")!.click());
+    expect(row()).toBeNull();
+    expect(document.querySelector("select[aria-label='Reasoning model']")).not.toBeNull();
+    expect(document.querySelector("[aria-label='Decision model']")!.textContent).toContain("Gemini Decision 2");
+    // A model I picked myself keeps the pickers in view from the start.
+    act(() => root.unmount());
+    root = createRoot(document.body.appendChild(document.createElement("div")));
+    pod = { ...pod, model: "claude-haiku-5-5" };
+    await render(<AgentSettings />);
+    expect(row()).toBeNull();
+    expect(document.querySelector("select[aria-label='Reasoning model']")).not.toBeNull();
+  });
+
   it("shows the balance in a row of its own above the keys and the models, warning when few are left and at none", async () => {
     const on = (left: number) => ({
       ...unnamed,
@@ -446,6 +484,15 @@ describe("the agent in settings", () => {
     // No sums and no dollars beside it, and the selected side filled.
     // What used them sits beside the balance, in the accent.
     expect(document.querySelector("[data-agent=credits] [data-agent=cost]")!.textContent).toBe("Details");
+    // They open a page of their own in the section's place, the balance over it, and the way back.
+    await act(async () => document.querySelector<HTMLButtonElement>("[data-agent=credits] [data-agent=cost]")!.click());
+    const page = () => document.querySelector("[data-agent=cost-page]");
+    expect(page()!.textContent).toContain("99.9 Todayd credits left");
+    expect(page()!.textContent).toContain("2 credits in 2 calls.");
+    expect(document.querySelector("[data-agent=credits]")!.closest(".hidden")).not.toBeNull();
+    await act(async () => document.querySelector<HTMLButtonElement>("[data-agent=cost-back]")!.click());
+    expect(page()).toBeNull();
+    expect(document.querySelector("[data-agent=credits]")!.closest(".hidden")).toBeNull();
     expect(document.querySelector("[data-key=anthropic] [aria-checked=true]")!.className).toContain("bg-accent/15");
     // Few by their number alone, whatever was granted: 53 of 600 is no warning, 19 of 20 is one.
     expect(lowCredits({ left: 53 })).toBe(false);

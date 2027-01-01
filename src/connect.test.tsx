@@ -252,9 +252,9 @@ async function toggle(id: string) {
 }
 /** The private pod's QR code, when shown (the fold's arrow is an svg too). */
 const code = () => document.querySelector(".bg-white svg");
-/** Opens (or shuts) Manage pod, the fold Add a device… and Switch pod… are in. */
+/** Opens (or shuts) Manage pod, the fold a phone has Add a device… and Switch pod… in; on a computer they are in the open, and this does nothing. */
 async function manage() {
-  await act(async () => document.querySelector<HTMLButtonElement>('[data-fold="manage-pod"] > button')!.click());
+  await act(async () => document.querySelector<HTMLButtonElement>('[data-fold="manage-pod"] > button')?.click());
 }
 
 afterEach(() => {
@@ -417,8 +417,8 @@ describe("the device's pod", () => {
       const row = document.querySelector("[data-pod-room]")!;
       expect(row.getAttribute("data-pod-room")).toBe("nearly");
       expect(row.textContent).toContain("Storage4.6 GB of 5 GB · 92%");
-      // Last on the page, after Manage pod.
-      expect(document.querySelector('[data-fold="manage-pod"]')!.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      // Last on the page, after the pod's buttons.
+      expect(document.querySelector("[data-manage-pod]")!.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     } finally {
       podRoom = null;
     }
@@ -582,10 +582,8 @@ describe("the device's pod", () => {
 
   it("offers a hosted pod's person no other pod by an address and a code: only to disconnect", async () => {
     await render(<PodHolder first={{ ...home, address: "https://amber-otter.todayd.app", name: "amber-otter", private: true, hosted: true }} />);
-    const fold = () => document.querySelector('[data-fold="manage-pod"] > button')!;
-    // No password control is there for a hosted pod, so the row doesn't name one.
-    expect(fold().textContent).toBe("Manage podAdd a device");
-    await manage();
+    // On a computer in the open, with no fold to open first.
+    expect(document.querySelector('[data-fold="manage-pod"]')).toBeNull();
     expect(button("Switch pod…")).toBeUndefined();
     expect(button("Disconnect…")).toBeDefined();
     expect(button("Add a device…")).toBeDefined();
@@ -596,12 +594,15 @@ describe("the device's pod", () => {
   it("keeps a phone's camera for a hosted pod's code, scanned again when the pod has a new image", async () => {
     phone = true;
     await render(<PodHolder first={{ ...home, address: "https://amber-otter.todayd.app", name: "amber-otter", private: true, hosted: true }} />);
+    // No password control is there for a hosted pod, so the folded row doesn't name one.
+    expect(document.querySelector('[data-fold="manage-pod"] > button')!.textContent).toBe("Manage podAdd a device");
     await manage();
     expect(button("Scan a code")).toBeDefined();
     expect(button("Switch pod…")).toBeUndefined();
   });
 
-  it("keeps Add a device… and Switch pod… in a fold, with one panel open at a time", async () => {
+  it("keeps Add a device… and Switch pod… in a fold on a phone, with one panel open at a time", async () => {
+    phone = true;
     await render(<PodHolder first={{ ...home, address: "https://test.pods.todayd.example", name: "test", private: true }} />);
     const fold = () => document.querySelector('[data-fold="manage-pod"] > button')!;
     expect(fold().getAttribute("aria-expanded")).toBe("false");

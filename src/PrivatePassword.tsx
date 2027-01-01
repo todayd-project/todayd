@@ -106,7 +106,7 @@ export function PrivatePassword({
       return (
         <div className="flex flex-col gap-2">
           <ScanButton label={t("Scan its code")} onDone={scanned} />
-          <p className="text-xs text-muted">{t("The code is on your other device: Settings, Manage pod, Add a device.")}</p>
+          <p className="text-xs text-muted">{t("The code is on your other device: Settings, Pod, Add a device.")}</p>
         </div>
       );
     // A phone on another kind of pod: the way to a private one, a button beside Manage pod's others.

@@ -23,7 +23,7 @@ const report: UsageReport = {
 };
 vi.mock("./api", () => ({ api: { agentUsage: (days: number) => (asked.push(days), Promise.resolve(report)) } }));
 vi.mock("./Pairing", () => ({ errorText: String }));
-const { CostDetails } = await import("./CostDetails");
+const { CostDetails, itemName } = await import("./CostDetails");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -39,10 +39,23 @@ describe("the agent's cost in detail", () => {
     expect(text).toContain("Link summaries · 1 stopped");
     expect(text).toContain("Agent sections");
     expect(text).toContain("The pod (checks)");
-    expect(text).toContain("My Journal · notes/Issues");
+    // The item by its note's title: one journal on the pod, so its name isn't said.
+    expect(text).toContain("Issues");
+    expect(text).not.toContain("notes/Issues");
     const week = [...host.querySelectorAll("button")].find((b) => b.textContent === "7 days")!;
     await act(async () => week.click());
     expect(asked).toEqual([1, 7]);
     root.unmount();
+  });
+
+  it("names a costly item in words: a day by its date and the entry's time, a note by its title", () => {
+    expect(itemName("Garden log · 2026-03-02.md#09:15", 1)).toBe("Mar 2, 09:15");
+    expect(itemName("Garden log · 2026-03-02.md", 1)).toBe("Mar 2");
+    expect(itemName("Garden log · notes/Seed orders", 1)).toBe("Seed orders");
+    expect(itemName("Garden log · notes/Seed orders/threads.md", 1)).toBe("Seed orders");
+    // With several journals on the pod, whose it is.
+    expect(itemName("Garden log · notes/Seed orders.md", 2)).toBe("Garden log · Seed orders");
+    // Another shape is left as the pod named it.
+    expect(itemName("a check", 1)).toBe("a check");
   });
 });
