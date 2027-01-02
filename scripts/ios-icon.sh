@@ -1,7 +1,6 @@
 #!/bin/sh
 # The iPhone's icon, in `gen/apple`'s asset catalog, from
-# `icons/source/icon-ios.svg`: the desktop's drawing without its T (the Home
-# Screen writes the app's name under the icon) and with square corners: iOS
+# `icons/source/icon-ios.svg`: the desktop's drawing with square corners: iOS
 # rounds them itself, and the App Store takes no transparency. `pnpm tauri
 # icon` writes the desktop's drawing there, its corners filled in one flat
 # colour. Run it after `pnpm tauri icon` or `pnpm tauri ios init`, which write
