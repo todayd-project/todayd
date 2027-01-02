@@ -814,7 +814,7 @@ export default function App() {
               ? await api.writeMemory(memory, text, s.mtime, force).then((written) => {
                   // A skill saved: say if the agent can't use it as written.
                   const skill = skillOfFile(memory);
-                  // A plan's change may have gone into today's sections: the day list's line for today follows.
+                  // A plan's change may have gone into its days' sections: the day list's lines follow.
                   if (planOfFile(memory)) void refreshDays();
                   else if (skill) {
                     void api.skillProblem(skill, text).then(setSkillProblem, () => {});

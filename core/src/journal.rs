@@ -573,18 +573,20 @@ impl Journal {
     }
 
     /// Writes the plan of the week that starts on `week`, as `write_text`
-    /// does, and then its changed lists into the sections of today that
-    /// show them (`plans::into_day`): the week's list on a day of this
-    /// week, today's own list. Today's file is read again and written
-    /// through its mtime check, as a tool's result is; a today open in an
-    /// editor takes the change in as one made on disk.
+    /// does, and then each changed list of a day into the section of that
+    /// day that shows it (`plans::into_day`), today or a day that has
+    /// ended; a day with no file, or no such section, gets nothing. The
+    /// day's file is read again and written through its mtime check, as a
+    /// tool's result is; a day open in an editor takes the change in as
+    /// one made on disk.
     pub fn write_plan(&self, week: &str, content: &str, seen: Option<u64>, force: bool) -> Result<Option<u64>> {
         let before = self.read_plan(week)?;
         let written = self.write_plan_file(week, &before, content, seen, force)?;
-        let today = self.today();
-        if self.plan_week(&today)? == week {
-            // The plan is saved: a today that kept changing is caught up by its next change.
-            let _ = self.plan_into_day(&today, &crate::plans::changed_in_plan(&before.content, content));
+        let changed = crate::plans::changed_in_plan(&before.content, content);
+        // Only the week's own days: a section written by hand under another id names no day of this plan.
+        for (date, _) in changed.iter().filter(|(id, _)| self.plan_week(id).is_ok_and(|of| of == week)) {
+            // The plan is saved: a day that kept changing is caught up by its next change.
+            let _ = self.plan_into_day(date, &changed);
         }
         Ok(written)
     }
@@ -603,7 +605,7 @@ impl Journal {
                 Ok(_) => return Ok(()),
             }
         }
-        Err(Error::new("conflict", "Today kept changing on disk"))
+        Err(Error::new("conflict", "The day kept changing on disk"))
     }
 
     /// Changes the plan of the week that starts on `week` as it is on disk
@@ -636,12 +638,9 @@ impl Journal {
 
     /// After the day `date` was saved as `after` over `before`: the lists
     /// I changed in the sections that show the plan are written into the
-    /// week's plan (`plans::changed_in_day`). On today only: a day that
-    /// has ended keeps its sections as a record, and its plan as it was.
+    /// week's plan (`plans::changed_in_day`), on a day that has ended as
+    /// on today: the day's section and its list in the plan stay one list.
     pub fn day_into_plan(&self, date: &str, before: &str, after: &str) -> Result<()> {
-        if date != self.today() {
-            return Ok(());
-        }
         let changed = crate::plans::changed_in_day(date, before, after);
         if changed.is_empty() {
             return Ok(());
@@ -2295,14 +2294,38 @@ mod tests {
         assert!(plan.mtime.is_some());
         assert_eq!(crate::plans::block(&plan.content, "week").as_deref(), Some("- [ ] paint the fence"));
         assert_eq!(crate::plans::block(&plan.content, &today).as_deref(), Some("- [x] call the bank"));
-        // A day that has ended keeps its plan as it was.
+        // A day that has ended does the same for its own week's plan, and leaves this week's as it is.
         journal.day_into_plan("2020-01-01", &day, &ticked.replace("call the bank", "call")).unwrap();
-        assert!(!dir.path().join("plans/2019-12-29.md").exists());
+        assert_eq!(crate::plans::block(&journal.read_plan("2019-12-29").unwrap().content, "2020-01-01").as_deref(), Some("- [x] call"));
         assert_eq!(journal.read_plan(&week).unwrap().content, plan.content);
+        // One whose list didn't change makes no plan.
+        journal.day_into_plan("2020-02-05", &day, &day.replace("Started.", "Started late.")).unwrap();
+        assert!(!dir.path().join("plans/2020-02-02.md").exists());
     }
 
     #[test]
-    fn a_plans_change_is_written_into_todays_sections_only() {
+    fn a_plans_change_goes_into_a_past_days_section_too() {
+        let (dir, journal) = journal();
+        // 2020-01-01 is a Wednesday of the week of 2019-12-29; Tuesday has a file too, Thursday none.
+        let day = planned_day("- [ ] paint the fence", "- [ ] call the bank");
+        journal.write_day("2020-01-01", &day, None, false).unwrap();
+        journal.write_day("2019-12-31", &day, None, false).unwrap();
+        let after = journal.change_plan("2019-12-29", |plan| crate::plans::with_block(&crate::plans::with_block(plan, "2020-01-01", "- [x] call the bank")?, "2020-01-02", "- [ ] buy stamps")).unwrap();
+        assert_eq!(crate::plans::block(&after, "2020-01-01").as_deref(), Some("- [x] call the bank"));
+        let now = journal.read_day("2020-01-01").unwrap().content;
+        assert!(now.contains("## This week\n- [ ] paint the fence\n<!-- section today plugin=plan filled "), "{now}");
+        assert!(now.contains("## Today\n- [x] call the bank\n<!-- section notes -->\n## Notes\nfree\n<!-- entry 09:12 -->\nStarted.\n"), "{now}");
+        // The other days are as they were: Tuesday's list didn't change, and Thursday has no file to write in.
+        assert_eq!(journal.read_day("2019-12-31").unwrap().content, day);
+        assert!(!dir.path().join("2020-01-02.md").exists() && journal.read_day("2020-01-02").unwrap().mtime.is_none());
+        // A section written by hand under another week's date reaches no day.
+        journal.write_day("2020-03-04", &day, None, false).unwrap();
+        journal.change_plan("2019-12-29", |plan| Some(format!("{plan}<!-- section 2020-03-04 -->\n## Elsewhere\n- [ ] stray\n"))).unwrap();
+        assert_eq!(journal.read_day("2020-03-04").unwrap().content, day);
+    }
+
+    #[test]
+    fn a_plans_change_is_written_into_todays_sections() {
         let (dir, journal) = journal();
         let today = journal.today();
         let week = journal.plan_week(&today).unwrap();

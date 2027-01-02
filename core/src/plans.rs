@@ -6,10 +6,9 @@
 //!
 //! The plan is where the week's list and each day's list are kept. One
 //! section at the top of today shows it: the one filled by `plan`, today's
-//! list. The week's own list is on the plan's page only. While it is today a
-//! change on either side is written to the other (`changed_in_day`,
-//! `changed_in_plan`); a day that has ended keeps its sections as they
-//! were. Pure text here; the files are read and written in `journal.rs`.
+//! list. The week's own list is on the plan's page only. A change on either
+//! side is written to the other (`changed_in_day`, `changed_in_plan`), on
+//! today and on a day that has ended alike. Pure text here; the files are read and written in `journal.rs`.
 
 use chrono::{Days, NaiveDate, Weekday};
 

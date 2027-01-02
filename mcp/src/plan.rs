@@ -7,10 +7,10 @@
 //!
 //! They write at once, as I would by typing on the plan's page: a plan is
 //! a list of what is to come, not my writing being changed. They reach
-//! only `plans/<a week's first day>.md`, a path made from a date; and
-//! today, whose section that shows today's list is given the changed list
-//! by the journal (`Journal::write_plan`), as when I change the plan in
-//! the app.
+//! only `plans/<a week's first day>.md`, a path made from a date; and a
+//! day of that week, whose section that shows its list is given the
+//! changed list by the journal (`Journal::write_plan`), as when I change
+//! the plan in the app.
 
 use std::cell::RefCell;
 
@@ -96,7 +96,7 @@ fn first(week: &str) -> Result<NaiveDate, String> {
 
 /// Changes the plan of `week` by `change` (its text in, the new text out,
 /// or why not), through the journal: read and written again if it moved
-/// meanwhile, and today's section given the changed list.
+/// meanwhile, and the day's section given the changed list.
 fn update(journal: &Journal, week: &str, change: impl Fn(&str) -> Result<String, String>) -> Result<(), String> {
     let why = RefCell::new(None);
     let done = journal.change_plan(week, |plan| change(plan).map_err(|e| *why.borrow_mut() = Some(e)).ok());

@@ -1207,7 +1207,7 @@ fn write_day(
     force: bool,
 ) -> Result<Option<u64>> {
     let journal = state.journal()?;
-    // What I changed in today's sections that show the week's plan goes into the plan (`Journal::day_into_plan`).
+    // What I changed in the day's section that shows the week's plan goes into the plan (`Journal::day_into_plan`).
     let before = journal.read_day(date).map(|day| day.content).unwrap_or_default();
     let written = journal.write_day(date, content, seen_mtime, force)?;
     // The day is saved: a plan that couldn't be written is caught up by the next change.
